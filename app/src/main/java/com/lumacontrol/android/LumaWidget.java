@@ -7,12 +7,10 @@ import android.content.*;
 import android.provider.Settings;
 import android.widget.RemoteViews;
 
-/** Home screen widget: live brightness, start/stop and one-tap profiles. */
+/** Home screen widget: live brightness bar, darker/brighter and start/stop. */
 public class LumaWidget extends AppWidgetProvider {
-    private static final String TOGGLE = "com.lumacontrol.android.W_TOGGLE", PROFILE = "com.lumacontrol.android.W_PROFILE";
-    /** min, max, bias — same values as the app's quick profiles. */
-    static final int[][] PROFILES = {{5, 25, -4}, {8, 65, 0}, {15, 100, 5}};
-    private static final int[] IDS = {R.id.w_night, R.id.w_indoor, R.id.w_outdoor};
+    private static final String TOGGLE = "com.lumacontrol.android.W_TOGGLE", STEP = "com.lumacontrol.android.W_STEP";
+    private static final int WIDGET_STEP = 10;
 
     @Override public void onUpdate(Context c, AppWidgetManager m, int[] ids) { update(c); }
 
@@ -23,11 +21,8 @@ public class LumaWidget extends AppWidgetProvider {
             boolean on = !BrightnessService.running;
             if (on && !Settings.System.canWrite(c)) { openApp(c); return; }
             try { BrightnessService.setEnabled(c, on); } catch (RuntimeException e) { openApp(c); }
-        } else if (PROFILE.equals(a)) {
-            int p = i.getIntExtra("p", 1);
-            if (p < 0 || p >= PROFILES.length) return;
-            c.getSharedPreferences(BrightnessService.PREF, Context.MODE_PRIVATE).edit()
-                .putInt("min", PROFILES[p][0]).putInt("max", PROFILES[p][1]).putInt("bias", PROFILES[p][2]).putInt("mode", 0).apply();
+        } else if (STEP.equals(a)) {
+            BrightnessService.nudge(c, i.getIntExtra("d", 1) * WIDGET_STEP);
             if (!BrightnessService.running && Settings.System.canWrite(c)) {
                 try { BrightnessService.setEnabled(c, true); } catch (RuntimeException ignored) {}
             }
@@ -43,12 +38,6 @@ public class LumaWidget extends AppWidgetProvider {
         return PendingIntent.getBroadcast(c, code, i.setClass(c, LumaWidget.class), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
-    static int activeProfile(SharedPreferences p) {
-        for (int k = 0; k < PROFILES.length; k++)
-            if (p.getInt("min", 8) == PROFILES[k][0] && p.getInt("max", 78) == PROFILES[k][1] && p.getInt("bias", 0) == PROFILES[k][2]) return k;
-        return -1;
-    }
-
     /** Redraws every placed widget. Safe to call often. */
     public static void update(Context c) {
         AppWidgetManager m = AppWidgetManager.getInstance(c);
@@ -57,22 +46,25 @@ public class LumaWidget extends AppWidgetProvider {
         SharedPreferences p = c.getSharedPreferences(BrightnessService.PREF, Context.MODE_PRIVATE);
         boolean on = BrightnessService.running;
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
-        int sys = Settings.System.getInt(c.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 128);
-        v.setTextViewText(R.id.w_percent, Curve.toPercent(sys) + "%");
-        String mode = p.getInt("mode", 0) == 1 ? "Fijo" : "Auto";
+        int pct = Curve.toPercent(Settings.System.getInt(c.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 128));
+        v.setTextViewText(R.id.w_percent, pct + "%");
+        v.setProgressBar(R.id.w_bar, 100, pct, false);
+        boolean fixed = p.getInt("mode", 0) == 1;
         float lux = BrightnessService.lux;
-        v.setTextViewText(R.id.w_status, on ? "● " + mode + (Float.isNaN(lux) || mode.equals("Fijo") ? "" : " · " + Math.round(lux) + " lux") : "○ Apagado");
-        v.setTextViewText(R.id.w_toggle, "⏻");
-        v.setInt(R.id.w_toggle, "setBackgroundResource", on ? R.drawable.widget_btn_on : R.drawable.widget_btn);
-        v.setTextColor(R.id.w_toggle, on ? 0xff0e2a1a : 0xffffffff);
-        v.setOnClickPendingIntent(R.id.w_toggle, pi(c, 20, new Intent(TOGGLE)));
-        v.setOnClickPendingIntent(R.id.w_percent, PendingIntent.getActivity(c, 21, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE));
-        int act = p.getInt("mode", 0) == 0 ? activeProfile(p) : -1;
-        for (int k = 0; k < IDS.length; k++) {
-            v.setOnClickPendingIntent(IDS[k], pi(c, 30 + k, new Intent(PROFILE).putExtra("p", k)));
-            v.setInt(IDS[k], "setBackgroundResource", k == act ? R.drawable.widget_btn_on : R.drawable.widget_btn);
-            v.setTextColor(IDS[k], k == act ? 0xff0e2a1a : 0xffffffff);
+        String status;
+        if (!on) status = "○ Apagado";
+        else if (fixed) status = "● Fijo";
+        else {
+            int bias = p.getInt("bias", 0);
+            status = "● " + (Float.isNaN(lux) ? "Auto" : Math.round(lux) + " lux") + (bias != 0 ? " " + (bias > 0 ? "+" : "") + bias : "");
         }
+        v.setTextViewText(R.id.w_status, status);
+        v.setInt(R.id.w_toggle, "setBackgroundResource", on ? R.drawable.widget_btn_on : R.drawable.widget_btn);
+        v.setInt(R.id.w_toggle, "setColorFilter", on ? 0xff0e2a1a : 0xffffffff);
+        v.setOnClickPendingIntent(R.id.w_toggle, pi(c, 20, new Intent(TOGGLE)));
+        v.setOnClickPendingIntent(R.id.w_down, pi(c, 22, new Intent(STEP).putExtra("d", -1)));
+        v.setOnClickPendingIntent(R.id.w_up, pi(c, 23, new Intent(STEP).putExtra("d", 1)));
+        v.setOnClickPendingIntent(R.id.w_info, PendingIntent.getActivity(c, 21, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE));
         m.updateAppWidget(ids, v);
     }
 }

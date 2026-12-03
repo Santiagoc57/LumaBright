@@ -32,15 +32,14 @@ public class BrightnessService extends Service implements SensorEventListener {
         if (!Settings.System.canWrite(BrightnessService.this)) { stopSelf(); return; }
         long now=SystemClock.elapsedRealtime();
         double dt=Math.min(2, Math.max(.1,(now-lastTick)/1000.0)); lastTick=now;
-        int min=prefs.getInt("min", 8), max=prefs.getInt("max", 78);
+        int min=prefs.getInt("min", 0), max=prefs.getInt("max", 100);
         if (max<min) max=min;
-        nightNow=prefs.getBoolean("night",false) && Curve.inWindow(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY), prefs.getInt("nightFrom",22), prefs.getInt("nightTo",7));
-        if (nightNow) {
-            max=Math.min(max, prefs.getInt("nightMax",30)); min=Math.min(min,max);
-        }
+        nightNow=prefs.getBoolean("night",false) && Curve.inWindow(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY), prefs.getInt("nightFrom",18), prefs.getInt("nightTo",7));
         int mode=prefs.getInt("mode",0);
         if (mode==0 && !Double.isNaN(filtered) || mode==1) {
             double target=mode==1 ? Math.max(min,Math.min(max,prefs.getInt("fixed",35))) : Curve.target(filtered,min,max,prefs.getInt("bias",0));
+            // Night: lit room keeps the normal curve; in darkness/penumbra brightness drops further.
+            if(mode==0 && nightNow) target=Curve.nightDim(target,filtered,min,prefs.getInt("nightDim",70));
             // Rate limited, gradual changes; no abrupt jumps between sensor readings.
             int speed=prefs.getInt("speed",1);
             double rate=speed==0?4:speed==2?20:9;
@@ -71,10 +70,8 @@ public class BrightnessService extends Service implements SensorEventListener {
     @Override public int onStartCommand(Intent intent,int flags,int startId){
         if(intent!=null && STOP.equals(intent.getAction())) { prefs.edit().putBoolean("enabled",false).apply(); stopSelf(); return START_NOT_STICKY; }
         if(intent!=null && (DARKER.equals(intent.getAction()) || BRIGHTER.equals(intent.getAction()))) {
+            nudge(this, DARKER.equals(intent.getAction())?-5:5);
             if(!running) { stopSelf(); return START_NOT_STICKY; }
-            int step=DARKER.equals(intent.getAction())?-5:5;
-            if(prefs.getInt("mode",0)==1) prefs.edit().putInt("fixed",Math.max(5,Math.min(100,prefs.getInt("fixed",35)+step))).apply();
-            else prefs.edit().putInt("bias",Math.max(-25,Math.min(25,prefs.getInt("bias",0)+step))).apply();
             lastText=""; refreshNotification(); return START_NOT_STICKY;
         }
         if(!session && Settings.System.canWrite(this)){
@@ -85,13 +82,6 @@ public class BrightnessService extends Service implements SensorEventListener {
         if(Build.VERSION.SDK_INT>=34) startForeground(10,n,ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE); else startForeground(10,n);
         // startForeground must run before any stopSelf() after startForegroundService(), or Android crashes the app.
         if(!Settings.System.canWrite(this)) { stopSelf(); return START_NOT_STICKY; }
-        if(intent!=null && (DARKER.equals(intent.getAction()) || BRIGHTER.equals(intent.getAction()))) {
-            if(!running) { stopSelf(); return START_NOT_STICKY; }
-            int step=DARKER.equals(intent.getAction())?-5:5;
-            if(prefs.getInt("mode",0)==1) prefs.edit().putInt("fixed",Math.max(5,Math.min(100,prefs.getInt("fixed",35)+step))).apply();
-            else prefs.edit().putInt("bias",Math.max(-25,Math.min(25,prefs.getInt("bias",0)+step))).apply();
-            lastText=""; refreshNotification(); return START_NOT_STICKY;
-        }
         running=true;
         LumaWidget.update(this);
         if(power.isInteractive()) wake();
@@ -127,6 +117,12 @@ public class BrightnessService extends Service implements SensorEventListener {
         if(!running || statusText().equals(lastText)) return;
         getSystemService(NotificationManager.class).notify(10,buildNotification());
         LumaWidget.update(this);
+    }
+    /** Darker/brighter step: moves the fixed % in fixed mode, or the bias in auto mode. */
+    public static void nudge(Context c,int step){
+        SharedPreferences p=c.getSharedPreferences(PREF,MODE_PRIVATE);
+        if(p.getInt("mode",0)==1) p.edit().putInt("fixed",Math.max(0,Math.min(100,p.getInt("fixed",35)+step))).apply();
+        else p.edit().putInt("bias",Math.max(-40,Math.min(40,p.getInt("bias",0)+step))).apply();
     }
     /** Starts or stops the service and remembers the choice for boot autostart. */
     public static void setEnabled(Context c, boolean on){

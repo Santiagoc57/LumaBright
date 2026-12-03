@@ -18,5 +18,11 @@ public final class Curve {
     public static int toSystem(double percent) { return Math.max(1, Math.min(255, (int)Math.round(255*percent/100.0))); }
     /** True if hour h is inside [from,to), wrapping past midnight. */
     public static boolean inWindow(int h, int from, int to) { if (from==to) return false; return from<to ? h>=from && h<to : h>=from || h<to; }
+    /** Below DARK_LUX the target is pulled toward min by up to strength%; at 0 lux the full strength applies. */
+    public static final double DARK_LUX = 50;
+    public static double nightDim(double target, double lux, int min, int strength) {
+        double dark = 1 - Math.min(Math.max(lux, 0), DARK_LUX) / DARK_LUX;
+        return min + (target - min) * (1 - strength / 100.0 * dark);
+    }
     public static int toPercent(int system) { return (int)Math.round(system*100.0/255); }
 }
