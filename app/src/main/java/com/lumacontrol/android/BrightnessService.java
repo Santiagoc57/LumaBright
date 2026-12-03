@@ -32,6 +32,9 @@ public class BrightnessService extends Service implements SensorEventListener {
         double dt=Math.min(2, Math.max(.1,(now-lastTick)/1000.0)); lastTick=now;
         int min=prefs.getInt("min", 8), max=prefs.getInt("max", 78);
         if (max<min) max=min;
+        if (prefs.getBoolean("night",false) && Curve.inWindow(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY), prefs.getInt("nightFrom",22), prefs.getInt("nightTo",7))) {
+            max=Math.min(max, prefs.getInt("nightMax",30)); min=Math.min(min,max);
+        }
         int mode=prefs.getInt("mode",0);
         if (mode==0 && !Double.isNaN(filtered) || mode==1) {
             double target=mode==1 ? Math.max(min,Math.min(max,prefs.getInt("fixed",35))) : Curve.target(filtered,min,max,prefs.getInt("bias",0));
@@ -62,7 +65,7 @@ public class BrightnessService extends Service implements SensorEventListener {
         registered=true;
     }
     @Override public int onStartCommand(Intent intent,int flags,int startId){
-        if(intent!=null && STOP.equals(intent.getAction())) { stopSelf(); return START_NOT_STICKY; }
+        if(intent!=null && STOP.equals(intent.getAction())) { prefs.edit().putBoolean("enabled",false).apply(); stopSelf(); return START_NOT_STICKY; }
         if(!session && Settings.System.canWrite(this)){
             prefs.edit().putInt("previousMode",Settings.System.getInt(getContentResolver(),Settings.System.SCREEN_BRIGHTNESS_MODE,0)).putInt("previousBrightness",Settings.System.getInt(getContentResolver(),Settings.System.SCREEN_BRIGHTNESS,128)).commit();
             session=true;
@@ -86,6 +89,12 @@ public class BrightnessService extends Service implements SensorEventListener {
         lastTick=SystemClock.elapsedRealtime(); handler.post(tick);
     }
     private void sleep(){ listening=false; sensors.unregisterListener(this); handler.removeCallbacks(tick); lux=Float.NaN; }
+    /** Starts or stops the service and remembers the choice for boot autostart. */
+    public static void setEnabled(Context c, boolean on){
+        c.getSharedPreferences(PREF,MODE_PRIVATE).edit().putBoolean("enabled",on).apply();
+        Intent i=new Intent(c,BrightnessService.class);
+        if(on) c.startForegroundService(i); else c.stopService(i);
+    }
     @Override public void onSensorChanged(SensorEvent e){
         if(!listening || e.values.length==0 || !Float.isFinite(e.values[0])) return;
         lux=Math.max(0,e.values[0]);

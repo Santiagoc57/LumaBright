@@ -16,5 +16,7 @@ public final class Curve {
         return Math.max(min, Math.min(max, min + (max-min)*f + bias));
     }
     public static int toSystem(double percent) { return Math.max(1, Math.min(255, (int)Math.round(255*percent/100.0))); }
+    /** True if hour h is inside [from,to), wrapping past midnight. */
+    public static boolean inWindow(int h, int from, int to) { if (from==to) return false; return from<to ? h>=from && h<to : h>=from || h<to; }
     public static int toPercent(int system) { return (int)Math.round(system*100.0/255); }
 }
