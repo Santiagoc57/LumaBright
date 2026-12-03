@@ -8,7 +8,7 @@ import android.os.*;
 import android.provider.Settings;
 
 public class BrightnessService extends Service implements SensorEventListener {
-    public static final String PREF = "luma", STOP = "com.lumacontrol.android.STOP", CHANNEL="brightness";
+    public static final String PREF = "luma", STOP = "com.lumacontrol.android.STOP", DARKER="com.lumacontrol.android.DARKER", BRIGHTER="com.lumacontrol.android.BRIGHTER", CHANNEL="brightness";
     public static volatile boolean running=false;
     public static volatile float lux=Float.NaN;
     private SharedPreferences prefs;
@@ -19,6 +19,8 @@ public class BrightnessService extends Service implements SensorEventListener {
     private boolean listening=false, registered=false, session=false;
     private double filtered=Double.NaN, current=0;
     private long lastTick=0;
+    private boolean nightNow=false;
+    private String lastText="";
     private final BroadcastReceiver screen = new BroadcastReceiver(){
         @Override public void onReceive(Context c, Intent i) {
             if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) sleep();
@@ -32,7 +34,8 @@ public class BrightnessService extends Service implements SensorEventListener {
         double dt=Math.min(2, Math.max(.1,(now-lastTick)/1000.0)); lastTick=now;
         int min=prefs.getInt("min", 8), max=prefs.getInt("max", 78);
         if (max<min) max=min;
-        if (prefs.getBoolean("night",false) && Curve.inWindow(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY), prefs.getInt("nightFrom",22), prefs.getInt("nightTo",7))) {
+        nightNow=prefs.getBoolean("night",false) && Curve.inWindow(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY), prefs.getInt("nightFrom",22), prefs.getInt("nightTo",7));
+        if (nightNow) {
             max=Math.min(max, prefs.getInt("nightMax",30)); min=Math.min(min,max);
         }
         int mode=prefs.getInt("mode",0);
@@ -52,6 +55,7 @@ public class BrightnessService extends Service implements SensorEventListener {
                 if (Math.abs(value-actual)>=2) Settings.System.putInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS,value);
             } catch(SecurityException e){ stopSelf(); return; }
         }
+        refreshNotification();
         handler.postDelayed(this,400);
     }};
     @Override public void onCreate(){
@@ -66,17 +70,28 @@ public class BrightnessService extends Service implements SensorEventListener {
     }
     @Override public int onStartCommand(Intent intent,int flags,int startId){
         if(intent!=null && STOP.equals(intent.getAction())) { prefs.edit().putBoolean("enabled",false).apply(); stopSelf(); return START_NOT_STICKY; }
+        if(intent!=null && (DARKER.equals(intent.getAction()) || BRIGHTER.equals(intent.getAction()))) {
+            if(!running) { stopSelf(); return START_NOT_STICKY; }
+            int step=DARKER.equals(intent.getAction())?-5:5;
+            if(prefs.getInt("mode",0)==1) prefs.edit().putInt("fixed",Math.max(5,Math.min(100,prefs.getInt("fixed",35)+step))).apply();
+            else prefs.edit().putInt("bias",Math.max(-25,Math.min(25,prefs.getInt("bias",0)+step))).apply();
+            lastText=""; refreshNotification(); return START_NOT_STICKY;
+        }
         if(!session && Settings.System.canWrite(this)){
             prefs.edit().putInt("previousMode",Settings.System.getInt(getContentResolver(),Settings.System.SCREEN_BRIGHTNESS_MODE,0)).putInt("previousBrightness",Settings.System.getInt(getContentResolver(),Settings.System.SCREEN_BRIGHTNESS,128)).commit();
             session=true;
         }
-        Intent open=new Intent(this,MainActivity.class);
-        PendingIntent show=PendingIntent.getActivity(this,1,open,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-        PendingIntent stop=PendingIntent.getService(this,2,new Intent(this,BrightnessService.class).setAction(STOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-        Notification n=new Notification.Builder(this,CHANNEL).setSmallIcon(com.lumacontrol.android.R.drawable.ic_sun).setContentTitle("Luma Control activo").setContentText("Gestionando el brillo de la pantalla").setContentIntent(show).setOngoing(true).addAction(new Notification.Action.Builder(null,"Detener",stop).build()).build();
+        Notification n=buildNotification();
         if(Build.VERSION.SDK_INT>=34) startForeground(10,n,ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE); else startForeground(10,n);
         // startForeground must run before any stopSelf() after startForegroundService(), or Android crashes the app.
         if(!Settings.System.canWrite(this)) { stopSelf(); return START_NOT_STICKY; }
+        if(intent!=null && (DARKER.equals(intent.getAction()) || BRIGHTER.equals(intent.getAction()))) {
+            if(!running) { stopSelf(); return START_NOT_STICKY; }
+            int step=DARKER.equals(intent.getAction())?-5:5;
+            if(prefs.getInt("mode",0)==1) prefs.edit().putInt("fixed",Math.max(5,Math.min(100,prefs.getInt("fixed",35)+step))).apply();
+            else prefs.edit().putInt("bias",Math.max(-25,Math.min(25,prefs.getInt("bias",0)+step))).apply();
+            lastText=""; refreshNotification(); return START_NOT_STICKY;
+        }
         running=true;
         if(power.isInteractive()) wake();
         return START_NOT_STICKY;
@@ -89,6 +104,28 @@ public class BrightnessService extends Service implements SensorEventListener {
         lastTick=SystemClock.elapsedRealtime(); handler.post(tick);
     }
     private void sleep(){ listening=false; sensors.unregisterListener(this); handler.removeCallbacks(tick); lux=Float.NaN; }
+    private PendingIntent action(int code,String act){ return PendingIntent.getService(this,code,new Intent(this,BrightnessService.class).setAction(act),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT); }
+    private String statusText(){
+        boolean fixed=prefs.getInt("mode",0)==1;
+        StringBuilder b=new StringBuilder(fixed?"Fijo":"Auto").append(" · ").append(Math.round(current)).append('%');
+        if(!fixed && !Float.isNaN(lux)) b.append(" · ").append(Math.round(lux)).append(" lux");
+        if(!fixed){ int bias=prefs.getInt("bias",0); if(bias!=0) b.append(" · ").append(bias>0?"+":"").append(bias); }
+        if(nightNow) b.append(" · 🌙");
+        return b.toString();
+    }
+    private Notification buildNotification(){
+        lastText=statusText();
+        PendingIntent show=PendingIntent.getActivity(this,1,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+        return new Notification.Builder(this,CHANNEL).setSmallIcon(com.lumacontrol.android.R.drawable.ic_sun)
+            .setContentTitle("Luma Control").setContentText(lastText).setContentIntent(show).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
+            .addAction(new Notification.Action.Builder(null,"☀− Más oscuro",action(4,DARKER)).build())
+            .addAction(new Notification.Action.Builder(null,"☀+ Más claro",action(5,BRIGHTER)).build())
+            .addAction(new Notification.Action.Builder(null,"Detener",action(2,STOP)).build()).build();
+    }
+    private void refreshNotification(){
+        if(!running || statusText().equals(lastText)) return;
+        getSystemService(NotificationManager.class).notify(10,buildNotification());
+    }
     /** Starts or stops the service and remembers the choice for boot autostart. */
     public static void setEnabled(Context c, boolean on){
         c.getSharedPreferences(PREF,MODE_PRIVATE).edit().putBoolean("enabled",on).apply();
