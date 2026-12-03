@@ -1,1 +1,4 @@
-<resources><string name="widget_desc">Brillo actual, subir/bajar y activar/detener</string></resources>
+<resources>
+    <string name="widget_desc">Brillo actual, subir/bajar y activar/detener</string>
+    <string name="clock_desc">Hora, próxima alarma y clima</string>
+</resources>

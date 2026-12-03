@@ -92,7 +92,7 @@ public class BrightnessService extends Service implements SensorEventListener {
         listening=true; filtered=Double.NaN; lux=Float.NaN;
         current=Curve.toPercent(Settings.System.getInt(getContentResolver(),Settings.System.SCREEN_BRIGHTNESS,128));
         if(light!=null) sensors.registerListener(this,light,SensorManager.SENSOR_DELAY_NORMAL);
-        lastTick=SystemClock.elapsedRealtime(); handler.post(tick);
+        lastTick=SystemClock.elapsedRealtime(); handler.post(tick); ClockWidget.update(this);
     }
     private void sleep(){ listening=false; sensors.unregisterListener(this); handler.removeCallbacks(tick); lux=Float.NaN; }
     private PendingIntent action(int code,String act){ return PendingIntent.getService(this,code,new Intent(this,BrightnessService.class).setAction(act),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT); }

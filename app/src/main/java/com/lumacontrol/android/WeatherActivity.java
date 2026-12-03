@@ -1,0 +1,220 @@
+package com.lumacontrol.android;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.pm.PackageManager;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.*;
+import org.json.*;
+import java.text.SimpleDateFormat;
+import java.util.*;
+
+/** Full forecast: now, next 24 h, 7 days, sun/UV and practical tips. */
+public class WeatherActivity extends Activity {
+    private static final int FG = 0xfff4f8fa, MUTED = 0xffb8c7d3, ACCENT = 0xffa9e7b5;
+    private LinearLayout root;
+    private boolean busy = false;
+
+    private int dp(float n) { return Math.round(n * getResources().getDisplayMetrics().density); }
+    private TextView text(String s, float size, int color, boolean bold) {
+        TextView t = new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color);
+        if (bold) t.setTypeface(null, Typeface.BOLD);
+        t.setShadowLayer(dp(3), 0, dp(1), 0x40000000);
+        return t;
+    }
+    private GradientDrawable glass(int radius) {
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0x2effffff, 0x12ffffff});
+        d.setCornerRadius(dp(radius)); d.setStroke(dp(1), 0x40ffffff); return d;
+    }
+    private LinearLayout card(String title) {
+        LinearLayout p = new LinearLayout(this); p.setOrientation(LinearLayout.VERTICAL);
+        p.setPadding(dp(18), dp(14), dp(18), dp(16)); p.setBackground(glass(22));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(14); root.addView(p, lp);
+        if (title != null) { TextView t = text(title.toUpperCase(Locale.getDefault()), 12, MUTED, true); t.setLetterSpacing(.1f); p.addView(t); }
+        return p;
+    }
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xff24486b, 0xff16283b, 0xff10151c}));
+        root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setPadding(dp(18), dp(24), dp(18), dp(30));
+        scroll.addView(root); setContentView(scroll);
+        render();
+        if (!Weather.hasPermission(this)) requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, 7);
+        else if (Weather.cached(this) == null || Weather.age(this) > 30 * 60_000L) refresh();
+    }
+
+    @Override public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(req, perms, res);
+        if (req == 7 && res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) { ClockWidget.schedule(this, true); refresh(); }
+        else render();
+    }
+
+    private void refresh() {
+        if (busy) return;
+        busy = true; render();
+        Weather.refresh(this, ok -> {
+            busy = false;
+            if (!ok) Toast.makeText(this, "No se pudo actualizar el clima. Revisa internet y ubicación.", Toast.LENGTH_LONG).show();
+            render();
+        });
+    }
+
+    private String ago() {
+        long m = Weather.age(this) / 60_000L;
+        if (m < 1) return "Actualizado ahora";
+        if (m < 60) return "Actualizado hace " + m + " min";
+        return "Actualizado hace " + (m / 60) + " h";
+    }
+
+    private void render() {
+        root.removeAllViews();
+        LinearLayout head = new LinearLayout(this); head.setOrientation(LinearLayout.HORIZONTAL); head.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout titles = new LinearLayout(this); titles.setOrientation(LinearLayout.VERTICAL);
+        String city = Weather.city(this);
+        titles.addView(text(city == null ? "Clima" : city, 24, FG, true));
+        JSONObject j = Weather.cached(this);
+        titles.addView(text(busy ? "Actualizando…" : j == null ? "Sin datos aún" : ago(), 13, MUTED, false));
+        head.addView(titles, new LinearLayout.LayoutParams(0, -2, 1));
+        Button r = new Button(this); r.setText("⟳"); r.setTextSize(20); r.setTextColor(FG); r.setBackground(glass(18));
+        r.setOnClickListener(v -> { if (Weather.hasPermission(this)) refresh(); else requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, 7); });
+        head.addView(r, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        root.addView(head);
+
+        if (!Weather.hasPermission(this)) {
+            LinearLayout c = card(null);
+            c.addView(text("Luma necesita tu ubicación aproximada (~1 km) para mostrar el clima. Solo se envían coordenadas redondeadas a Open-Meteo, sin cuenta ni datos personales.", 15, FG, false));
+            Button g = new Button(this); g.setText("Permitir ubicación aproximada"); g.setAllCaps(false); g.setTextColor(0xff0e2a1a); g.setBackground(glass(14));
+            ((GradientDrawable) g.getBackground()).setColors(new int[]{0xffc4f5cd, 0xffa9e7b5});
+            g.setOnClickListener(v -> requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, 7));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(12); c.addView(g, lp);
+        }
+        if (j == null) { footer(); return; }
+        try { content(j); } catch (JSONException e) { card(null).addView(text("Los datos guardados están dañados. Pulsa ⟳.", 15, FG, false)); }
+        footer();
+    }
+
+    private void footer() {
+        TextView f = text("Datos meteorológicos: Open-Meteo.com (CC BY 4.0)", 11, MUTED, false);
+        f.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(18); root.addView(f, lp);
+    }
+
+    private void content(JSONObject j) throws JSONException {
+        JSONObject cur = j.getJSONObject("current"), h = j.getJSONObject("hourly"), d = j.getJSONObject("daily");
+        int k = Weather.nowIndex(j), di = Weather.todayIndex(j);
+        boolean fresh = Weather.age(this) < 90 * 60_000L;
+        int code = fresh ? cur.optInt("weather_code") : h.getJSONArray("weather_code").optInt(k);
+        boolean day = (fresh ? cur.optInt("is_day", 1) : h.getJSONArray("is_day").optInt(k, 1)) == 1;
+        double temp = fresh ? cur.getDouble("temperature_2m") : h.getJSONArray("temperature_2m").getDouble(k);
+
+        // Now
+        LinearLayout now = new LinearLayout(this); now.setOrientation(LinearLayout.VERTICAL); now.setGravity(Gravity.CENTER_HORIZONTAL);
+        now.setPadding(0, dp(18), 0, dp(6));
+        LinearLayout big = new LinearLayout(this); big.setGravity(Gravity.CENTER_VERTICAL);
+        big.addView(text(Weather.emoji(code, day), 56, FG, false));
+        TextView t = text(" " + Math.round(temp) + "°", 72, FG, false); t.setTypeface(Typeface.create("sans-serif-thin", Typeface.NORMAL));
+        big.addView(t);
+        now.addView(big);
+        now.addView(text(Weather.text(code), 20, FG, true));
+        now.addView(text("↑" + Math.round(d.getJSONArray("temperature_2m_max").getDouble(di)) + "°   ↓" + Math.round(d.getJSONArray("temperature_2m_min").getDouble(di)) + "°", 16, MUTED, false));
+        root.addView(now);
+
+        LinearLayout stats = card(null); stats.setOrientation(LinearLayout.HORIZONTAL);
+        stat(stats, "Sensación", Math.round(cur.getDouble("apparent_temperature")) + "°");
+        stat(stats, "Humedad", cur.optInt("relative_humidity_2m") + "%");
+        stat(stats, "Viento", Math.round(cur.getDouble("wind_speed_10m")) + " km/h");
+        stat(stats, "UV máx", String.valueOf(Math.round(d.getJSONArray("uv_index_max").optDouble(di, 0))));
+
+        // Tips
+        List<String> tips = tips(j, di);
+        if (!tips.isEmpty()) {
+            LinearLayout c = card("Consejos");
+            for (String s : tips) { TextView tv = text(s, 15, FG, false); tv.setPadding(0, dp(6), 0, 0); c.addView(tv); }
+        }
+
+        // Next 24 h
+        LinearLayout hc = card("Próximas 24 horas");
+        HorizontalScrollView hs = new HorizontalScrollView(this); hs.setHorizontalScrollBarEnabled(false);
+        LinearLayout row = new LinearLayout(this);
+        JSONArray ht = h.getJSONArray("time"), htemp = h.getJSONArray("temperature_2m"), hcode = h.getJSONArray("weather_code"), hp = h.getJSONArray("precipitation_probability"), hday = h.getJSONArray("is_day");
+        for (int i = k; i < Math.min(k + 24, ht.length()); i++) {
+            LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setGravity(Gravity.CENTER_HORIZONTAL);
+            col.setPadding(dp(9), dp(8), dp(9), dp(4));
+            col.addView(text(i == k ? "Ahora" : ht.getString(i).substring(11, 13) + "h", 13, MUTED, i == k));
+            TextView e = text(Weather.emoji(hcode.optInt(i), hday.optInt(i, 1) == 1), 22, FG, false); e.setPadding(0, dp(4), 0, dp(4)); col.addView(e);
+            col.addView(text(Math.round(htemp.getDouble(i)) + "°", 16, FG, true));
+            int p = hp.optInt(i, 0);
+            col.addView(text(p >= 10 ? "💧" + p + "%" : " ", 11, 0xff9fd3ff, false));
+            row.addView(col);
+        }
+        hs.addView(row); hc.addView(hs);
+
+        // 7 days
+        LinearLayout dc = card("7 días");
+        JSONArray dt = d.getJSONArray("time"), dmax = d.getJSONArray("temperature_2m_max"), dmin = d.getJSONArray("temperature_2m_min"), dcode = d.getJSONArray("weather_code"), dprob = d.getJSONArray("precipitation_probability_max");
+        double wMin = 999, wMax = -999;
+        for (int i = di; i < dt.length(); i++) { wMin = Math.min(wMin, dmin.getDouble(i)); wMax = Math.max(wMax, dmax.getDouble(i)); }
+        double range = Math.max(1, wMax - wMin);
+        SimpleDateFormat in = new SimpleDateFormat("yyyy-MM-dd", Locale.US), out = new SimpleDateFormat("EEE d", Locale.getDefault());
+        for (int i = di; i < dt.length(); i++) {
+            LinearLayout r = new LinearLayout(this); r.setGravity(Gravity.CENTER_VERTICAL); r.setPadding(0, dp(9), 0, dp(9));
+            String name;
+            try { name = i == di ? "Hoy" : out.format(in.parse(dt.getString(i))); } catch (java.text.ParseException ex) { name = dt.getString(i); }
+            r.addView(text(name, 15, FG, i == di), new LinearLayout.LayoutParams(dp(68), -2));
+            r.addView(text(Weather.emoji(dcode.optInt(i), true), 20, FG, false), new LinearLayout.LayoutParams(dp(34), -2));
+            int p = dprob.optInt(i, 0);
+            r.addView(text(p >= 10 ? p + "%" : "", 12, 0xff9fd3ff, false), new LinearLayout.LayoutParams(dp(38), -2));
+            double lo = dmin.getDouble(i), hi = dmax.getDouble(i);
+            TextView tl = text(Math.round(lo) + "°", 15, MUTED, false); tl.setGravity(Gravity.END);
+            r.addView(tl, new LinearLayout.LayoutParams(dp(34), -2));
+            LinearLayout bar = new LinearLayout(this); bar.setPadding(dp(8), 0, dp(8), 0); bar.setGravity(Gravity.CENTER_VERTICAL);
+            GradientDrawable track = new GradientDrawable(); track.setColor(0x1fffffff); track.setCornerRadius(dp(3));
+            LinearLayout inner = new LinearLayout(this); inner.setBackground(track);
+            inner.addView(new View(this), new LinearLayout.LayoutParams(0, dp(6), (float) ((lo - wMin) / range)));
+            View fill = new View(this);
+            GradientDrawable fd = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xff9fd3ff, 0xffffd27a}); fd.setCornerRadius(dp(3)); fill.setBackground(fd);
+            inner.addView(fill, new LinearLayout.LayoutParams(0, dp(6), (float) Math.max(.04, (hi - lo) / range)));
+            inner.addView(new View(this), new LinearLayout.LayoutParams(0, dp(6), (float) ((wMax - hi) / range)));
+            bar.addView(inner, new LinearLayout.LayoutParams(-1, dp(6)));
+            r.addView(bar, new LinearLayout.LayoutParams(0, -2, 1));
+            r.addView(text(Math.round(hi) + "°", 15, FG, true), new LinearLayout.LayoutParams(dp(34), -2));
+            dc.addView(r);
+        }
+
+        // Sun
+        LinearLayout sc = card("Sol"); sc.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout srow = new LinearLayout(this); sc.addView(srow);
+        stat(srow, "Amanecer", d.getJSONArray("sunrise").getString(di).substring(11));
+        stat(srow, "Atardecer", d.getJSONArray("sunset").getString(di).substring(11));
+        stat(srow, "UV máx", String.valueOf(Math.round(d.getJSONArray("uv_index_max").optDouble(di, 0))));
+    }
+
+    private void stat(LinearLayout parent, String label, String value) {
+        LinearLayout s = new LinearLayout(this); s.setOrientation(LinearLayout.VERTICAL); s.setGravity(Gravity.CENTER_HORIZONTAL); s.setPadding(0, dp(6), 0, 0);
+        s.addView(text(value, 18, FG, true)); s.addView(text(label, 12, MUTED, false));
+        parent.addView(s, new LinearLayout.LayoutParams(0, -2, 1));
+    }
+
+    private List<String> tips(JSONObject j, int di) throws JSONException {
+        List<String> out = new ArrayList<>();
+        JSONObject d = j.getJSONObject("daily");
+        String rain = Weather.rainHint(j);
+        if (rain != null) out.add(rain + " — lleva paraguas");
+        double uv = d.getJSONArray("uv_index_max").optDouble(di, 0);
+        if (uv >= 8) out.add("🧴 UV muy alto hoy (" + Math.round(uv) + "): protector solar y gafas");
+        else if (uv >= 6) out.add("🧴 UV alto hoy (" + Math.round(uv) + "): usa protector solar");
+        double lo = d.getJSONArray("temperature_2m_min").getDouble(di), hi = d.getJSONArray("temperature_2m_max").getDouble(di);
+        if (lo <= 10) out.add("🧥 Mínima de " + Math.round(lo) + "°: abrígate");
+        if (hi >= 30) out.add("💧 Máxima de " + Math.round(hi) + "°: hidrátate");
+        if (hi - lo >= 12) out.add("🌗 Mucha diferencia entre día y noche (" + Math.round(hi - lo) + "°): lleva una capa");
+        JSONArray p = d.getJSONArray("precipitation_probability_max");
+        if (di + 1 < p.length() && p.optInt(di + 1) >= 60) out.add("☔ Mañana probable lluvia (" + p.optInt(di + 1) + "%)");
+        return out;
+    }
+}
