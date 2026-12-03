@@ -93,6 +93,7 @@ public class BrightnessService extends Service implements SensorEventListener {
             lastText=""; refreshNotification(); return START_NOT_STICKY;
         }
         running=true;
+        LumaWidget.update(this);
         if(power.isInteractive()) wake();
         return START_NOT_STICKY;
     }
@@ -125,6 +126,7 @@ public class BrightnessService extends Service implements SensorEventListener {
     private void refreshNotification(){
         if(!running || statusText().equals(lastText)) return;
         getSystemService(NotificationManager.class).notify(10,buildNotification());
+        LumaWidget.update(this);
     }
     /** Starts or stops the service and remembers the choice for boot autostart. */
     public static void setEnabled(Context c, boolean on){
@@ -140,7 +142,7 @@ public class BrightnessService extends Service implements SensorEventListener {
     @Override public void onAccuracyChanged(Sensor s,int a){}
     @Override public IBinder onBind(Intent i){return null;}
     @Override public void onDestroy(){
-        running=false; sleep(); if(registered) unregisterReceiver(screen);
+        running=false; sleep(); LumaWidget.update(this); if(registered) unregisterReceiver(screen);
         if(session && Settings.System.canWrite(this)) {
             try { Settings.System.putInt(getContentResolver(),Settings.System.SCREEN_BRIGHTNESS,prefs.getInt("previousBrightness",128)); Settings.System.putInt(getContentResolver(),Settings.System.SCREEN_BRIGHTNESS_MODE,prefs.getInt("previousMode",0)); } catch(SecurityException ignored){}
         }
