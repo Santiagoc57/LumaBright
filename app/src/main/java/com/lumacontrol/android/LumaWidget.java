@@ -61,10 +61,10 @@ public class LumaWidget extends AppWidgetProvider {
         v.setTextViewText(R.id.w_percent, Curve.toPercent(sys) + "%");
         String mode = p.getInt("mode", 0) == 1 ? "Fijo" : "Auto";
         float lux = BrightnessService.lux;
-        v.setTextViewText(R.id.w_status, on ? "● Activo · " + mode + (Float.isNaN(lux) || mode.equals("Fijo") ? "" : " · " + Math.round(lux) + " lux") : "○ Desactivado");
-        v.setTextViewText(R.id.w_toggle, on ? "Detener" : "Activar");
-        v.setInt(R.id.w_toggle, "setBackgroundResource", on ? R.drawable.widget_btn : R.drawable.widget_btn_on);
-        v.setTextColor(R.id.w_toggle, on ? 0xffffffff : 0xff0e2a1a);
+        v.setTextViewText(R.id.w_status, on ? "● " + mode + (Float.isNaN(lux) || mode.equals("Fijo") ? "" : " · " + Math.round(lux) + " lux") : "○ Apagado");
+        v.setTextViewText(R.id.w_toggle, "⏻");
+        v.setInt(R.id.w_toggle, "setBackgroundResource", on ? R.drawable.widget_btn_on : R.drawable.widget_btn);
+        v.setTextColor(R.id.w_toggle, on ? 0xff0e2a1a : 0xffffffff);
         v.setOnClickPendingIntent(R.id.w_toggle, pi(c, 20, new Intent(TOGGLE)));
         v.setOnClickPendingIntent(R.id.w_percent, PendingIntent.getActivity(c, 21, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE));
         int act = p.getInt("mode", 0) == 0 ? activeProfile(p) : -1;
