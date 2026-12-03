@@ -1,5 +1,5 @@
 # Luma Control 1.0
-Aplicación nativa Android (8.0+, objetivo Android 14) para sustituir el ajuste global de brillo con una curva de lux configurable. No usa internet, root, accesibilidad ni superposiciones.
+Aplicación nativa Android (8.0+, objetivo Android 14) para sustituir el ajuste global de brillo con una curva de lux configurable. No usa root, accesibilidad ni superposiciones. Solo el widget de clima usa internet (Open-Meteo) y ubicación aproximada.
 
 ## Compilar con Android Studio
 1. Descomprime el ZIP. Abre la carpeta `LumaControl` como proyecto en Android Studio (JDK 17, SDK Android 34).
