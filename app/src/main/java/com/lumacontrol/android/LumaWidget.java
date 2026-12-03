@@ -64,14 +64,14 @@ public class LumaWidget extends AppWidgetProvider {
         v.setTextViewText(R.id.w_status, on ? "● Activo · " + mode + (Float.isNaN(lux) || mode.equals("Fijo") ? "" : " · " + Math.round(lux) + " lux") : "○ Desactivado");
         v.setTextViewText(R.id.w_toggle, on ? "Detener" : "Activar");
         v.setInt(R.id.w_toggle, "setBackgroundResource", on ? R.drawable.widget_btn : R.drawable.widget_btn_on);
-        v.setTextColor(R.id.w_toggle, on ? 0xfff1f5f6 : 0xff10151c);
+        v.setTextColor(R.id.w_toggle, on ? 0xffffffff : 0xff0e2a1a);
         v.setOnClickPendingIntent(R.id.w_toggle, pi(c, 20, new Intent(TOGGLE)));
         v.setOnClickPendingIntent(R.id.w_percent, PendingIntent.getActivity(c, 21, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE));
         int act = p.getInt("mode", 0) == 0 ? activeProfile(p) : -1;
         for (int k = 0; k < IDS.length; k++) {
             v.setOnClickPendingIntent(IDS[k], pi(c, 30 + k, new Intent(PROFILE).putExtra("p", k)));
             v.setInt(IDS[k], "setBackgroundResource", k == act ? R.drawable.widget_btn_on : R.drawable.widget_btn);
-            v.setTextColor(IDS[k], k == act ? 0xff10151c : 0xfff1f5f6);
+            v.setTextColor(IDS[k], k == act ? 0xff0e2a1a : 0xffffffff);
         }
         m.updateAppWidget(ids, v);
     }
