@@ -59,6 +59,9 @@ public class MainActivity extends Activity {
         panelStatus=text("",13,ACCENT,true);add(pn,panelStatus,10);
         Button acc=button("1. Activar Luma Panel (Accesibilidad)");add(pn,acc,6);acc.setOnClickListener(v->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         Button nls=button("2. Permitir acceso a notificaciones");add(pn,nls,6);nls.setOnClickListener(v->startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+        CheckBox half=check("Abrir solo desde la mitad izquierda","edgeLeftHalf");add(pn,half,10);
+        half.setOnCheckedChangeListener((v,on)->{prefs.edit().putBoolean("edgeLeftHalf",on).apply();if(PanelService.instance!=null)PanelService.instance.refreshEdge();});
+        add(pn,text("Así la mitad derecha de la barra superior sigue abriendo el panel del sistema. También puedes añadir el mosaico «Luma Panel» en Ajustes rápidos.",12,MUTED,false),2);
         add(pn,text("Si Android dice «ajuste restringido»: Ajustes › Apps › Luma Control › menú ⋮ › Permitir ajustes restringidos, y vuelve a intentarlo.",12,MUTED,false),8);
         LinearLayout notes=panel("Información");add(notes,text("Funciona sin internet ni root. El sensor se pausa con la pantalla apagada. Al detener Luma se intenta restaurar el ajuste anterior. Algunos videos, aplicaciones y funciones del fabricante pueden controlar el brillo por separado.",14,MUTED,false),8);
         Button restore=button("Recuperar brillo automático de Android");add(notes,restore,8);restore.setOnClickListener(v->{if(!Settings.System.canWrite(this)){grant();return;}BrightnessService.setEnabled(this,false);handler.postDelayed(()->{if(Settings.System.canWrite(this))Settings.System.putInt(getContentResolver(),Settings.System.SCREEN_BRIGHTNESS_MODE,1);},600);});
