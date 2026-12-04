@@ -1,13 +1,13 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/c_root"
     android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical"
-    android:gravity="center" android:padding="4dp">
+    android:gravity="center" android:padding="0dp">
     <LinearLayout android:id="@+id/c_wx" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
         <TextView android:id="@+id/c_icon" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="🌡️" android:textSize="20sp" android:shadowColor="#99000000" android:shadowRadius="8" android:shadowDx="0" android:shadowDy="2"/>
         <TextView android:id="@+id/c_temp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="4dp" android:text="—" android:textColor="#FFFFFF" android:textSize="20sp" android:shadowColor="#99000000" android:shadowRadius="8" android:shadowDx="0" android:shadowDy="2"/>
         <TextView android:id="@+id/c_tip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:text="" android:textColor="#F2FFFFFF" android:textSize="14sp" android:singleLine="true" android:ellipsize="end" android:shadowColor="#99000000" android:shadowRadius="8" android:shadowDx="0" android:shadowDy="2"/>
     </LinearLayout>
     <TextClock android:id="@+id/c_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:format24Hour="HH:mm" android:format12Hour="h:mm"
-        android:textColor="#FFFFFF" android:textSize="76sp" android:fontFamily="sans-serif-thin" android:includeFontPadding="false" android:letterSpacing="0.02"
+        android:textColor="#FFFFFF" android:textSize="92sp" android:fontFamily="sans-serif" android:includeFontPadding="false" android:letterSpacing="-0.02"
         android:shadowColor="#99000000" android:shadowRadius="12" android:shadowDx="0" android:shadowDy="3"/>
     <LinearLayout android:id="@+id/c_bottom" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
         <TextClock android:id="@+id/c_day" android:layout_width="wrap_content" android:layout_height="wrap_content" android:format24Hour="EEE," android:format12Hour="EEE," android:textAllCaps="true"

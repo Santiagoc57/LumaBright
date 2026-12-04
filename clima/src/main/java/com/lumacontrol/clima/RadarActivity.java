@@ -5,9 +5,10 @@ import android.os.Bundle;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import java.io.*;
 import java.util.Locale;
 
-/** Animated rain radar (RainViewer) centred on the last known coarse location. */
+/** Animated rain radar: Leaflet map + RainViewer frames, pinch-zoom and timeline. */
 public class RadarActivity extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -18,8 +19,14 @@ public class RadarActivity extends Activity {
         w.setWebViewClient(new WebViewClient());
         w.setBackgroundColor(0xff10151c);
         setContentView(w);
-        double lat = Weather.lat(this), lon = Weather.lon(this);
-        w.loadUrl(String.format(Locale.US,
-            "https://www.rainviewer.com/map.html?loc=%.2f,%.2f,8&oFa=0&oC=1&oU=0&oCS=1&oF=0&oAP=1&c=3&o=83&lm=1&layer=radar&sm=1&sn=1", lat, lon));
+        String html;
+        try (InputStream in = getAssets().open("radar.html"); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buf = new byte[8192]; int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            html = out.toString("UTF-8");
+        } catch (IOException e) { finish(); return; }
+        html = html.replace("__LAT__", String.format(Locale.US, "%.2f", Weather.lat(this)))
+                   .replace("__LON__", String.format(Locale.US, "%.2f", Weather.lon(this)));
+        w.loadDataWithBaseURL("https://localhost/", html, "text/html", "UTF-8", null);
     }
 }
