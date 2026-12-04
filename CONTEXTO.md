@@ -56,17 +56,15 @@ gh run download <id> -n Luma-Control-APK -D apk/t1 && mv -f apk/t1/*.apk apk/Lum
 - **NotifListener.java:** historial (`luma_hist`), autolimpieza.
 - **ReminderReceiver, PanelWidget, LumaWidget, BrightnessService, MainActivity.**
 
-## Estado (4 dic 2026)
-Último APK: commit `acdc5e7`. **Sin probar en el teléfono:**
-- el panel se abre al deslizar (con `adb input swipe` no se abrió; hay que comprobar a mano si es un fallo real);
-- los interruptores automáticos de Wi‑Fi y Bluetooth;
-- la linterna arreglada;
-- la velocidad de YouTube (pedir `luma-diagnostico.txt` si falla);
-- la tarjeta de música nueva, deslizar a la derecha y las respuestas inteligentes;
-- Atrás cierra el panel; "Borrar todo".
+## Estado (4 dic 2026, tarde — Mac mini)
+APK instalado: commit `e1d8085`. Probado en el teléfono por adb:
+- OK: abrir el panel deslizando (desde los lados; en el centro, sobre la cámara, Essentials tiene una ventana táctil encima de la franja), Atrás cierra, linterna (usa la cámara que confirma TorchCallback: en este Motorola la "1" dice tener flash y no), Wi‑Fi y Bluetooth automáticos (Bluetooth entra en Preferencias de conexión › Bluetooth con `autoToggleVia`), deslizar corto a la derecha, mantener pulsada una notificación → sus ajustes del sistema.
+- Velocidad de YouTube: Morphe NO expone los controles del reproductor a accesibilidad. En vertical, `morpheTick` toca el botón de velocidad de Morphe (x 79 %, y 87 % de `watch_player`) y lee la velocidad real de la sesión hasta acertar; antes de cada toque comprueba que YouTube está al frente. El usuario confirmó que funciona.
+- Sin probar aún (e1d8085): Atrás desde ajustes abiertos por Luma vuelve al inicio (FLAG_ACTIVITY_CLEAR_TASK), volver al inicio tras poner la velocidad, tarjeta de música 30 % más baja, widget Luma Eventos 30 % más alto con ✕, barra de brillo que en automático solo cambia el sesgo (el usuario quiere el automático siempre activo), reinicio del servicio de brillo tras actualizar (este sí comprobado).
+- Al probar por adb: nunca tocar a ciegas por coordenadas sin comprobar antes qué app está al frente (una vez acabó en el Reloj); y no probar mientras el usuario usa el teléfono.
 
 ## Próximo
-1. Probar todo lo anterior por adb y arreglar lo que falle.
+1. Probar lo de e1d8085 y las respuestas inteligentes / «Borrar todo» (con permiso del usuario: usan sus notificaciones reales).
 2. Propuesto y pendiente de que diga sí: **integrar Shizuku** (`svc wifi/bluetooth/data`, `cmd connectivity airplane-mode`, ubicación, cancelar de verdad los avisos fijos).
 3. Otras ideas ya ofrecidas: botones con su estado debajo ("Wi‑Fi · Casa"), aviso de "reactivar Luma Panel" tras actualizar, barra de volumen junto al brillo, historial agrupado por día, abrir todos los botones con dos dedos.
 4. Ideas que el usuario rechazó: modos de concentración (Focus) y similares. Volumen solo si lo pide.
