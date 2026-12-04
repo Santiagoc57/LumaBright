@@ -11,6 +11,7 @@
     <queries>
         <package android:name="com.lumacontrol.clima"/>
         <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
+        <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.HOME"/></intent>
     </queries>
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <application android:theme="@style/AppTheme" android:label="Luma Control" android:icon="@drawable/ic_sun" android:allowBackup="false" android:supportsRtl="true">

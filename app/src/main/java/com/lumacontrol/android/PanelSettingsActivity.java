@@ -64,7 +64,7 @@ public class PanelSettingsActivity extends Activity {
         sec = "Botones";
         page(q, "Elegir y ordenar botones", "Wi‑Fi, linterna, Dormir, Cine, Luma, Clima…", this::tilesPage);
         act(q, "Restablecer botones", "Vuelve a los 10 de siempre", () -> { p.edit().putString("tiles", PanelService.DEFAULT_TILES).apply(); changed(); toast("Botones restablecidos"); });
-        info(q, "«Dormir» activa No molestar y brillo 5 %. «Cine» pone vibrar y brillo 15 %. Tócalo otra vez para volver a como estabas. Mantén pulsado un botón del panel para abrir sus ajustes.");
+        info(q, "«Dormir» activa No molestar y brillo 5 %. «Cine» pone vibrar y brillo 9 %. Tócalo otra vez para volver a como estabas. Mantén pulsado un botón del panel para abrir sus ajustes.");
 
         Cat a = cat("Apariencia", "Color, fondo, bloques visibles", R.drawable.qs_sun);
         sec = "Color";
