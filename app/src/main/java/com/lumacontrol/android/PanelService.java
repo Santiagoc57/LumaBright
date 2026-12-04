@@ -1453,16 +1453,17 @@ public class PanelService extends AccessibilityService {
                 };
                 break;
             case "dim": {
-                // Android's own «Atenuación extra»: goes below the minimum brightness. Needs WRITE_SECURE_SETTINGS (granted once by adb).
-                on = Settings.Secure.getInt(getContentResolver(), "reduce_bright_colors_activated", 0) == 1;
+                // Android's own «Atenuación extra» (below minimum brightness). Apps can write it with WRITE_SECURE_SETTINGS
+                // (granted once by adb) but can't read it since Android 12, so Luma remembers the state itself.
+                on = prefs().getBoolean("dimOn", false);
                 boolean dOn = on;
                 act = () -> {
                     if (checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS") == PackageManager.PERMISSION_GRANTED) {
                         try {
-                            if (!dOn && Settings.Secure.getInt(getContentResolver(), "reduce_bright_colors_level", -1) < 0)
-                                Settings.Secure.putInt(getContentResolver(), "reduce_bright_colors_level", 50);
+                            if (!dOn) Settings.Secure.putInt(getContentResolver(), "reduce_bright_colors_level", prefs().getInt("dimLevel", 50));
                             Settings.Secure.putInt(getContentResolver(), "reduce_bright_colors_activated", dOn ? 0 : 1);
-                        } catch (Exception ignored) {}
+                            prefs().edit().putBoolean("dimOn", !dOn).apply();
+                        } catch (Exception e) { Toast.makeText(this, "No pude cambiar Atenuación extra", Toast.LENGTH_SHORT).show(); }
                         h.postDelayed(this::build, 150);
                     } else open(new Intent("android.settings.REDUCE_BRIGHT_COLORS_SETTINGS"));
                 };
