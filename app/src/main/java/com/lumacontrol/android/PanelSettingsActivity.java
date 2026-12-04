@@ -158,10 +158,6 @@ public class PanelSettingsActivity extends Activity {
         act(pr, "Restaurar notificaciones ocultas", "Las que ocultaste con «Ocultar esta notificación»", () -> { p.edit().remove("hiddenNotifs").apply(); changed(); PanelService.islandChanged(); toast("Restauradas"); });
         act(pr, "Reactivar chats silenciados", null, () -> { p.edit().remove("mutedConvos").apply(); changed(); toast("Chats reactivados"); });
 
-        Cat al = cat("Alarma con YouTube", "Despertar con un video que sube poco a poco", R.drawable.qs_play);
-        sec = null;
-        act(al, "Configurar alarma", LumaAlarm.describe(this), () -> startActivity(new Intent(this, AlarmSetupActivity.class)));
-
         Cat b = cat("Copia y permisos", "Exportar, importar y qué permisos faltan", R.drawable.qs_cloud);
         sec = "Copia de ajustes";
         act(b, "Exportar ajustes", "Guarda todo en un archivo .json", () -> startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)

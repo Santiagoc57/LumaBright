@@ -88,6 +88,10 @@ public class WeatherActivity extends Activity {
         r.setOnClickListener(v -> { if (Weather.hasPermission(this)) refresh(); else requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, 7); });
         head.addView(r, new LinearLayout.LayoutParams(dp(48), dp(48)));
         root.addView(head);
+        Button al = new Button(this); al.setAllCaps(false); al.setTextSize(15); al.setTextColor(FG); al.setBackground(glass(16));
+        al.setText("⏰  Alarma con YouTube · " + LumaAlarm.describe(this).replace("Próxima: ", ""));
+        al.setOnClickListener(v -> startActivity(new android.content.Intent(this, AlarmSetupActivity.class)));
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(-1, dp(48)); alp.topMargin = dp(14); root.addView(al, alp);
         if (Weather.hasLocation(this)) {
             Button radar = new Button(this); radar.setText("📡  Radar de lluvia"); radar.setAllCaps(false); radar.setTextSize(15); radar.setTextColor(FG); radar.setBackground(glass(16));
             radar.setOnClickListener(v -> startActivity(new android.content.Intent(this, RadarActivity.class)));

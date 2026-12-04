@@ -1,4 +1,4 @@
-package com.lumacontrol.android;
+package com.lumacontrol.clima;
 
 import android.app.AlarmManager;
 import android.app.PendingIntent;
@@ -11,7 +11,7 @@ import java.util.Locale;
 
 /**
  * Luma's own alarm: wakes you with a YouTube video (embedded player) whose volume rises little by little.
- * Prefs (in BrightnessService.PREF): alarmOn, alarmH, alarmM, alarmDays ("1111100" = Mon..Sun),
+ * Prefs (Luma Clima's): alarmOn, alarmH, alarmM, alarmDays ("1111100" = Mon..Sun),
  * alarmUrl, alarmStart / alarmVol (% of the media volume at the start / end), alarmFadeSec (≤ 60 s to reach the end), alarmSnooze (time).
  */
 final class LumaAlarm {
@@ -19,7 +19,7 @@ final class LumaAlarm {
     private static final int RING = 501, SHOW = 502;
     private LumaAlarm() {}
 
-    static SharedPreferences prefs(Context c) { return c.getSharedPreferences(BrightnessService.PREF, Context.MODE_PRIVATE); }
+    static SharedPreferences prefs(Context c) { return Weather.prefs(c); }
 
     /** Next time the repeating alarm should ring, or -1 when it's off or has no days. */
     static long next(Context c) {

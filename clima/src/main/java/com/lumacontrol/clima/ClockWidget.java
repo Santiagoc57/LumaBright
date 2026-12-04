@@ -78,7 +78,7 @@ public class ClockWidget extends AppWidgetProvider {
         }
         PendingIntent alarms = activity(c, 41, new Intent(AlarmClock.ACTION_SHOW_ALARMS));
         v.setOnClickPendingIntent(R.id.c_time, alarms);
-        v.setOnClickPendingIntent(R.id.c_bottom, alarms);
+        v.setOnClickPendingIntent(R.id.c_bottom, activity(c, 43, new Intent(c, AlarmSetupActivity.class))); // the alarm line opens Luma's alarm
         v.setOnClickPendingIntent(R.id.c_wx, activity(c, 42, new Intent(c, WeatherActivity.class)));
 
         JSONObject j = Weather.cached(c);

@@ -12,6 +12,11 @@ html,body{margin:0;height:100%;background:#10151c;font-family:sans-serif;color:#
 #top{position:absolute;top:0;left:0;right:0;z-index:1000;padding:12px 14px 10px;border-width:0 0 1px 0}
 #title{font-size:17px;font-weight:bold;display:flex;align-items:center;gap:8px}
 #summary{margin-top:6px;font-size:15px;line-height:1.3}
+#chart{display:none;margin-top:8px}
+#bars{display:flex;align-items:flex-end;gap:4px;height:44px;border-bottom:1px solid rgba(255,255,255,.25)}
+#bars i{flex:1;border-radius:4px 4px 0 0;background:#8fe3f5;min-height:2px;transition:height .5s cubic-bezier(.05,.7,.1,1)}
+#ticks{display:flex;justify-content:space-between;font-size:11px;color:#b8c7d3;margin-top:3px}
+#src{font-size:11px;color:#b8c7d3;margin-top:4px}
 #legend{position:absolute;left:12px;bottom:118px;z-index:1000;padding:8px 10px;border-radius:12px;font-size:11px}
 #legend div{display:flex;align-items:center;gap:6px;margin:2px 0}
 #legend i{width:14px;height:10px;border-radius:3px;display:inline-block}
@@ -30,10 +35,10 @@ html,body{margin:0;height:100%;background:#10151c;font-family:sans-serif;color:#
 .me{width:18px;height:18px;border-radius:50%;background:#a9e7b5;border:3px solid #fff;box-shadow:0 0 0 6px rgba(169,231,181,.35),0 2px 6px rgba(0,0,0,.6)}
 .leaflet-control-attribution{font-size:9px;background:rgba(0,0,0,.4)!important;color:#ddd!important}
 .leaflet-control-attribution a{color:#ddd!important}
-.leaflet-top{top:92px}
+.leaflet-top{top:150px}
 </style></head><body>
 <div id="map"></div>
-<div id="top" class="glass"><div id="title">📡 Radar de lluvia</div><div id="summary">Calculando lluvia en tu ubicación…</div></div>
+<div id="top" class="glass"><div id="title">📡 Radar de lluvia</div><div id="summary">Calculando lluvia en tu ubicación…</div><div id="chart"><div id="bars"></div><div id="ticks"><span>Ahora</span><span>+30 min</span><span>+1 h</span><span>+1,5 h</span><span>+2 h</span></div></div><div id="src"></div></div>
 <div id="legend" class="glass">
   <div><i style="background:#8fe3f5"></i>Débil</div>
   <div><i style="background:#2f8fe8"></i>Moderada</div>
@@ -50,7 +55,7 @@ html,body{margin:0;height:100%;background:#10151c;font-family:sans-serif;color:#
 var LAT=__LAT__, LON=__LON__;
 var map=L.map('map',{zoomControl:true,attributionControl:true}).setView([LAT,LON],9);
 var ESRI='https://server.arcgisonline.com/ArcGIS/rest/services/';
-L.tileLayer(ESRI+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:13,zIndex:1,attribution:'Imágenes © Esri · Radar © RainViewer · Datos © Open-Meteo'}).addTo(map);
+L.tileLayer(ESRI+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:14,zIndex:1,attribution:'Imágenes © Esri · Radar © SIATA / RainViewer · Datos © Open-Meteo'}).addTo(map);
 L.tileLayer(ESRI+'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:13,zIndex:30}).addTo(map);
 L.marker([LAT,LON],{icon:L.divIcon({className:'',html:'<div class="me"></div>',iconSize:[18,18],iconAnchor:[9,9]}),zIndexOffset:1000}).addTo(map);
 
@@ -58,14 +63,17 @@ var frames=[],layers={},pos=0,timer=null,host='',nowIdx=0;
 var strip=document.getElementById('strip'),playBtn=document.getElementById('play'),nowEl=document.getElementById('now'),dayEl=document.getElementById('day'),msg=document.getElementById('msg');
 function hhmm(d){return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);}
 var DAYS=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
+var siataBounds=null;
 function layer(f){
-  if(!layers[f.path]) layers[f.path]=L.tileLayer(host+f.path+'/256/{z}/{x}/{y}/2/1_1.png',{opacity:0,maxNativeZoom:7,maxZoom:13,zIndex:10});
+  if(!layers[f.path]) layers[f.path]= f.siata
+    ? L.imageOverlay(f.path,siataBounds,{opacity:0,zIndex:10,className:'siata'})
+    : L.tileLayer(host+f.path+'/256/{z}/{x}/{y}/2/1_1.png',{opacity:0,maxNativeZoom:7,maxZoom:14,zIndex:10});
   var l=layers[f.path]; if(!map.hasLayer(l)) map.addLayer(l); return l;
 }
 function show(i){
   if(!frames.length) return;
   pos=(i+frames.length)%frames.length;
-  var f=frames[pos]; layer(f).setOpacity(.72);
+  var f=frames[pos]; layer(f).setOpacity(f.siata?.8:.72);
   layer(frames[(pos+1)%frames.length]).setOpacity(0);
   for(var p in layers) if(p!==f.path && layers[p].options.opacity!==0) layers[p].setOpacity(0);
   var d=new Date(f.time*1000);
@@ -79,16 +87,39 @@ function stop(){ if(timer){clearInterval(timer);timer=null;playBtn.textContent='
 function toggle(){ if(timer) stop(); else { if(pos===frames.length-1) show(0); timer=setInterval(function(){ if(pos===frames.length-1){stop();return;} show(pos+1); },650); playBtn.textContent='⏸'; } }
 playBtn.onclick=toggle;
 
-fetch('https://api.rainviewer.com/public/weather-maps.json').then(function(r){return r.json()}).then(function(j){
-  host=j.host;
-  var past=j.radar.past||[], fut=(j.radar.nowcast||[]).map(function(f){f.nowcast=1;return f});
-  frames=past.concat(fut); nowIdx=past.length-1;
+function start(list,label){
+  frames=list; nowIdx=frames.length-1; strip.innerHTML='';
   frames.forEach(function(f,i){
     var b=document.createElement('div'); b.className='t'+(f.nowcast?' f':'');
     b.textContent=hhmm(new Date(f.time*1000)); b.onclick=function(){stop();show(i);}; strip.appendChild(b);
   });
+  document.getElementById('src').textContent=label;
   msg.style.display='none'; show(nowIdx);
-}).catch(function(){ msg.textContent='No se pudo cargar el radar. Revisa internet.'; });
+}
+function rainviewer(){
+  fetch('https://api.rainviewer.com/public/weather-maps.json').then(function(r){return r.json()}).then(function(j){
+    host=j.host;
+    var past=j.radar.past||[], fut=(j.radar.nowcast||[]).map(function(f){f.nowcast=1;return f});
+    start(past.concat(fut),'Radar RainViewer (regional)');
+  }).catch(function(){ msg.textContent='No se pudo cargar el radar. Revisa internet.'; });
+}
+// Medellín / Aburrá: SIATA's own radar (~450 m per pixel) when it's publishing fresh images; otherwise RainViewer.
+var inSiata = LAT>5.1 && LAT<7.3 && LON>-76.6 && LON<-74.3;
+function siata(){
+  var ctl=new AbortController(); setTimeout(function(){ctl.abort();},5000);
+  return fetch('https://siata.gov.co/data/siata_app/animacion_radar.json',{signal:ctl.signal}).then(function(r){return r.json()}).then(function(j){
+    var list=(j.urls||[]).map(function(u){
+      var m=/(\d+)-(\d+)-(\d+) (\d+):(\d+)/.exec(u.time); if(!m) return null;
+      // SIATA times are Colombia time (UTC−5).
+      return {time:Date.UTC(+m[1],m[2]-1,+m[3],+m[4]+5,+m[5])/1000, path:u.image.replace('/newpage/../','/'), siata:1};
+    }).filter(Boolean);
+    if(!list.length || Date.now()/1000-list[list.length-1].time>40*60) throw 'viejo';
+    siataBounds=[[j.south,j.west],[j.north,j.east]];
+    start(list,'Radar SIATA (Medellín) · alta resolución');
+    if(map.getZoom()<10) map.setView([LAT,LON],10);
+  });
+}
+if(inSiata) siata().catch(rainviewer); else rainviewer();
 
 // Plain-language summary for the exact location (Open-Meteo, 15-min steps, next 2 h).
 function intensity(mm){ return mm<0.5?'débil':mm<2?'moderada':'fuerte'; }
@@ -108,5 +139,15 @@ fetch('https://api.open-meteo.com/v1/forecast?latitude='+LAT+'&longitude='+LON+'
     else { var max=0; for(var k=start;k<t.length&&wet(k);k++) max=Math.max(max,p[k]); s='🌦 Lluvia '+intensity(max)+' en ~'+mins(t[start])+' min'; }
   }
   document.getElementById('summary').textContent=s;
+  // Next 2 hours at your exact spot, 15 min per bar (like the iPhone's next-hour chart).
+  var bars=document.getElementById('bars'), top=Math.max(1,Math.max.apply(null,p.slice(i,i+9).map(function(x){return x||0})));
+  bars.innerHTML='';
+  for(var k=i;k<i+9&&k<p.length;k++){
+    var v=p[k]||0, b=document.createElement('i');
+    b.style.background=v<0.5?'#8fe3f5':v<2?'#2f8fe8':v<8?'#f2c94c':'#eb5757';
+    b.style.height='2px'; bars.appendChild(b);
+    (function(b,h){ setTimeout(function(){ b.style.height=h; },60); })(b, (v<0.05?2:Math.max(6,Math.round(42*v/top)))+'px');
+  }
+  document.getElementById('chart').style.display='block';
 }).catch(function(){ document.getElementById('summary').textContent='No se pudo calcular la lluvia en tu ubicación.'; });
 </script></body></html>

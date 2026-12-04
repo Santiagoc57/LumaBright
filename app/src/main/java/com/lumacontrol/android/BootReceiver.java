@@ -12,12 +12,31 @@ public class BootReceiver extends BroadcastReceiver {
         // Also after installing an update: Android stops the service then, which left auto brightness off.
         boolean update = Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction());
         if (!Intent.ACTION_BOOT_COMPLETED.equals(i.getAction()) && !update) return;
-        LumaAlarm.schedule(c); // alarms are forgotten on reboot
+        handAlarmToClima(c); // the YouTube alarm now lives in Luma Clima
         SharedPreferences p = c.getSharedPreferences(BrightnessService.PREF, Context.MODE_PRIVATE);
         if (p.getBoolean("autostart", false) && p.getBoolean("enabled", false) && Settings.System.canWrite(c)) {
             try { c.startForegroundService(new Intent(c, BrightnessService.class)); } catch (RuntimeException ignored) {}
         }
         if (update) rebindPanel(c, goAsync());
+    }
+
+    /** The YouTube alarm moved to Luma Clima: send it the settings once, then cancel Control's own copy. */
+    private static void handAlarmToClima(Context c) {
+        SharedPreferences p = c.getSharedPreferences(BrightnessService.PREF, Context.MODE_PRIVATE);
+        if (p.getBoolean("alarmMoved", false) || !p.contains("alarmOn")) return;
+        Intent i = new Intent("com.lumacontrol.clima.IMPORT_ALARM").setClassName("com.lumacontrol.clima", "com.lumacontrol.clima.AlarmImport");
+        i.putExtra("alarmOn", p.getBoolean("alarmOn", false)).putExtra("alarmH", p.getInt("alarmH", 6)).putExtra("alarmM", p.getInt("alarmM", 0))
+         .putExtra("alarmDays", p.getString("alarmDays", "1111100")).putExtra("alarmUrl", p.getString("alarmUrl", "https://www.youtube.com/watch?v=WjnfTmtyCx4"))
+         .putExtra("alarmVol", p.getInt("alarmVol", 70)).putExtra("alarmStart", p.getInt("alarmStart", 20)).putExtra("alarmFadeSec", p.getInt("alarmFadeSec", 60));
+        try {
+            if (c.getPackageManager().getPackageInfo("com.lumacontrol.clima", 0) == null) return;
+            c.sendBroadcast(i); // Clima's receiver only accepts senders signed with the Luma key
+        } catch (Exception e) { return; } // Clima missing or too old: keep trying on the next update/boot
+        // Cancel the alarm Control had scheduled (its activity no longer exists).
+        Intent old = new Intent().setClassName(c.getPackageName(), c.getPackageName() + ".AlarmRingActivity");
+        android.app.PendingIntent pi = android.app.PendingIntent.getActivity(c, 501, old, android.app.PendingIntent.FLAG_IMMUTABLE | android.app.PendingIntent.FLAG_NO_CREATE);
+        if (pi != null) { c.getSystemService(android.app.AlarmManager.class).cancel(pi); pi.cancel(); }
+        p.edit().putBoolean("alarmMoved", true).apply();
     }
 
     /** After an update Android keeps Luma Panel "enabled" but doesn't bind it: switch it off and on again (needs WRITE_SECURE_SETTINGS). */
