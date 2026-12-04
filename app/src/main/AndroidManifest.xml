@@ -9,6 +9,7 @@
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-feature android:name="android.hardware.sensor.light" android:required="false" />
     <queries><package android:name="com.lumacontrol.clima"/></queries>
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <application android:theme="@style/AppTheme" android:label="Luma Control" android:icon="@drawable/ic_sun" android:allowBackup="false" android:supportsRtl="true">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
@@ -31,6 +32,7 @@
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/panel_accessibility"/>
         </service>
+        <receiver android:name=".ReminderReceiver" android:exported="false"/>
         <receiver android:name=".PanelWidget" android:exported="true" android:label="Abrir Luma Panel">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/panel_widget_info"/>

@@ -105,6 +105,7 @@ public class PanelService extends AccessibilityService {
             }, h);
         } catch (Exception ignored) {}
         addEdge();
+        islandChanged();
     }
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
         // Another app/launcher came to the front (e.g. Home pressed): close the panel.
@@ -116,9 +117,162 @@ public class PanelService extends AccessibilityService {
     @Override public void onInterrupt() {}
     @Override public void onDestroy() {
         removePanel();
+        removeIsland();
         if (edge != null) { try { wm.removeView(edge); } catch (Exception ignored) {} edge = null; }
         instance = null;
         super.onDestroy();
+    }
+
+    // ---------- floating island (Dynamic Island style) ----------
+    private FrameLayout island;
+    private boolean islandOpen;
+    private final Runnable islandRun = this::refreshIsland;
+    static void islandChanged() {
+        PanelService s = instance;
+        if (s == null) return;
+        s.h.removeCallbacks(s.islandRun);
+        s.h.postDelayed(s.islandRun, 250);
+    }
+    private void removeIsland() {
+        if (island != null) { try { wm.removeView(island); } catch (Exception ignored) {} island = null; }
+    }
+    /** Shows a black pill under the status bar while music plays, a call is active or something is in progress. Tap = expand, hold = open the panel. */
+    private void refreshIsland() {
+        if (wm == null || instance != this || panel != null || !prefs().getBoolean("island", true)) { removeIsland(); return; }
+        NotifListener nl = NotifListener.instance;
+        if (nl == null) { removeIsland(); return; }
+        StatusBarNotification call = null, live = null;
+        try {
+            for (StatusBarNotification s : nl.getActiveNotifications()) {
+                Notification n = s.getNotification();
+                boolean ongoing = (n.flags & (Notification.FLAG_ONGOING_EVENT | Notification.FLAG_FOREGROUND_SERVICE)) != 0;
+                if (Notification.CATEGORY_CALL.equals(n.category) && ongoing) call = s;
+                else if (live == null && isLive(n) && !s.getPackageName().equals(getPackageName())) live = s;
+            }
+        } catch (Exception ignored) {}
+        MediaController mc = null;
+        try {
+            for (MediaController m : getSystemService(MediaSessionManager.class).getActiveSessions(new ComponentName(this, NotifListener.class))) {
+                PlaybackState st = m.getPlaybackState();
+                if (st != null && st.getState() == PlaybackState.STATE_PLAYING && m.getMetadata() != null) { mc = m; break; }
+            }
+        } catch (Exception ignored) {}
+        if (call == null && mc == null && live == null) { removeIsland(); islandOpen = false; return; }
+        acc = accent(this);
+        onAcc = Color.luminance(acc) > 0.45f ? 0xff0e1a14 : 0xffffffff;
+        if (island == null) {
+            island = new FrameLayout(this);
+            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                PixelFormat.TRANSLUCENT);
+            lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+            int sb = 0; int rid = getResources().getIdentifier("status_bar_height", "dimen", "android"); if (rid > 0) sb = getResources().getDimensionPixelSize(rid);
+            lp.y = sb + dp(4);
+            if (Build.VERSION.SDK_INT >= 28) lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            try { wm.addView(island, lp); } catch (Exception e) { island = null; return; }
+        }
+        island.removeAllViews();
+        LinearLayout pillV = new LinearLayout(this);
+        pillV.setBackground(solid(0xf2000000, islandOpen ? 26 : 20));
+        pillV.setElevation(dp(6));
+        pillV.setOnClickListener(v -> { islandOpen = !islandOpen; v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); refreshIsland(); });
+        pillV.setOnLongClickListener(v -> { islandOpen = false; show(false); return true; });
+        int screenW = getResources().getDisplayMetrics().widthPixels;
+        final MediaController fmc = mc;
+        if (!islandOpen) {
+            pillV.setGravity(Gravity.CENTER_VERTICAL); pillV.setPadding(dp(6), dp(5), dp(12), dp(5));
+            View lead;
+            String label;
+            if (call != null) {
+                TextView ph = text("📞", 13, FG, false); ph.setGravity(Gravity.CENTER); ph.setBackground(solid(0xff2e9e6a, 12)); lead = ph;
+                CharSequence t = call.getNotification().extras.getCharSequence(Notification.EXTRA_TITLE); label = t == null ? "Llamada" : t.toString();
+            } else if (fmc != null) {
+                Bitmap art = fmc.getMetadata().getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
+                if (art == null) art = fmc.getMetadata().getBitmap(MediaMetadata.METADATA_KEY_ART);
+                if (art != null) { ImageView iv = new ImageView(this); iv.setImageBitmap(art); iv.setScaleType(ImageView.ScaleType.CENTER_CROP); round(iv, 6); lead = iv; }
+                else lead = icon(R.drawable.qs_play, acc, 18);
+                label = String.valueOf(fmc.getMetadata().getString(MediaMetadata.METADATA_KEY_TITLE));
+            } else {
+                lead = appBadge(live, 24);
+                CharSequence t = live.getNotification().extras.getCharSequence(Notification.EXTRA_TITLE); label = t == null ? appName(live.getPackageName()) : t.toString();
+            }
+            pillV.addView(lead, new LinearLayout.LayoutParams(dp(24), dp(24)));
+            TextView tv = text(label, 13, FG, true); tv.setSingleLine(true); tv.setEllipsize(TextUtils.TruncateAt.END); tv.setMaxWidth(dp(150)); tv.setPadding(dp(8), 0, dp(4), 0);
+            pillV.addView(tv);
+            if (fmc != null && call == null) {
+                // Tiny "equalizer" dots in the accent colour.
+                for (int k = 0; k < 3; k++) { View bar = new View(this); bar.setBackground(solid(acc, 2)); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(3), dp(6 + (k == 1 ? 6 : 2))); lp.leftMargin = dp(2); pillV.addView(bar, lp); }
+            }
+        } else {
+            pillV.setOrientation(LinearLayout.VERTICAL); pillV.setPadding(dp(14), dp(12), dp(14), dp(12));
+            LinearLayout r = new LinearLayout(this); r.setGravity(Gravity.CENTER_VERTICAL);
+            if (call != null) {
+                Notification n = call.getNotification();
+                r.addView(text("📞", 24, FG, false));
+                LinearLayout b = new LinearLayout(this); b.setOrientation(LinearLayout.VERTICAL); b.setPadding(dp(12), 0, 0, 0);
+                CharSequence t = n.extras.getCharSequence(Notification.EXTRA_TITLE), x = n.extras.getCharSequence(Notification.EXTRA_TEXT);
+                b.addView(text(t == null ? "Llamada" : t, 16, FG, true));
+                if (x != null) b.addView(text(x, 12, MUTED, false));
+                r.addView(b, new LinearLayout.LayoutParams(0, -2, 1));
+                pillV.addView(r);
+                if (n.actions != null) {
+                    LinearLayout acts = new LinearLayout(this);
+                    for (Notification.Action a : n.actions) if (a.title != null) actionChip(acts, a.title.toString(), FG, () -> send(a.actionIntent));
+                    pillV.addView(acts);
+                }
+                pillV.setOnClickListener(v -> { islandOpen = false; send(n.contentIntent); refreshIsland(); });
+            } else if (fmc != null) {
+                MediaMetadata md = fmc.getMetadata();
+                Bitmap art = md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
+                if (art == null) art = md.getBitmap(MediaMetadata.METADATA_KEY_ART);
+                if (art != null) { ImageView iv = new ImageView(this); iv.setImageBitmap(art); iv.setScaleType(ImageView.ScaleType.CENTER_CROP); round(iv, 12); r.addView(iv, new LinearLayout.LayoutParams(dp(52), dp(52))); }
+                LinearLayout b = new LinearLayout(this); b.setOrientation(LinearLayout.VERTICAL); b.setPadding(dp(12), 0, 0, 0);
+                TextView tt = text(String.valueOf(md.getString(MediaMetadata.METADATA_KEY_TITLE)), 15, FG, true); tt.setSingleLine(true); tt.setEllipsize(TextUtils.TruncateAt.END);
+                String artist = md.getString(MediaMetadata.METADATA_KEY_ARTIST);
+                TextView ar = text(artist == null ? appName(fmc.getPackageName()) : artist, 12, MUTED, false); ar.setSingleLine(true); ar.setEllipsize(TextUtils.TruncateAt.END);
+                b.addView(tt); b.addView(ar);
+                r.addView(b, new LinearLayout.LayoutParams(0, -2, 1));
+                pillV.addView(r);
+                LinearLayout ctl = new LinearLayout(this); ctl.setGravity(Gravity.CENTER); ctl.setPadding(0, dp(6), 0, 0);
+                MediaController.TransportControls tc = fmc.getTransportControls();
+                int[] res = {R.drawable.qs_prev, R.drawable.qs_pause, R.drawable.qs_next};
+                Runnable[] acts = {tc::skipToPrevious, tc::pause, tc::skipToNext};
+                for (int k = 0; k < 3; k++) {
+                    final Runnable a = acts[k];
+                    FrameLayout bt = new FrameLayout(this);
+                    bt.addView(icon(res[k], k == 1 ? onAcc : FG, 26), new FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER));
+                    if (k == 1) bt.setBackground(solid(acc, 22));
+                    bt.setOnClickListener(v -> { a.run(); h.postDelayed(this::refreshIsland, 500); });
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(48), dp(44)); lp.leftMargin = lp.rightMargin = dp(8);
+                    ctl.addView(bt, lp);
+                }
+                pillV.addView(ctl);
+                TextView openApp = text("Abrir " + appName(fmc.getPackageName()), 12, MUTED, false); openApp.setGravity(Gravity.CENTER); openApp.setPadding(0, dp(4), 0, 0);
+                openApp.setOnClickListener(v -> { islandOpen = false; PendingIntent pi = fmc.getSessionActivity(); if (pi != null) send(pi); refreshIsland(); });
+                pillV.addView(openApp, new LinearLayout.LayoutParams(-1, -2));
+            } else {
+                Notification n = live.getNotification(); Bundle x = n.extras;
+                r.addView(appBadge(live, 36));
+                LinearLayout b = new LinearLayout(this); b.setOrientation(LinearLayout.VERTICAL); b.setPadding(dp(12), 0, 0, 0);
+                CharSequence t = x.getCharSequence(Notification.EXTRA_TITLE), tx = x.getCharSequence(Notification.EXTRA_TEXT);
+                b.addView(text(t == null ? appName(live.getPackageName()) : t, 15, FG, true));
+                if (tx != null) { TextView tv = text(tx, 12, MUTED, false); tv.setMaxLines(2); b.addView(tv); }
+                r.addView(b, new LinearLayout.LayoutParams(0, -2, 1));
+                pillV.addView(r);
+                int max = x.getInt(Notification.EXTRA_PROGRESS_MAX, 0);
+                if (max > 0) {
+                    ProgressBar pb = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+                    pb.setMax(max); pb.setProgress(x.getInt(Notification.EXTRA_PROGRESS, 0));
+                    pb.setProgressTintList(android.content.res.ColorStateList.valueOf(acc));
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(10)); lp.topMargin = dp(8); pillV.addView(pb, lp);
+                }
+                pillV.setOnClickListener(v -> { islandOpen = false; send(n.contentIntent); refreshIsland(); });
+            }
+        }
+        FrameLayout.LayoutParams flp = islandOpen ? new FrameLayout.LayoutParams((int) (screenW * 0.92f), -2) : new FrameLayout.LayoutParams(-2, -2);
+        island.addView(pillV, flp);
+        pillV.setScaleX(0.9f); pillV.setScaleY(0.9f); pillV.animate().scaleX(1f).scaleY(1f).setDuration(160).start();
     }
 
     /** Called when notifications, media or toggles change. */
@@ -194,6 +348,7 @@ public class PanelService extends AccessibilityService {
     void show() { show(false); }
     void show(boolean drag) {
         if (panel != null) { build(); return; }
+        removeIsland();
         openedWall = System.currentTimeMillis(); interacted = false; runningOpen = false; tilesOpen = false; revealed.clear(); filterPkg = null;
         loadWeather();
         panel = new FrameLayout(this) {
@@ -302,6 +457,7 @@ public class PanelService extends AccessibilityService {
             try { wm.removeView(panel); } catch (Exception ignored) {}
         }
         h.removeCallbacks(seekTick);
+        h.postDelayed(this::refreshIsland, 300);
         panel = null; col = null; scroll = null; replyKey = null; preview = null; seek = null; seekMc = null; snack = null;
     }
 
@@ -428,6 +584,8 @@ public class PanelService extends AccessibilityService {
             if (b > 0) line.append("  ·  ").append(bm.isCharging() ? "⚡" : "").append(b).append('%');
         }
         t.addView(text(line, 14, MUTED, false));
+        String bt = btBatteries();
+        if (bt != null) { TextView btv = text(bt, 13, MUTED, false); btv.setSingleLine(true); btv.setEllipsize(TextUtils.TruncateAt.END); btv.setPadding(0, dp(2), 0, 0); t.addView(btv); }
         if (weatherLine != null) {
             TextView w = text(weatherLine, 14, FG, false); w.setSingleLine(true); w.setEllipsize(TextUtils.TruncateAt.END); w.setPadding(0, dp(3), 0, 0);
             w.setOnClickListener(v -> { Intent li = getPackageManager().getLaunchIntentForPackage("com.lumacontrol.clima"); if (li != null) open(li); });
@@ -798,8 +956,15 @@ public class PanelService extends AccessibilityService {
         try { all = nl.getActiveNotifications(); } catch (Exception e) { all = null; }
         long last = p.getBoolean("newEarlier", true) ? p.getLong("lastCheck", 0) : 0;
         Set<String> muted = p.getStringSet("mutedApps", Collections.emptySet());
-        List<StatusBarNotification> calls = new ArrayList<>(), running = new ArrayList<>(), fresh = new ArrayList<>(), old = new ArrayList<>();
+        Set<String> summaryApps = p.getStringSet("summaryApps", Collections.emptySet());
+        Set<String> unseen = new HashSet<>(p.getStringSet("unseenKeys", Collections.emptySet()));
+        JSONObject mutedConvos = mutedConvos();
+        long[] slot = summarySlots(p);
+        List<StatusBarNotification> calls = new ArrayList<>(), running = new ArrayList<>(), fresh = new ArrayList<>(), old = new ArrayList<>(),
+            live = new ArrayList<>(), held = new ArrayList<>(), digest = new ArrayList<>();
+        Set<String> activeKeys = new HashSet<>();
         if (all != null) for (StatusBarNotification s : all) {
+            activeKeys.add(s.getKey());
             if (pendingGone.contains(s.getKey())) continue;
             Notification n = s.getNotification();
             if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) continue;
@@ -807,22 +972,32 @@ public class PanelService extends AccessibilityService {
             boolean ongoing = (n.flags & (Notification.FLAG_ONGOING_EVENT | Notification.FLAG_FOREGROUND_SERVICE)) != 0 || !s.isClearable();
             if (Notification.CATEGORY_CALL.equals(n.category) && ongoing) { calls.add(s); continue; }
             if (muted.contains(s.getPackageName())) continue;
+            if (isLive(n) && p.getBoolean("liveCards", true)) { live.add(s); continue; }
             if (ongoing) { running.add(s); continue; }
-            if (s.getPackageName().equals(getPackageName())) continue;
+            if (s.getPackageName().equals(getPackageName()) && !"reminder".equals(n.getChannelId())) continue;
             if (n.extras.getCharSequence(Notification.EXTRA_TITLE) == null && n.extras.getCharSequence(Notification.EXTRA_TEXT) == null) continue;
-            (s.getPostTime() > last ? fresh : old).add(s);
+            if (mutedConvos.optLong(convoKey(s), 0) > System.currentTimeMillis()) continue;
+            if (summaryApps.contains(s.getPackageName()) && !unseen.contains(s.getKey())) { (s.getPostTime() > slot[0] ? held : digest).add(s); continue; }
+            (s.getPostTime() > last || unseen.contains(s.getKey()) ? fresh : old).add(s);
         }
+        // Forget "No lo vi" marks of notifications that are gone.
+        if (all != null && unseen.retainAll(activeKeys)) p.edit().putStringSet("unseenKeys", unseen).apply();
         Comparator<StatusBarNotification> newest = (x, y) -> Long.compare(y.getPostTime(), x.getPostTime());
         calls.sort(newest); running.sort(newest);
         // Important apps first, then newest.
         Set<String> imp = p.getStringSet("importantApps", Collections.emptySet());
         Comparator<StatusBarNotification> byImp = (x, y) -> Boolean.compare(imp.contains(y.getPackageName()), imp.contains(x.getPackageName()));
         fresh.sort(byImp.thenComparing(newest)); old.sort(byImp.thenComparing(newest));
+        digest.sort(newest); held.sort(newest);
 
         for (StatusBarNotification c : calls) callCard(c);
+        for (StatusBarNotification l : live) liveCard(l, nl);
         if (p.getBoolean("showMedia", true)) media();
+        notes();
+        if (!digest.isEmpty()) summaryCard(digest, nl, slot);
+        if (!held.isEmpty()) heldPill(held, nl, slot);
 
-        if (fresh.isEmpty() && old.isEmpty()) {
+        if (fresh.isEmpty() && old.isEmpty() && digest.isEmpty()) {
             LinearLayout empty = new LinearLayout(this); empty.setOrientation(LinearLayout.VERTICAL); empty.setGravity(Gravity.CENTER); empty.setPadding(0, dp(26), 0, dp(10));
             TextView big = text("✓", 26, acc, false); big.setGravity(Gravity.CENTER);
             empty.addView(big);
@@ -840,6 +1015,10 @@ public class PanelService extends AccessibilityService {
         TextView hist = pill("Historial", FG);
         hist.setOnClickListener(v -> history());
         foot.addView(hist);
+        TextView note = pill("+ Nota", FG);
+        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(-2, -2); nlp.leftMargin = dp(6);
+        note.setOnClickListener(v -> { replyKey = NOTE_KEY; build(); });
+        foot.addView(note, nlp);
         foot.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
         if (!fresh.isEmpty() || !old.isEmpty()) {
             List<StatusBarNotification> everything = new ArrayList<>(fresh); everything.addAll(old);
@@ -893,6 +1072,225 @@ public class PanelService extends AccessibilityService {
         Toast.makeText(this, on ? "⭐ " + appName(pkg) + " saldrá siempre arriba" : appName(pkg) + " ya no es importante", Toast.LENGTH_SHORT).show();
     }
 
+    // ---------- live activities ----------
+    /** Progress, navigation, rides, timers: shown big on top (iOS Live Activities style). */
+    static boolean isLive(Notification n) {
+        Bundle x = n.extras;
+        if (x.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0 || x.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)) return true;
+        if (x.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)) return true;
+        return Notification.CATEGORY_NAVIGATION.equals(n.category) || Notification.CATEGORY_PROGRESS.equals(n.category)
+            || Notification.CATEGORY_TRANSPORT.equals(n.category) && !x.containsKey(Notification.EXTRA_MEDIA_SESSION)
+            || Notification.CATEGORY_STOPWATCH.equals(n.category) || Notification.CATEGORY_WORKOUT.equals(n.category);
+    }
+    private void liveCard(StatusBarNotification s, NotifListener nl) {
+        Notification n = s.getNotification(); Bundle x = n.extras;
+        LinearLayout c = card(); c.setPadding(dp(14), dp(12), dp(14), dp(12));
+        int col1 = appColor(n, s.getPackageName());
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{(col1 & 0x00ffffff) | 0x55000000, (col1 & 0x00ffffff) | 0x22000000});
+        g.setCornerRadius(dp(22)); c.setBackground(g);
+        LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
+        top.addView(appBadge(s, 34));
+        LinearLayout b = new LinearLayout(this); b.setOrientation(LinearLayout.VERTICAL); b.setPadding(dp(12), 0, 0, 0);
+        CharSequence title = x.getCharSequence(Notification.EXTRA_TITLE), txt = x.getCharSequence(Notification.EXTRA_TEXT);
+        TextView tt = text(title != null ? title : appName(s.getPackageName()), 16, FG, true); tt.setSingleLine(true); tt.setEllipsize(TextUtils.TruncateAt.END);
+        b.addView(tt);
+        if (txt != null) { TextView t2 = text(txt, 13, 0xffdde6ec, false); t2.setMaxLines(2); t2.setEllipsize(TextUtils.TruncateAt.END); b.addView(t2); }
+        top.addView(b, new LinearLayout.LayoutParams(0, -2, 1));
+        if (x.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)) {
+            Chronometer ch = new Chronometer(this); ch.setTextColor(FG); ch.setTextSize(18);
+            ch.setBase(SystemClock.elapsedRealtime() - (System.currentTimeMillis() - n.when));
+            if (Build.VERSION.SDK_INT >= 24 && x.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN, false)) { ch.setCountDown(true); ch.setBase(SystemClock.elapsedRealtime() + (n.when - System.currentTimeMillis())); }
+            ch.start(); top.addView(ch);
+        }
+        c.addView(top);
+        int max = x.getInt(Notification.EXTRA_PROGRESS_MAX, 0), prog = x.getInt(Notification.EXTRA_PROGRESS, 0);
+        boolean ind = x.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false);
+        if (max > 0 || ind) {
+            ProgressBar pb = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+            pb.setIndeterminate(ind); pb.setMax(Math.max(1, max)); pb.setProgress(prog);
+            pb.setProgressTintList(android.content.res.ColorStateList.valueOf(acc));
+            pb.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x40ffffff));
+            pb.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(acc));
+            LinearLayout pr = new LinearLayout(this); pr.setGravity(Gravity.CENTER_VERTICAL); pr.setPadding(0, dp(8), 0, 0);
+            pr.addView(pb, new LinearLayout.LayoutParams(0, dp(10), 1));
+            if (!ind) { TextView pct = text("  " + Math.round(100f * prog / max) + "%", 13, FG, true); pr.addView(pct); }
+            c.addView(pr);
+        }
+        if (n.actions != null && n.actions.length > 0) {
+            LinearLayout acts = new LinearLayout(this);
+            for (Notification.Action a : n.actions) if (a.title != null) actionChip(acts, a.title.toString(), FG, () -> { send(a.actionIntent); h.postDelayed(this::build, 300); });
+            HorizontalScrollView hs = new HorizontalScrollView(this); hs.setHorizontalScrollBarEnabled(false); hs.addView(acts); c.addView(hs);
+        }
+        c.setOnClickListener(v -> { send(n.contentIntent); hide(); });
+        c.setOnLongClickListener(v -> { preview(s, nl); return true; });
+    }
+
+    // ---------- scheduled summary ----------
+    /** [last delivery, next delivery] from the chosen hours (default 8:00 and 18:00). */
+    static long[] summarySlots(SharedPreferences p) {
+        List<Integer> hours = new ArrayList<>();
+        for (String x : p.getString("summaryTimes", "8,18").split(",")) { try { int v = Integer.parseInt(x.trim()); if (v >= 0 && v < 24) hours.add(v); } catch (Exception ignored) {} }
+        if (hours.isEmpty()) hours.add(18);
+        Collections.sort(hours);
+        long now = System.currentTimeMillis(), lastT = 0, nextT = Long.MAX_VALUE;
+        for (int d = -1; d <= 1; d++) for (int hr : hours) {
+            Calendar c = Calendar.getInstance(); c.add(Calendar.DAY_OF_YEAR, d);
+            c.set(Calendar.HOUR_OF_DAY, hr); c.set(Calendar.MINUTE, 0); c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0);
+            long t = c.getTimeInMillis();
+            if (t <= now && t > lastT) lastT = t;
+            if (t > now && t < nextT) nextT = t;
+        }
+        return new long[]{lastT, nextT};
+    }
+    private String hourLabel(long t) {
+        return new SimpleDateFormat(android.text.format.DateFormat.is24HourFormat(this) ? "HH:mm" : "h:mm a", Locale.getDefault()).format(new Date(t));
+    }
+    private void summaryCard(List<StatusBarNotification> items, NotifListener nl, long[] slot) {
+        boolean open = openGroups.contains("__digest__");
+        LinearLayout c = card(); c.setPadding(dp(14), dp(12), dp(14), dp(12));
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0x403b82f6, 0x208e5ad6}); g.setCornerRadius(dp(22)); c.setBackground(g);
+        LinearLayout r = new LinearLayout(this); r.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout b = new LinearLayout(this); b.setOrientation(LinearLayout.VERTICAL);
+        b.addView(text("Resumen de las " + hourLabel(slot[0]), 16, FG, true));
+        LinkedHashMap<String, Integer> apps = new LinkedHashMap<>();
+        for (StatusBarNotification s : items) apps.merge(s.getPackageName(), 1, Integer::sum);
+        StringBuilder sub = new StringBuilder(items.size() + (items.size() == 1 ? " notificación · " : " notificaciones · "));
+        int k = 0; for (String pkg : apps.keySet()) { if (k++ > 0) sub.append(", "); if (k > 3) { sub.append("…"); break; } sub.append(appName(pkg)); }
+        TextView st = text(sub, 13, MUTED, false); st.setSingleLine(true); st.setEllipsize(TextUtils.TruncateAt.END);
+        b.addView(st);
+        r.addView(b, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout icons = new LinearLayout(this);
+        int shown = 0;
+        for (String pkg : apps.keySet()) {
+            if (shown++ >= 4) break;
+            ImageView iv = new ImageView(this); Drawable d = appIcon(pkg); if (d != null) iv.setImageDrawable(d);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(24), dp(24)); lp.leftMargin = dp(-6); icons.addView(iv, lp);
+        }
+        r.addView(icons);
+        c.addView(r);
+        c.setOnClickListener(v -> { if (open) openGroups.remove("__digest__"); else openGroups.add("__digest__"); build(); });
+        if (open) {
+            LinearLayout tools = new LinearLayout(this); tools.setPadding(0, dp(6), 0, 0);
+            actionChip(tools, "Borrar resumen", acc, () -> dismissAll(items));
+            c.addView(tools);
+            stacks(items, nl, false);
+        }
+    }
+    private void heldPill(List<StatusBarNotification> items, NotifListener nl, long[] slot) {
+        boolean open = openGroups.contains("__held__");
+        TextView t = text("⏳  " + items.size() + " esperan al resumen de las " + hourLabel(slot[1]) + (open ? "  ▴" : "  ▾"), 13, MUTED, true);
+        t.setPadding(dp(14), dp(8), dp(14), dp(8)); t.setBackground(solid(0x14ffffff, 16));
+        t.setOnClickListener(v -> { if (open) openGroups.remove("__held__"); else openGroups.add("__held__"); build(); });
+        LinearLayout w = new LinearLayout(this); w.setPadding(0, dp(10), 0, 0); w.addView(t);
+        col.addView(w);
+        if (open) stacks(items, nl, true);
+    }
+
+    // ---------- conversations: mute, "no lo vi" ----------
+    static String convoKey(StatusBarNotification s) {
+        Notification n = s.getNotification();
+        String id = Build.VERSION.SDK_INT >= 26 ? n.getShortcutId() : null;
+        if (id == null) { CharSequence ct = n.extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE); if (ct != null) id = ct.toString(); }
+        if (id == null) { CharSequence t = n.extras.getCharSequence(Notification.EXTRA_TITLE); id = t == null ? s.getKey() : t.toString(); }
+        return s.getPackageName() + "|" + id;
+    }
+    private JSONObject mutedConvos() {
+        try { return new JSONObject(prefs().getString("mutedConvos", "{}")); } catch (Exception e) { return new JSONObject(); }
+    }
+    private void muteConvo(StatusBarNotification s, long ms, String label) {
+        try {
+            JSONObject o = mutedConvos(), out = new JSONObject();
+            long now = System.currentTimeMillis();
+            for (Iterator<String> it = o.keys(); it.hasNext(); ) { String k = it.next(); if (o.optLong(k) > now) out.put(k, o.optLong(k)); }
+            out.put(convoKey(s), now + ms);
+            prefs().edit().putString("mutedConvos", out.toString()).apply();
+            Toast.makeText(this, "Chat silenciado en el panel " + label, Toast.LENGTH_SHORT).show();
+        } catch (Exception ignored) {}
+    }
+    private void markUnseen(StatusBarNotification s) {
+        Set<String> u = new HashSet<>(prefs().getStringSet("unseenKeys", Collections.emptySet()));
+        u.add(s.getKey());
+        prefs().edit().putStringSet("unseenKeys", u).apply();
+        Toast.makeText(this, "Se queda en «Nuevas» hasta que la abras o la borres", Toast.LENGTH_SHORT).show();
+    }
+
+    // ---------- quick notes ----------
+    static final String NOTE_KEY = "__note__";
+    private JSONArray notesList() { try { return new JSONArray(prefs().getString("notes", "[]")); } catch (Exception e) { return new JSONArray(); } }
+    private void notes() {
+        JSONArray a = notesList();
+        for (int i = 0; i < a.length(); i++) {
+            final int idx = i;
+            LinearLayout c = card(); c.setOrientation(LinearLayout.HORIZONTAL); c.setGravity(Gravity.CENTER_VERTICAL);
+            c.setPadding(dp(14), dp(10), dp(6), dp(10));
+            GradientDrawable g = solid(0x33f6e27f, 18); c.setBackground(g);
+            c.addView(text("📌", 16, FG, false));
+            TextView t = text(a.optString(i), 14.5f, FG, false); t.setPadding(dp(10), 0, dp(6), 0);
+            c.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+            TextView x = text("✕", 15, MUTED, false); x.setGravity(Gravity.CENTER);
+            x.setOnClickListener(v -> {
+                JSONArray b = notesList(), out = new JSONArray();
+                for (int k = 0; k < b.length(); k++) if (k != idx) out.put(b.optString(k));
+                prefs().edit().putString("notes", out.toString()).apply(); build();
+            });
+            c.addView(x, new LinearLayout.LayoutParams(dp(36), dp(36)));
+            c.setOnLongClickListener(v -> {
+                ClipboardManager cm = getSystemService(ClipboardManager.class);
+                cm.setPrimaryClip(ClipData.newPlainText("Nota", a.optString(idx)));
+                Toast.makeText(this, "Nota copiada", Toast.LENGTH_SHORT).show(); return true;
+            });
+        }
+        if (NOTE_KEY.equals(replyKey)) {
+            LinearLayout c = card(); c.setOrientation(LinearLayout.HORIZONTAL); c.setGravity(Gravity.CENTER_VERTICAL); c.setPadding(dp(10), dp(8), dp(6), dp(8));
+            c.setBackground(solid(0x33f6e27f, 18));
+            EditText et = new EditText(this); et.setHint("Escribe una nota…"); et.setHintTextColor(MUTED); et.setTextColor(FG); et.setTextSize(15);
+            et.setBackground(null); et.setMaxLines(4);
+            c.addView(et, new LinearLayout.LayoutParams(0, -2, 1));
+            TextView ok = text("✓", 20, onAcc, true); ok.setGravity(Gravity.CENTER);
+            GradientDrawable d = new GradientDrawable(); d.setShape(GradientDrawable.OVAL); d.setColor(acc); ok.setBackground(d);
+            ok.setOnClickListener(v -> {
+                String msg = et.getText().toString().trim();
+                if (!msg.isEmpty()) { JSONArray b = notesList(); b.put(msg); prefs().edit().putString("notes", b.toString()).apply(); }
+                replyKey = null; build();
+            });
+            c.addView(ok, new LinearLayout.LayoutParams(dp(40), dp(40)));
+            TextView cancel = text("✕", 16, MUTED, false); cancel.setGravity(Gravity.CENTER);
+            cancel.setOnClickListener(v -> { replyKey = null; build(); });
+            c.addView(cancel, new LinearLayout.LayoutParams(dp(34), dp(40)));
+            et.requestFocus();
+            h.postDelayed(() -> {
+                android.view.inputmethod.InputMethodManager im = getSystemService(android.view.inputmethod.InputMethodManager.class);
+                if (im != null) im.showSoftInput(et, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+            }, 150);
+        }
+    }
+
+    // ---------- Bluetooth accessories battery ----------
+    /** "🎧 Buds 80%" for connected devices that report battery (needs Nearby devices permission on Android 12+). */
+    private String btBatteries() {
+        if (!prefs().getBoolean("btBattery", true)) return null;
+        if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission("android.permission.BLUETOOTH_CONNECT") != PackageManager.PERMISSION_GRANTED) return null;
+        try {
+            BluetoothManager bm = getSystemService(BluetoothManager.class);
+            BluetoothAdapter ba = bm == null ? null : bm.getAdapter();
+            if (ba == null || !ba.isEnabled()) return null;
+            StringBuilder b = new StringBuilder();
+            for (android.bluetooth.BluetoothDevice d : ba.getBondedDevices()) {
+                boolean conn = (Boolean) d.getClass().getMethod("isConnected").invoke(d);
+                if (!conn) continue;
+                int lvl = (Integer) d.getClass().getMethod("getBatteryLevel").invoke(d);
+                if (lvl < 0) continue;
+                int cls = d.getBluetoothClass() == null ? 0 : d.getBluetoothClass().getMajorDeviceClass();
+                String ic = cls == android.bluetooth.BluetoothClass.Device.Major.AUDIO_VIDEO ? "🎧" : cls == android.bluetooth.BluetoothClass.Device.Major.WEARABLE ? "⌚" : "🔵";
+                String name = d.getName() == null ? "Bluetooth" : d.getName();
+                if (name.length() > 14) name = name.substring(0, 13) + "…";
+                if (b.length() > 0) b.append("   ");
+                b.append(ic).append(' ').append(name).append(' ').append(lvl).append('%');
+            }
+            return b.length() == 0 ? null : b.toString();
+        } catch (Throwable t) { return null; }
+    }
+
     private TextView pill(String label, int color) {
         TextView t = text(label, 13, color, true); t.setPadding(dp(14), dp(7), dp(14), dp(7));
         t.setBackground(solid(0x1fffffff, 16));
@@ -926,7 +1324,7 @@ public class PanelService extends AccessibilityService {
                 && top.getPostTime() - items.get(j).getPostTime() <= window) j++;
             List<StatusBarNotification> stack = new ArrayList<>(items.subList(i, j));
             String key = top.getKey();
-            boolean open = stack.size() == 1 || openGroups.contains(key);
+            boolean open = stack.size() == 1 || openGroups.contains(key) || prefs().getInt("listMode", 0) == 1;
             LinearLayout group = new LinearLayout(this); group.setOrientation(LinearLayout.VERTICAL);
             if (dim) group.setAlpha(0.72f);
             LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(-1, -2); glp.topMargin = dp(8);
@@ -937,7 +1335,7 @@ public class PanelService extends AccessibilityService {
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); if (k > 0) lp.topMargin = dp(4);
                 group.addView(card, lp);
             }
-            if (stack.size() > 1) {
+            if (stack.size() > 1 && prefs().getInt("listMode", 0) == 0) {
                 if (!open) {
                     // Two thin "cards behind" so it reads as a pile.
                     for (int g = 1; g <= Math.min(2, stack.size() - 1); g++) {
@@ -1128,6 +1526,10 @@ public class PanelService extends AccessibilityService {
         }
         String pcode = findCode(title, x.getCharSequence(Notification.EXTRA_BIG_TEXT) != null ? x.getCharSequence(Notification.EXTRA_BIG_TEXT) : x.getCharSequence(Notification.EXTRA_TEXT));
         if (pcode != null) actionChip(more, "📋 Copiar " + pcode, acc, () -> copy(pcode));
+        actionChip(more, "⏰ Recordar…", FG, () -> remindMenu(s));
+        actionChip(more, "👁 No lo vi", FG, () -> { markUnseen(s); closePreview(); });
+        if (x.getParcelableArray(Notification.EXTRA_MESSAGES) != null || Notification.CATEGORY_MESSAGE.equals(n.category))
+            actionChip(more, "🔕 Silenciar chat 1 h", FG, () -> { muteConvo(s, 3600_000L, "1 h"); closePreview(); });
         actionChip(more, isImportant(s.getPackageName()) ? "☆ Quitar importante" : "⭐ Importante", FG, () -> { toggleImportant(s.getPackageName()); closePreview(); });
         actionChip(more, isPrivate(s.getPackageName()) ? "🔓 Quitar privado" : "🔒 Privado", FG, () -> { togglePrivate(s.getPackageName()); closePreview(); });
         actionChip(more, "🙈 Ocultar app", FG, () -> { muteApp(s.getPackageName()); closePreview(); });
@@ -1148,6 +1550,33 @@ public class PanelService extends AccessibilityService {
         });
         btns.addView(op);
         c.addView(btns);
+    }
+
+    /** "Recordar después": the notification comes back as a reminder at the chosen time. */
+    private void remindMenu(StatusBarNotification s) {
+        closePreviewNow();
+        LinearLayout c = sheet();
+        c.addView(text("⏰ Recordarme esto…", 19, FG, true));
+        CharSequence t = s.getNotification().extras.getCharSequence(Notification.EXTRA_TITLE);
+        if (t != null) { TextView tt = text(t, 14, MUTED, false); tt.setPadding(0, dp(4), 0, dp(8)); c.addView(tt); }
+        Calendar ev = Calendar.getInstance(); ev.set(Calendar.HOUR_OF_DAY, 18); ev.set(Calendar.MINUTE, 0); ev.set(Calendar.SECOND, 0);
+        if (ev.getTimeInMillis() < System.currentTimeMillis() + 30 * 60_000L) ev.add(Calendar.DAY_OF_YEAR, 1);
+        Calendar mo = Calendar.getInstance(); mo.add(Calendar.DAY_OF_YEAR, 1); mo.set(Calendar.HOUR_OF_DAY, 9); mo.set(Calendar.MINUTE, 0); mo.set(Calendar.SECOND, 0);
+        String[] labels = {"En 30 minutos", "En 1 hora", "En 3 horas", (ev.get(Calendar.DAY_OF_YEAR) == Calendar.getInstance().get(Calendar.DAY_OF_YEAR) ? "Esta tarde" : "Mañana") + " a las " + hourLabel(ev.getTimeInMillis()), "Mañana a las " + hourLabel(mo.getTimeInMillis())};
+        long now = System.currentTimeMillis();
+        long[] at = {now + 30 * 60_000L, now + 3600_000L, now + 3 * 3600_000L, ev.getTimeInMillis(), mo.getTimeInMillis()};
+        for (int i = 0; i < labels.length; i++) {
+            final long when = at[i]; final String lab = labels[i];
+            TextView b = text(lab, 16, FG, false); b.setPadding(dp(14), dp(13), dp(14), dp(13)); b.setBackground(solid(0x14ffffff, 14));
+            b.setOnClickListener(v -> {
+                ReminderReceiver.schedule(this, s, when);
+                NotifListener nl = NotifListener.instance;
+                if (nl != null && s.isClearable()) { try { nl.cancelNotification(s.getKey()); } catch (Exception ignored) {} }
+                Toast.makeText(this, "Te lo recordaré: " + lab.toLowerCase(new Locale("es")), Toast.LENGTH_SHORT).show();
+                closePreview();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(6); c.addView(b, lp);
+        }
     }
 
     /** Local history of what arrived, even if already cleared. */

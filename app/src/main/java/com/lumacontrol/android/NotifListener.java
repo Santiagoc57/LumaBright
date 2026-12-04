@@ -12,10 +12,35 @@ import org.json.JSONObject;
 public class NotifListener extends NotificationListenerService {
     static volatile NotifListener instance;
     static final int HISTORY_MAX = 200;
-    @Override public void onListenerConnected() { instance = this; PanelService.changed(); }
+    @Override public void onListenerConnected() { instance = this; PanelService.changed(); PanelService.islandChanged(); autoClean(this); }
     @Override public void onListenerDisconnected() { instance = null; }
-    @Override public void onNotificationPosted(StatusBarNotification sbn) { record(this, sbn); PanelService.changed(); }
-    @Override public void onNotificationRemoved(StatusBarNotification sbn) { PanelService.changed(); }
+    private long lastClean;
+    @Override public void onNotificationPosted(StatusBarNotification sbn) {
+        record(this, sbn);
+        if (System.currentTimeMillis() - lastClean > 10 * 60_000L) { lastClean = System.currentTimeMillis(); autoClean(this); }
+        PanelService.changed();
+        PanelService.islandChanged();
+    }
+
+    /** Clears old notifications of non-important apps after the chosen hours (off by default). */
+    static void autoClean(NotifListener nl) {
+        try {
+            android.content.SharedPreferences p = nl.getSharedPreferences(BrightnessService.PREF, MODE_PRIVATE);
+            int hours = p.getInt("autoCleanHours", 0);
+            if (hours <= 0) return;
+            java.util.Set<String> imp = p.getStringSet("importantApps", java.util.Collections.emptySet());
+            java.util.Set<String> unseen = p.getStringSet("unseenKeys", java.util.Collections.emptySet());
+            long limit = System.currentTimeMillis() - hours * 3600_000L;
+            for (StatusBarNotification s : nl.getActiveNotifications()) {
+                Notification n = s.getNotification();
+                if (!s.isClearable() || s.getPostTime() > limit || imp.contains(s.getPackageName()) || unseen.contains(s.getKey())) continue;
+                if (Notification.CATEGORY_CALL.equals(n.category) || Notification.CATEGORY_ALARM.equals(n.category) || Notification.CATEGORY_REMINDER.equals(n.category)) continue;
+                if (n.extras.getParcelableArray(Notification.EXTRA_MESSAGES) != null || Notification.CATEGORY_MESSAGE.equals(n.category)) continue; // never chats
+                nl.cancelNotification(s.getKey());
+            }
+        } catch (Exception ignored) {}
+    }
+    @Override public void onNotificationRemoved(StatusBarNotification sbn) { PanelService.changed(); PanelService.islandChanged(); }
 
     static SharedPreferences hist(Context c) { return c.getSharedPreferences("luma_hist", MODE_PRIVATE); }
 
