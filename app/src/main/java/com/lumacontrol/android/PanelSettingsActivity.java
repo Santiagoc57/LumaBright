@@ -38,6 +38,8 @@ public class PanelSettingsActivity extends Activity {
     static class Opt {
         int type; String title, summary, key, section; boolean defB; int defI; String defS;
         String[] names; int[] vals; String[] svals; Runnable action; Consumer<LinearLayout> page; Runnable after;
+        /** For permission rows: is it granted? */
+        java.util.function.BooleanSupplier ok; boolean optional;
         Cat cat;
     }
     static class Cat { String title, summary; int icon; List<Opt> opts = new ArrayList<>(); }
@@ -52,6 +54,15 @@ public class PanelSettingsActivity extends Activity {
     private Opt act(Cat c, String title, String summary, Runnable r) { Opt o = opt(c, ACTION, title, summary); o.action = r; return o; }
     private Opt page(Cat c, String title, String summary, Consumer<LinearLayout> pg) { Opt o = opt(c, PAGE, title, summary); o.page = pg; return o; }
     private Opt info(Cat c, String text) { return opt(c, INFO, text, null); }
+    private Opt perm(Cat c, String title, String summary, boolean optional, java.util.function.BooleanSupplier ok, Runnable fix) {
+        Opt o = act(c, title, summary, fix); o.ok = ok; o.optional = optional; return o;
+    }
+    private int missing() {
+        int n = 0;
+        for (Cat c : cats) for (Opt o : c.opts) if (o.ok != null && !o.optional && !o.ok.getAsBoolean()) n++;
+        return n;
+    }
+    private void previewIsland() { if (PanelService.instance != null) { PanelService.instance.previewIsland(); toast("Mira el widget de ejemplo"); } else toast("Activa Luma Panel en Accesibilidad"); }
 
     private void define() {
         cats.clear();
@@ -113,11 +124,17 @@ public class PanelSettingsActivity extends Activity {
         sec = "Notas";
         act(c, "Borrar todas las notas", "Las notas 📌 fijadas en el panel", () -> { p.edit().putString("notes", "[]").apply(); changed(); toast("Notas borradas"); });
 
-        Cat l = cat("Isla y actividades en vivo", "Pastilla flotante, progreso grande", R.drawable.qs_play);
-        sec = "Isla flotante";
-        sw(l, "Isla flotante", "Pastilla negra arriba con música, llamada o progreso. Toca para abrirla, mantén para abrir el panel", "island", true).after = PanelService::islandChanged;
-        sec = "Actividades en vivo";
-        sw(l, "Tarjetas en vivo", "Descargas, navegación, viajes y cronómetros grandes arriba con barra de progreso", "liveCards", true);
+        Cat l = cat("Widgets emergentes", "Tarjetas de vidrio bajo el reloj mientras pasa algo", R.drawable.qs_play);
+        sec = "Pantalla de inicio";
+        sw(l, "Widgets emergentes", "Música, llamadas, pedidos (Rappi…), viajes, descargas y temporizadores aparecen bajo el reloj y se van al terminar. Varios se apilan", "island", true).after = PanelService::islandChanged;
+        ch(l, "Altura", "Ajústala para que quede justo debajo de tu reloj", "islandY", 30,
+            new String[]{"Muy arriba · 18 %", "Arriba · 24 %", "Media · 30 %", "Media baja · 36 %", "Baja · 42 %", "Más baja · 50 %"}, new int[]{18, 24, 30, 36, 42, 50}).after = this::previewIsland;
+        act(l, "Probar posición", "Muestra un widget de ejemplo 6 segundos", this::previewIsland);
+        sec = "Dentro de otras apps";
+        ch(l, "Mientras usas otras apps", null, "islandElsewhere", 0, new String[]{"No mostrar nada", "Pastilla pequeña arriba"}, new int[]{0, 1}).after = PanelService::islandChanged;
+        sec = "En el panel";
+        sw(l, "Tarjetas en vivo en el panel", "Descargas, navegación, viajes y cronómetros grandes arriba con barra de progreso", "liveCards", true);
+        info(l, "Toca un widget para abrir su app; mantenlo pulsado para abrir Luma Panel.");
 
         Cat o = cat("Apertura y gestos", "Zona del borde, alto, vibración", R.drawable.qs_expand);
         sec = "Borde superior";
@@ -131,18 +148,30 @@ public class PanelSettingsActivity extends Activity {
         page(pr, "Apps importantes", "Siempre arriba y con borde de color", pg -> appsPage(pg, "importantApps", "Apps importantes"));
         page(pr, "Apps privadas", "Contenido oculto hasta tocar ⌄", pg -> appsPage(pg, "privateApps", "Apps privadas"));
         page(pr, "Apps ocultas", "No salen en el panel", pg -> appsPage(pg, "mutedApps", "Apps ocultas"));
+        act(pr, "Restaurar notificaciones ocultas", "Las que ocultaste con «Ocultar esta notificación»", () -> { p.edit().remove("hiddenNotifs").apply(); changed(); PanelService.islandChanged(); toast("Restauradas"); });
         act(pr, "Reactivar chats silenciados", null, () -> { p.edit().remove("mutedConvos").apply(); changed(); toast("Chats reactivados"); });
 
-        Cat b = cat("Copia y permisos", "Exportar, importar, accesos", R.drawable.qs_cloud);
+        Cat b = cat("Copia y permisos", "Exportar, importar y qué permisos faltan", R.drawable.qs_cloud);
         sec = "Copia de ajustes";
         act(b, "Exportar ajustes", "Guarda todo en un archivo .json", () -> startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE, "luma-ajustes.json"), REQ_EXPORT));
         act(b, "Importar ajustes", "Restaura desde un archivo", () -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQ_IMPORT));
         sec = "Permisos";
-        act(b, "Accesibilidad (Luma Panel)", "Necesario para el panel y la isla", () -> startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)));
-        act(b, "Acceso a notificaciones", "Necesario para ver notificaciones y música", () -> startActivity(new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
-        act(b, "Dispositivos cercanos", "Para leer la batería de audífonos y relojes", this::askBtNow);
+        perm(b, "Accesibilidad (Luma Panel)", "Para el panel y los widgets emergentes", false, () -> PanelService.instance != null,
+            () -> startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        perm(b, "Acceso a notificaciones", "Para ver notificaciones y música", false, () -> NotifListener.instance != null,
+            () -> startActivity(new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+        perm(b, "Modificar ajustes del sistema", "Para controlar el brillo y la rotación", false, () -> android.provider.Settings.System.canWrite(this),
+            () -> startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS, android.net.Uri.parse("package:" + getPackageName()))));
+        if (Build.VERSION.SDK_INT >= 33) perm(b, "Mostrar notificaciones", "Para la notificación de brillo y los recordatorios", false,
+            () -> checkSelfPermission("android.permission.POST_NOTIFICATIONS") == PackageManager.PERMISSION_GRANTED,
+            () -> requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 10));
+        if (Build.VERSION.SDK_INT >= 31) perm(b, "Dispositivos cercanos", "Para la batería de audífonos y relojes", true,
+            () -> checkSelfPermission("android.permission.BLUETOOTH_CONNECT") == PackageManager.PERMISSION_GRANTED, this::askBtNow);
+        perm(b, "Luma Clima instalada", "Para el clima en la cabecera", true, () -> getPackageManager().getLaunchIntentForPackage("com.lumacontrol.clima") != null,
+            () -> toast("Instala LumaClima.apk"));
+        info(b, "Si Android dice «ajuste restringido» al activar Accesibilidad o Notificaciones: Ajustes › Apps › Luma Control › ⋮ › Permitir ajustes restringidos.");
         act(b, "Abrir Luma Control (brillo)", null, () -> startActivity(new Intent(this, MainActivity.class)));
     }
 
@@ -191,6 +220,9 @@ public class PanelSettingsActivity extends Activity {
         render();
     }
 
+    @Override protected void onResume() { super.onResume(); if (list != null && (search == null || search.length() == 0)) render(); }
+    @Override public void onRequestPermissionsResult(int req, String[] perms, int[] res) { super.onRequestPermissionsResult(req, perms, res); render(); }
+
     @Override public void onBackPressed() {
         if (search.length() > 0) { search.setText(""); return; }
         if (current != null) { current = null; render(); return; }
@@ -210,6 +242,14 @@ public class PanelSettingsActivity extends Activity {
         head.addView(text("Ajustes", 30, FG, true));
         head.addView(text("Los cambios se ven la próxima vez que bajes el panel.", 13, MUTED, false));
         list.addView(head);
+        int miss = missing();
+        if (miss > 0) {
+            LinearLayout w = row(); w.setBackground(shape(0x33ff5252, 18));
+            w.addView(text("⚠", 20, 0xffff8a80, false));
+            w.addView(titles(miss == 1 ? "Te falta 1 permiso" : "Te faltan " + miss + " permisos", "Toca para ver cuáles y aprobarlos"), new LinearLayout.LayoutParams(0, -2, 1));
+            w.addView(text("›", 22, MUTED, false));
+            w.setOnClickListener(v -> { for (Cat c : cats) if (c.title.startsWith("Copia")) current = c; render(); });
+        }
         for (Cat c : cats) {
             LinearLayout r = row();
             FrameLayout ic = new FrameLayout(this); ic.setBackground(shape((acc() & 0x00ffffff) | 0x33000000, 14));
@@ -280,6 +320,12 @@ public class PanelSettingsActivity extends Activity {
         if (o.type == CHOICE_S) { String v = p.getString(o.key, o.defS); int k = Arrays.asList(o.svals).indexOf(v); sum = (k >= 0 ? o.names[k] : v) + (o.summary == null ? "" : " · " + o.summary); }
         if (showCat) sum = o.cat.title + " › " + (sum == null ? "" : sum);
         r.addView(titles(o.title, sum), new LinearLayout.LayoutParams(0, -2, 1));
+        if (o.ok != null) {
+            boolean g = o.ok.getAsBoolean();
+            TextView st = text(g ? "✓ Listo" : o.optional ? "Opcional" : "✗ Falta", 13, g ? acc() : o.optional ? MUTED : 0xffff8a80, true);
+            st.setPadding(dp(10), dp(5), dp(10), dp(5)); st.setBackground(shape(g ? 0x1affffff : o.optional ? 0x14ffffff : 0x33ff5252, 12));
+            r.addView(st);
+        }
         switch (o.type) {
             case SWITCH: {
                 Switch s = new Switch(this); s.setChecked(p.getBoolean(o.key, o.defB));
