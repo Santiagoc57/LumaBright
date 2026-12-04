@@ -70,6 +70,11 @@ APK instalado: commit `e1d8085`. Probado en el teléfono por adb:
 - Editar botones en el panel (✏️). Shizuku (`Sh.java`): conmutadores instantáneos si está activo y permitido. Arrancar Shizuku por adb: `adb shell <ruta de pm path moe.shizuku.privileged.api>/lib/arm64/libshizuku.so`.
 - Música fuera del panel por defecto (pref `showMedia`); Inicio/Recientes cierran el panel.
 
+## Luma Control aparcada (4 dic, ~14:45)
+Último APK instalado: commit `4f00336` («Arreglo de compilación y flecha ⌄ más tolerante»). El usuario dijo «genial todo».
+Hecho en esta tanda: panel no se cierra con avisos emergentes (System UI/teclado/toast), ancla de scroll y espera mientras hay dedo, notificaciones nuevas con animación, franja derecha (~100 dp) de cada notificación = flecha ⌄, animaciones Material 3 (entrada en cascada, botones que se hunden), alarma que arranca al 20 % y sube en ≤ 60 s, ahorro de batería por Shizuku.
+Pendiente de que el usuario confirme: permiso de Shizuku para Luma, alarma sonando con el teléfono bloqueado, ideas de IA (fijar con hora, detectar pendientes, resumen, respuestas).
+
 ## Próximo
 1. Probar lo de e1d8085 y las respuestas inteligentes / «Borrar todo» (con permiso del usuario: usan sus notificaciones reales).
 2. Propuesto y pendiente de que diga sí: **integrar Shizuku** (`svc wifi/bluetooth/data`, `cmd connectivity airplane-mode`, ubicación, cancelar de verdad los avisos fijos).
