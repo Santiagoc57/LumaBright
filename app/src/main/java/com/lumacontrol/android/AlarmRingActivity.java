@@ -1,0 +1,147 @@
+package com.lumacontrol.android;
+
+import android.app.Activity;
+import android.content.SharedPreferences;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.media.AudioAttributes;
+import android.media.AudioManager;
+import android.media.MediaPlayer;
+import android.media.RingtoneManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import java.util.Calendar;
+import java.util.Locale;
+
+/**
+ * The ringing screen: shows over the lock screen, plays the chosen YouTube video in YouTube's own embedded
+ * player and raises the volume little by little (media volume in steps + the player's volume between steps,
+ * so it starts almost silent). No video download. If the video can't play (no internet…), a backup sound
+ * rises the same way so you still wake up.
+ */
+public class AlarmRingActivity extends Activity {
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private WebView web;
+    private MediaPlayer backup;
+    private AudioManager am;
+    private int prevVol = -1, target;
+    private long start, fadeMs;
+    private volatile boolean playing;
+    private TextView status;
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true); }
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON | WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
+        SharedPreferences p = LumaAlarm.prefs(this);
+        // A snooze that just fired is used up; the repeating alarm moves to its next day.
+        p.edit().putLong("alarmSnooze", 0).apply();
+        LumaAlarm.schedule(this);
+
+        am = getSystemService(AudioManager.class);
+        int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+        target = Math.max(1, Math.round(max * p.getInt("alarmVol", 70) / 100f));
+        fadeMs = Math.max(1, p.getInt("alarmFade", 10)) * 60_000L;
+        prevVol = am.getStreamVolume(AudioManager.STREAM_MUSIC);
+        am.setStreamVolume(AudioManager.STREAM_MUSIC, 1, 0);
+
+        LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(0xff0b1015); root.setGravity(Gravity.CENTER_HORIZONTAL);
+        root.setPadding(dp(20), dp(48), dp(20), dp(28));
+        Calendar k = Calendar.getInstance();
+        TextView clock = new TextView(this); clock.setText(String.format(Locale.US, "%d:%02d", k.get(Calendar.HOUR_OF_DAY), k.get(Calendar.MINUTE)));
+        clock.setTextSize(64); clock.setTextColor(0xfff1f5f6); clock.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL)); clock.setGravity(Gravity.CENTER);
+        root.addView(clock);
+        status = new TextView(this); status.setText("Buenos días ☀️ · subiendo poco a poco"); status.setTextColor(0xff9fb0bd); status.setTextSize(15); status.setGravity(Gravity.CENTER);
+        status.setPadding(0, 0, 0, dp(18));
+        root.addView(status);
+
+        web = new WebView(this);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true); s.setMediaPlaybackRequiresUserGesture(false); s.setDomStorageEnabled(true);
+        web.setBackgroundColor(0xff000000);
+        web.setWebChromeClient(new WebChromeClient());
+        web.addJavascriptInterface(new Object() {
+            @JavascriptInterface public void state(int st) { if (st == 1) playing = true; }
+            @JavascriptInterface public void error(int code) { h.post(() -> startBackup("El video no se pudo reproducir (" + code + ")")); }
+        }, "Luma");
+        String id = LumaAlarm.videoId(p.getString("alarmUrl", LumaAlarm.DEFAULT_URL));
+        if (id == null) id = LumaAlarm.videoId(LumaAlarm.DEFAULT_URL);
+        String html = "<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
+            + "<style>html,body{margin:0;height:100%;background:#000}#p{width:100%;height:100%}</style></head><body><div id=p></div>"
+            + "<script src='https://www.youtube.com/iframe_api'></script><script>var pl;"
+            + "function onYouTubeIframeAPIReady(){pl=new YT.Player('p',{videoId:'" + id + "',playerVars:{autoplay:1,playsinline:1,rel:0,modestbranding:1,origin:'https://lumacontrol.app'},"
+            + "events:{onReady:function(e){e.target.unMute();e.target.setVolume(5);e.target.playVideo();},"
+            + "onStateChange:function(e){Luma.state(e.data);},onError:function(e){Luma.error(e.data);}}});}"
+            + "function vol(v){if(pl&&pl.setVolume){pl.unMute();pl.setVolume(v);}}</script></body></html>";
+        web.loadDataWithBaseURL("https://lumacontrol.app/", html, "text/html", "utf-8", null);
+        root.addView(web, new LinearLayout.LayoutParams(-1, dp(210)));
+
+        LinearLayout btns = new LinearLayout(this); btns.setGravity(Gravity.CENTER); btns.setPadding(0, dp(28), 0, 0);
+        btns.addView(button("Posponer 10 min", 0xff2a3a4a, 0xfff1f5f6, () -> { LumaAlarm.snooze(this, 10); finish(); }), new LinearLayout.LayoutParams(0, dp(64), 1));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(64), 1); lp.leftMargin = dp(12);
+        btns.addView(button("Detener", 0xffa8e6b8, 0xff0b1015, this::finish), lp);
+        root.addView(btns);
+        setContentView(root);
+
+        start = SystemClock.elapsedRealtime();
+        h.post(ramp);
+        // Nothing playing after 30 s (no internet, blocked video…): backup sound so you don't oversleep.
+        h.postDelayed(() -> { if (!playing) startBackup("Sin conexión con YouTube"); }, 30_000);
+        h.postDelayed(this::finish, 60 * 60_000L); // stops by itself after an hour
+    }
+
+    /** Overall level 0→1 over the fade time; media volume in whole steps, the player's volume smooths between them. */
+    private final Runnable ramp = new Runnable() { public void run() {
+        float level = Math.min(1f, (SystemClock.elapsedRealtime() - start) / (float) fadeMs);
+        float want = Math.max(0.3f, level * target);          // in volume steps
+        int step = Math.max(1, (int) Math.ceil(want));
+        int inner = Math.max(5, Math.min(100, Math.round(100f * want / step)));
+        try { if (am.getStreamVolume(AudioManager.STREAM_MUSIC) != step) am.setStreamVolume(AudioManager.STREAM_MUSIC, step, 0); } catch (Exception ignored) {}
+        if (web != null) web.evaluateJavascript("vol(" + inner + ")", null);
+        if (backup != null) backup.setVolume(inner / 100f, inner / 100f);
+        if (level < 1f) h.postDelayed(this, 2000);
+    }};
+
+    private void startBackup(String why) {
+        if (backup != null || isFinishing()) return;
+        status.setText(why + " · sonido de respaldo");
+        try {
+            backup = new MediaPlayer();
+            backup.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
+            backup.setDataSource(this, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM));
+            backup.setLooping(true); backup.prepare(); backup.setVolume(0.05f, 0.05f); backup.start();
+        } catch (Exception ignored) {}
+    }
+
+    private TextView button(String t, int bg, int fg, Runnable r) {
+        TextView v = new TextView(this); v.setText(t); v.setTextColor(fg); v.setTextSize(17); v.setTypeface(Typeface.DEFAULT_BOLD); v.setGravity(Gravity.CENTER);
+        GradientDrawable d = new GradientDrawable(); d.setColor(bg); d.setCornerRadius(dp(32)); v.setBackground(d);
+        v.setOnClickListener(x -> r.run());
+        return v;
+    }
+    private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+
+    /** Back doesn't silence it by accident; use the buttons. */
+    @Override public boolean onKeyDown(int code, KeyEvent e) { return code == KeyEvent.KEYCODE_BACK || super.onKeyDown(code, e); }
+
+    @Override protected void onDestroy() {
+        h.removeCallbacksAndMessages(null);
+        if (web != null) { web.loadUrl("about:blank"); web.destroy(); web = null; }
+        if (backup != null) { try { backup.stop(); backup.release(); } catch (Exception ignored) {} backup = null; }
+        if (prevVol >= 0) try { am.setStreamVolume(AudioManager.STREAM_MUSIC, prevVol, 0); } catch (Exception ignored) {}
+        super.onDestroy();
+    }
+}

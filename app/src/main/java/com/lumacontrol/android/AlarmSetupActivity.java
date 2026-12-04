@@ -1,0 +1,121 @@
+package com.lumacontrol.android;
+
+import android.app.Activity;
+import android.app.TimePickerDialog;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.Gravity;
+import android.widget.*;
+import java.util.Locale;
+
+/** Set up the YouTube alarm: on/off, time, days, video link, fade-in minutes, final volume, and a test button. */
+public class AlarmSetupActivity extends Activity {
+    private static final int BG = 0xff0f141a, ROW = 0xff19222c, FG = 0xfff1f5f6, MUTED = 0xff9fb0bd, ACC = 0xffa8e6b8;
+    private SharedPreferences p;
+    private TextView next, time;
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        p = LumaAlarm.prefs(this);
+        if (!p.contains("alarmUrl")) p.edit().putString("alarmUrl", LumaAlarm.DEFAULT_URL).apply();
+        ScrollView sv = new ScrollView(this); sv.setBackgroundColor(BG);
+        LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setPadding(dp(18), dp(28), dp(18), dp(28));
+        sv.addView(c);
+
+        TextView title = text("⏰ Alarma con YouTube", 24, FG); title.setTypeface(Typeface.DEFAULT_BOLD); c.addView(title);
+        TextView sub = text("Suena un video con el volumen subiendo poco a poco. Apaga la alarma del Reloj para que no suenen las dos.", 14, MUTED);
+        sub.setPadding(0, dp(6), 0, dp(14)); c.addView(sub);
+
+        Switch on = new Switch(this); on.setText("Alarma activa"); on.setTextColor(FG); on.setTextSize(17);
+        on.setChecked(p.getBoolean("alarmOn", false));
+        on.setOnCheckedChangeListener((v, x) -> { p.edit().putBoolean("alarmOn", x).apply(); changed(); });
+        c.addView(row(on));
+
+        time = text("", 44, FG); time.setGravity(Gravity.CENTER); time.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+        time.setOnClickListener(v -> new TimePickerDialog(this, (tp, hh, mm) -> { p.edit().putInt("alarmH", hh).putInt("alarmM", mm).apply(); changed(); },
+            p.getInt("alarmH", 6), p.getInt("alarmM", 0), true).show());
+        c.addView(row(time));
+
+        // Days Mon..Sun
+        LinearLayout days = new LinearLayout(this); days.setGravity(Gravity.CENTER);
+        String[] names = {"L", "M", "X", "J", "V", "S", "D"};
+        for (int i = 0; i < 7; i++) {
+            final int idx = i;
+            TextView d = text(names[i], 15, FG); d.setGravity(Gravity.CENTER); d.setTypeface(Typeface.DEFAULT_BOLD);
+            Runnable paint = () -> {
+                boolean sel = p.getString("alarmDays", "1111100").charAt(idx) == '1';
+                GradientDrawable g = new GradientDrawable(); g.setShape(GradientDrawable.OVAL); g.setColor(sel ? ACC : 0x22ffffff);
+                d.setBackground(g); d.setTextColor(sel ? BG : FG);
+            };
+            paint.run();
+            d.setOnClickListener(v -> {
+                char[] a = p.getString("alarmDays", "1111100").toCharArray(); a[idx] = a[idx] == '1' ? '0' : '1';
+                p.edit().putString("alarmDays", new String(a)).apply(); paint.run(); changed();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(40), dp(40)); lp.leftMargin = lp.rightMargin = dp(3);
+            days.addView(d, lp);
+        }
+        c.addView(row(days));
+
+        next = text("", 14, ACC); next.setGravity(Gravity.CENTER); next.setPadding(0, dp(4), 0, dp(10)); c.addView(next);
+
+        c.addView(label("Video de YouTube (enlace)"));
+        EditText url = new EditText(this); url.setText(p.getString("alarmUrl", LumaAlarm.DEFAULT_URL)); url.setTextColor(FG); url.setTextSize(14); url.setSingleLine(true);
+        url.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b2, int c2) {}
+            public void onTextChanged(CharSequence s, int a, int b2, int c2) {}
+            public void afterTextChanged(Editable e) { p.edit().putString("alarmUrl", e.toString().trim()).apply(); }
+        });
+        c.addView(row(url));
+
+        c.addView(label("Subida de volumen"));
+        c.addView(row(slider("alarmFade", 10, 1, 30, v -> v + " min hasta el volumen final")));
+        c.addView(label("Volumen final"));
+        c.addView(row(slider("alarmVol", 70, 10, 100, v -> v + " % del volumen multimedia")));
+
+        TextView test = text("▶  Probar ahora", 17, BG); test.setGravity(Gravity.CENTER); test.setTypeface(Typeface.DEFAULT_BOLD);
+        GradientDrawable g = new GradientDrawable(); g.setColor(ACC); g.setCornerRadius(dp(28)); test.setBackground(g);
+        test.setOnClickListener(v -> startActivity(new Intent(this, AlarmRingActivity.class)));
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-1, dp(56)); tl.topMargin = dp(18);
+        c.addView(test, tl);
+        TextView hint = text("La prueba sube igual de despacio; usa «Detener» para cortarla.", 13, MUTED); hint.setPadding(0, dp(8), 0, 0); c.addView(hint);
+
+        setContentView(sv);
+        changed();
+    }
+
+    private void changed() {
+        time.setText(String.format(Locale.US, "%02d:%02d", p.getInt("alarmH", 6), p.getInt("alarmM", 0)));
+        LumaAlarm.schedule(this);
+        next.setText(LumaAlarm.describe(this));
+    }
+
+    private interface Fmt { String f(int v); }
+    private LinearLayout slider(String key, int def, int min, int max, Fmt fmt) {
+        LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL);
+        TextView t = text(fmt.f(p.getInt(key, def)), 15, FG);
+        SeekBar sb = new SeekBar(this); sb.setMax(max - min); sb.setProgress(p.getInt(key, def) - min);
+        sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar s, int v, boolean u) { t.setText(fmt.f(v + min)); if (u) p.edit().putInt(key, v + min).apply(); }
+            public void onStartTrackingTouch(SeekBar s) {}
+            public void onStopTrackingTouch(SeekBar s) {}
+        });
+        l.addView(t); l.addView(sb);
+        return l;
+    }
+    private TextView label(String s) { TextView t = text(s, 13, MUTED); t.setPadding(dp(4), dp(14), 0, dp(6)); return t; }
+    private LinearLayout row(android.view.View v) {
+        LinearLayout r = new LinearLayout(this); r.setPadding(dp(16), dp(12), dp(16), dp(12));
+        GradientDrawable g = new GradientDrawable(); g.setColor(ROW); g.setCornerRadius(dp(18)); r.setBackground(g);
+        r.addView(v, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(8); r.setLayoutParams(lp);
+        return r;
+    }
+    private TextView text(String s, float size, int color) { TextView t = new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color); return t; }
+    private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+}

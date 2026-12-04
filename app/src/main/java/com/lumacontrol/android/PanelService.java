@@ -41,12 +41,12 @@ public class PanelService extends AccessibilityService {
 
     // ---------- quick toggle catalog (shared with PanelSettingsActivity) ----------
     static final String[] TILE_IDS = {"wifi", "data", "bluetooth", "torch", "rotate", "sound", "dnd", "location", "screenshot", "settings",
-        "airplane", "hotspot", "battery", "lock", "power", "luma", "clima", "sleep", "cinema", "wallet"};
+        "airplane", "hotspot", "battery", "lock", "power", "luma", "clima", "sleep", "cinema", "wallet", "dim"};
     static final String[] TILE_NAMES = {"Wi‑Fi", "Datos", "Bluetooth", "Linterna", "Rotación", "Sonido", "No molestar", "Ubicación", "Captura", "Ajustes",
-        "Modo avión", "Punto de acceso", "Ahorro batería", "Bloquear", "Apagar", "Luma", "Luma Clima", "Dormir", "Cine", "Billetera"};
+        "Modo avión", "Punto de acceso", "Ahorro batería", "Bloquear", "Apagar", "Luma", "Luma Clima", "Dormir", "Cine", "Billetera", "Extra oscuro"};
     static final int[] TILE_ICONS = {R.drawable.qs_wifi, R.drawable.qs_data, R.drawable.qs_bluetooth, R.drawable.qs_flashlight, R.drawable.qs_rotate,
         R.drawable.qs_bell, R.drawable.qs_dnd, R.drawable.qs_location, R.drawable.qs_screenshot, R.drawable.qs_settings,
-        R.drawable.qs_airplane, R.drawable.qs_hotspot, R.drawable.qs_battery, R.drawable.qs_lock, R.drawable.ic_power, R.drawable.qs_sun, R.drawable.qs_cloud, R.drawable.qs_moon, R.drawable.qs_movie, R.drawable.qs_wallet};
+        R.drawable.qs_airplane, R.drawable.qs_hotspot, R.drawable.qs_battery, R.drawable.qs_lock, R.drawable.ic_power, R.drawable.qs_sun, R.drawable.qs_cloud, R.drawable.qs_moon, R.drawable.qs_movie, R.drawable.qs_wallet, R.drawable.qs_dim};
     static final String DEFAULT_TILES = "wifi,data,bluetooth,torch,rotate,sound,dnd,location,screenshot,settings";
     static final int[] ACCENTS = {0xffa9e7b5, 0xff8ecbff, 0xffb9a6ff, 0xffffa8c5, 0xffffc27a, 0xfff6e27f, 0xff7fe0d6, 0xffffffff};
 
@@ -142,6 +142,11 @@ public class PanelService extends AccessibilityService {
             if (!(("," + t + ",").contains(",cinema,"))) t = t + ",cinema";
             p.edit().putString("tiles", t).putBoolean("addedCinema", true).apply();
         }
+        if (!p.getBoolean("addedDim", false)) {
+            String t = p.getString("tiles", DEFAULT_TILES);
+            if (!(("," + t + ",").contains(",dim,"))) t = t + ",dim";
+            p.edit().putString("tiles", t).putBoolean("addedDim", true).apply();
+        }
         if (!p.getBoolean("addedWallet", false)) {
             String t = p.getString("tiles", DEFAULT_TILES);
             if (!(("," + t + ",").contains(",wallet,"))) t = t + ",wallet";
@@ -153,6 +158,17 @@ public class PanelService extends AccessibilityService {
      * Android 10+ won't let apps flip Wi‑Fi, Bluetooth, data or location. So: open that setting, flip its switch
      * through accessibility, close it and bring Luma Panel back — feels like a normal toggle.
      */
+    /** Instant toggle with Shizuku when it's running and allowed; otherwise the open-settings-and-flip way. */
+    private void viaShell(String cmd, Runnable fallback) {
+        if (Sh.ready()) {
+            ownActionAt = SystemClock.uptimeMillis();
+            Sh.run(cmd, ok -> { if (ok) { performHapticFeedbackSafe(); h.postDelayed(this::build, 350); h.postDelayed(this::build, 1500); } else fallback.run(); });
+            return;
+        }
+        if (Sh.running() && !shizukuDenied()) { Sh.ask(); Toast.makeText(this, "Permite Luma en Shizuku y vuelve a tocar", Toast.LENGTH_LONG).show(); return; }
+        fallback.run();
+    }
+    private static boolean shizukuDenied() { try { return rikka.shizuku.Shizuku.shouldShowRequestPermissionRationale(); } catch (Throwable t) { return true; } }
     private int toggleTries, navSteps;
     private String[] toggleNav;
     private void autoToggle(Intent i, String... words) { autoToggleVia(i, null, words); }
@@ -501,6 +517,7 @@ public class PanelService extends AccessibilityService {
     /** ✕ on a home-widget card: hide that event until it ends. */
     static void hideWidgetEvent(Context c, String key) {
         if (key == null) return;
+        if (key.startsWith("p:")) { removeNote(c, key.substring(2)); return; } // ✕ on a pin deletes the note
         SharedPreferences p = c.getSharedPreferences(BrightnessService.PREF, MODE_PRIVATE);
         Set<String> m = new HashSet<>(p.getStringSet("widgetHidden", Collections.emptySet()));
         m.add(key); p.edit().putStringSet("widgetHidden", m).apply();
@@ -560,7 +577,7 @@ public class PanelService extends AccessibilityService {
                     e.title = n.extras.getCharSequence(Notification.EXTRA_TITLE);
                     if (e.title == null) e.title = appName(sb.getPackageName());
                     e.text = n.extras.getCharSequence(Notification.EXTRA_TEXT);
-                    if (isCall) e.text = "📞 " + (e.text == null ? "Llamada en curso" : e.text);
+                    if (isCall) { e.call = true; e.text = "📞 " + (e.text == null ? "Llamada en curso" : e.text); }
                     Icon li = n.getLargeIcon();
                     Drawable d = li == null ? null : cachedIcon("l:" + sb.getKey() + "#" + sb.getPostTime(), li);
                     e.img = EventsWidget.bitmap(d != null ? d : appIcon(sb.getPackageName()), 96);
@@ -576,6 +593,15 @@ public class PanelService extends AccessibilityService {
                 prefs().edit().putStringSet("widgetHidden", keep).apply();
             }
         }
+        // Pinned notes go right after music/calls, so they're always visible on the home screen.
+        int at = 0; while (at < evs.size() && (evs.get(at).media || evs.get(at).call)) at++;
+        JSONArray notes = notesList();
+        for (int k = notes.length() - 1; k >= 0; k--) {
+            EventsWidget.Ev e = new EventsWidget.Ev();
+            e.key = "p:" + notes.optString(k); e.title = "📌 " + notes.optString(k); e.pin = true;
+            evs.add(at, e);
+        }
+        while (evs.size() > 3) evs.remove(evs.size() - 1);
         EventsWidget.push(this, evs, speed);
     }
 
@@ -1037,6 +1063,7 @@ public class PanelService extends AccessibilityService {
     }
 
     void hide() {
+        editTiles = false; editSel = null;
         if (panel == null) return;
         FrameLayout p = panel;
         col.animate().translationY(-dp(60)).setDuration(160).start();
@@ -1198,15 +1225,106 @@ public class PanelService extends AccessibilityService {
         gear.setBackground(solid(0x1affffff, 20));
         gear.setOnClickListener(v -> open(new Intent(this, PanelSettingsActivity.class)));
         gear.setOnLongClickListener(v -> { open(new Intent(this, MainActivity.class)); return true; });
+        FrameLayout pen = new FrameLayout(this);
+        pen.addView(icon(R.drawable.qs_edit, editTiles ? onAcc : FG, 20), new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
+        pen.setBackground(solid(editTiles ? acc : 0x1affffff, 20));
+        pen.setOnClickListener(v -> { editTiles = !editTiles; editSel = null; build(); });
+        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(dp(40), dp(40)); pl.rightMargin = dp(8);
+        r.addView(pen, pl);
         r.addView(gear, new LinearLayout.LayoutParams(dp(40), dp(40)));
         col.addView(r);
     }
 
     // ---------- quick toggles ----------
+    private boolean editTiles; private String editSel;
+    private void saveTiles(List<String> ids) { prefs().edit().putString("tiles", TextUtils.join(",", ids)).apply(); build(); }
+    /** One UI-style editing: hold and drag (or tap one, then another) to reorder; − removes; «Añadir» adds. */
+    private void editTilesUI(List<String> ids, int cols) {
+        LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(8), dp(10), dp(8), dp(10)); box.setBackground(glass(20));
+        LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL); top.setPadding(dp(6), 0, 0, dp(6));
+        top.addView(text(editSel == null ? "Mantén y arrastra, o toca uno y luego su nuevo sitio" : "Toca dónde ponerlo", 13, MUTED, false), new LinearLayout.LayoutParams(0, -2, 1));
+        TextView done = pill("Listo", onAcc); done.setBackground(solid(acc, 16));
+        done.setOnClickListener(v -> { editTiles = false; editSel = null; build(); });
+        top.addView(done);
+        box.addView(top);
+        LinearLayout row = null;
+        for (int i = 0; i < ids.size(); i++) {
+            if (i % cols == 0) { row = new LinearLayout(this); box.addView(row); }
+            String id = ids.get(i);
+            row.addView(editCell(id, true, ids), new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        if (row != null) for (int k = ids.size() % cols; k > 0 && k < cols; k++) row.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        List<String> rest = new ArrayList<>();
+        for (String id : TILE_IDS) if (!ids.contains(id)) rest.add(id);
+        if (!rest.isEmpty()) {
+            TextView add = text("Añadir", 13, MUTED, false); add.setPadding(dp(6), dp(12), 0, dp(4)); box.addView(add);
+            row = null;
+            for (int i = 0; i < rest.size(); i++) {
+                if (i % cols == 0) { row = new LinearLayout(this); box.addView(row); }
+                row.addView(editCell(rest.get(i), false, ids), new LinearLayout.LayoutParams(0, -2, 1));
+            }
+            for (int k = rest.size() % cols; k > 0 && k < cols; k++) row.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(6);
+        col.addView(box, lp); tilesWrap = box;
+    }
+    private View editCell(String id, boolean inUse, List<String> ids) {
+        int idx = indexOf(id);
+        LinearLayout cell = new LinearLayout(this); cell.setOrientation(LinearLayout.VERTICAL); cell.setGravity(Gravity.CENTER_HORIZONTAL);
+        cell.setPadding(0, dp(4), 0, dp(4));
+        FrameLayout f = new FrameLayout(this);
+        FrameLayout circle = new FrameLayout(this);
+        GradientDrawable d = new GradientDrawable(); d.setShape(GradientDrawable.OVAL);
+        boolean sel = id.equals(editSel);
+        if (sel) d.setColor(acc); else { d.setColor(0x26ffffff); d.setStroke(dp(1), inUse ? 0x55ffffff : 0x22ffffff); }
+        circle.setBackground(d);
+        circle.addView(icon(TILE_ICONS[idx], sel ? onAcc : inUse ? FG : MUTED, 22), new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
+        f.addView(circle, new FrameLayout.LayoutParams(dp(50), dp(50), Gravity.CENTER));
+        TextView badge = text(inUse ? "−" : "+", 15, inUse ? 0xff111111 : onAcc, true); badge.setGravity(Gravity.CENTER);
+        GradientDrawable bd = new GradientDrawable(); bd.setShape(GradientDrawable.OVAL); bd.setColor(inUse ? 0xffffb4ab : acc); badge.setBackground(bd);
+        f.addView(badge, new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.TOP | Gravity.END));
+        badge.setOnClickListener(v -> {
+            List<String> n = new ArrayList<>(ids);
+            if (inUse) { if (n.size() > 1) n.remove(id); } else n.add(id);
+            editSel = null; saveTiles(n);
+        });
+        cell.addView(f, new LinearLayout.LayoutParams(dp(60), dp(56)));
+        TextView t = text(TILE_NAMES[idx], 10.5f, inUse ? FG : MUTED, false); t.setSingleLine(true); t.setEllipsize(TextUtils.TruncateAt.END); t.setGravity(Gravity.CENTER);
+        cell.addView(t, new LinearLayout.LayoutParams(-1, -2));
+        if (!inUse) { cell.setOnClickListener(v -> { List<String> n = new ArrayList<>(ids); n.add(id); editSel = null; saveTiles(n); }); return cell; }
+        // Tap: pick it up / drop the picked one here.
+        cell.setOnClickListener(v -> {
+            if (editSel == null) { editSel = id; build(); return; }
+            if (!editSel.equals(id)) { List<String> n = new ArrayList<>(ids); n.remove(editSel); n.add(n.indexOf(id) + (ids.indexOf(editSel) < ids.indexOf(id) ? 1 : 0), editSel); editSel = null; saveTiles(n); }
+            else { editSel = null; build(); }
+        });
+        // Hold and drag.
+        cell.setOnLongClickListener(v -> { v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); v.startDragAndDrop(null, new View.DragShadowBuilder(circle), id, 0); v.setAlpha(0.35f); return true; });
+        cell.setOnDragListener((v, ev) -> {
+            switch (ev.getAction()) {
+                case DragEvent.ACTION_DRAG_ENTERED: v.setScaleX(1.12f); v.setScaleY(1.12f); break;
+                case DragEvent.ACTION_DRAG_EXITED: v.setScaleX(1f); v.setScaleY(1f); break;
+                case DragEvent.ACTION_DROP: {
+                    String from = (String) ev.getLocalState();
+                    if (from != null && !from.equals(id)) {
+                        List<String> n = new ArrayList<>(ids); n.remove(from);
+                        n.add(n.indexOf(id) + (ids.indexOf(from) < ids.indexOf(id) ? 1 : 0), from);
+                        h.post(() -> saveTiles(n));
+                    }
+                    break;
+                }
+                case DragEvent.ACTION_DRAG_ENDED: v.setAlpha(1f); v.setScaleX(1f); v.setScaleY(1f); break;
+            }
+            return true;
+        });
+        return cell;
+    }
     private void toggles() {
         SharedPreferences p = prefs();
         List<String> ids = new ArrayList<>();
         for (String s : p.getString("tiles", DEFAULT_TILES).split(",")) if (indexOf(s) >= 0) ids.add(s);
+        if (editTiles) { editTilesUI(ids, Math.max(3, Math.min(6, p.getInt("tileCols", 5)))); return; }
         if (ids.isEmpty()) return;
         int cols = Math.max(3, Math.min(6, p.getInt("tileCols", 5)));
         int rows = Math.max(1, Math.min(4, p.getInt("tileRows", 2)));
@@ -1290,7 +1408,7 @@ public class PanelService extends AccessibilityService {
                 boolean wOn = on;
                 act = () -> {
                     if (Build.VERSION.SDK_INT < 29) { try { wifi.setWifiEnabled(!wOn); h.postDelayed(this::build, 500); return; } catch (Exception ignored) {} }
-                    autoToggle(Build.VERSION.SDK_INT >= 29 ? new Intent(Settings.Panel.ACTION_WIFI) : new Intent(Settings.ACTION_WIFI_SETTINGS), "wi-fi", "wifi", "wlan");
+                    viaShell("svc wifi " + (wOn ? "disable" : "enable"), () -> autoToggle(Build.VERSION.SDK_INT >= 29 ? new Intent(Settings.Panel.ACTION_WIFI) : new Intent(Settings.ACTION_WIFI_SETTINGS), "wi-fi", "wifi", "wlan"));
                 };
                 settings = new Intent(Settings.ACTION_WIFI_SETTINGS); break;
             }
@@ -1300,7 +1418,11 @@ public class PanelService extends AccessibilityService {
                     android.net.NetworkCapabilities nc = cm.getNetworkCapabilities(cm.getActiveNetwork());
                     on = nc != null && nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR);
                 } catch (Exception ignored) {}
-                act = () -> autoToggle(Build.VERSION.SDK_INT >= 29 ? new Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY) : new Intent(Settings.ACTION_DATA_ROAMING_SETTINGS), "datos móviles", "datos", "mobile data", "móvil", "mobile");
+                // The data *switch* (not whether data is in use right now, which is off while on Wi‑Fi).
+                int md = Settings.Global.getInt(getContentResolver(), "mobile_data", -1);
+                if (md >= 0) on = md == 1;
+                boolean dOn = on;
+                act = () -> viaShell("svc data " + (dOn ? "disable" : "enable"), () -> autoToggle(Build.VERSION.SDK_INT >= 29 ? new Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY) : new Intent(Settings.ACTION_DATA_ROAMING_SETTINGS), "datos móviles", "datos", "mobile data", "móvil", "mobile"));
                 settings = new Intent(Settings.ACTION_DATA_ROAMING_SETTINGS); break;
             }
             case "bluetooth": {
@@ -1309,8 +1431,9 @@ public class PanelService extends AccessibilityService {
                 try { on = ba != null && ba.isEnabled(); } catch (SecurityException ignored) {}
                 // Android 14 (Motorola): Bluetooth settings open «Dispositivos conectados», which has no switch;
                 // the real one is under Preferencias de conexión › Bluetooth.
-                act = () -> autoToggleVia(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS),
-                    new String[]{"Preferencias de conexión|Connection preferences", "Bluetooth"}, "usar bluetooth", "use bluetooth", "bluetooth");
+                boolean bOn = on;
+                act = () -> viaShell("svc bluetooth " + (bOn ? "disable" : "enable"), () -> autoToggleVia(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS),
+                    new String[]{"Preferencias de conexión|Connection preferences", "Bluetooth"}, "usar bluetooth", "use bluetooth", "bluetooth"));
                 settings = new Intent(Settings.ACTION_BLUETOOTH_SETTINGS); break;
             }
             case "torch":
@@ -1329,6 +1452,22 @@ public class PanelService extends AccessibilityService {
                     else Toast.makeText(this, "Linterna: " + last.getClass().getSimpleName() + (last.getMessage() == null ? "" : " · " + last.getMessage()), Toast.LENGTH_LONG).show();
                 };
                 break;
+            case "dim": {
+                // Android's own «Atenuación extra»: goes below the minimum brightness. Needs WRITE_SECURE_SETTINGS (granted once by adb).
+                on = Settings.Secure.getInt(getContentResolver(), "reduce_bright_colors_activated", 0) == 1;
+                boolean dOn = on;
+                act = () -> {
+                    if (checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS") == PackageManager.PERMISSION_GRANTED) {
+                        try {
+                            if (!dOn && Settings.Secure.getInt(getContentResolver(), "reduce_bright_colors_level", -1) < 0)
+                                Settings.Secure.putInt(getContentResolver(), "reduce_bright_colors_level", 50);
+                            Settings.Secure.putInt(getContentResolver(), "reduce_bright_colors_activated", dOn ? 0 : 1);
+                        } catch (Exception ignored) {}
+                        h.postDelayed(this::build, 150);
+                    } else open(new Intent("android.settings.REDUCE_BRIGHT_COLORS_SETTINGS"));
+                };
+                settings = new Intent("android.settings.REDUCE_BRIGHT_COLORS_SETTINGS"); break;
+            }
             case "rotate": {
                 boolean rot = Settings.System.getInt(getContentResolver(), Settings.System.ACCELEROMETER_ROTATION, 0) == 1;
                 on = rot;
@@ -1358,7 +1497,7 @@ public class PanelService extends AccessibilityService {
             }
             case "location":
                 on = Build.VERSION.SDK_INT >= 28 && getSystemService(android.location.LocationManager.class).isLocationEnabled();
-                act = () -> autoToggle(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS), "ubicación", "location", "usar ubicación");
+                { boolean lOn = on; act = () -> viaShell("cmd location set-location-enabled " + !lOn, () -> autoToggle(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS), "ubicación", "location", "usar ubicación")); }
                 settings = new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS); break;
             case "screenshot":
                 act = () -> { ownActionAt = SystemClock.uptimeMillis(); hide(); h.postDelayed(() -> performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT), 450); };
@@ -1367,7 +1506,7 @@ public class PanelService extends AccessibilityService {
                 act = () -> open(new Intent(Settings.ACTION_SETTINGS)); break;
             case "airplane":
                 on = Settings.Global.getInt(getContentResolver(), Settings.Global.AIRPLANE_MODE_ON, 0) == 1;
-                act = () -> autoToggle(new Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS), "modo avión", "airplane", "avión");
+                { boolean aOn = on; act = () -> viaShell("cmd connectivity airplane-mode " + (aOn ? "disable" : "enable"), () -> autoToggle(new Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS), "modo avión", "airplane", "avión")); }
                 settings = new Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS); break;
             case "hotspot": {
                 Intent t = new Intent().setClassName("com.android.settings", "com.android.settings.TetherSettings");
@@ -1979,6 +2118,21 @@ public class PanelService extends AccessibilityService {
 
     // ---------- quick notes ----------
     static final String NOTE_KEY = "__note__";
+    /** Adds a pinned note (from «📌 Fijar» in any app) and refreshes the panel and home widget. */
+    static void addNote(Context c, String text) {
+        SharedPreferences p = c.getSharedPreferences(BrightnessService.PREF, MODE_PRIVATE);
+        JSONArray a; try { a = new JSONArray(p.getString("notes", "[]")); } catch (Exception e) { a = new JSONArray(); }
+        a.put(text); p.edit().putString("notes", a.toString()).apply();
+        changed(); islandChanged();
+    }
+    static void removeNote(Context c, String text) {
+        SharedPreferences p = c.getSharedPreferences(BrightnessService.PREF, MODE_PRIVATE);
+        JSONArray a, out = new JSONArray(); try { a = new JSONArray(p.getString("notes", "[]")); } catch (Exception e) { return; }
+        boolean done = false;
+        for (int k = 0; k < a.length(); k++) { String x = a.optString(k); if (!done && x.equals(text)) { done = true; continue; } out.put(x); }
+        p.edit().putString("notes", out.toString()).apply();
+        changed(); islandChanged();
+    }
     private JSONArray notesList() { try { return new JSONArray(prefs().getString("notes", "[]")); } catch (Exception e) { return new JSONArray(); } }
     private void notes() {
         JSONArray a = notesList();

@@ -31,6 +31,7 @@ public class EventsWidget extends AppWidgetProvider {
     static class Ev {
         CharSequence title, text; Bitmap img; int max, prog; boolean ind, media, playing, youtube; PendingIntent open;
         String key; // what the ✕ hides
+        boolean call, pin;
     }
     private static String lastSig;
 
@@ -70,6 +71,8 @@ public class EventsWidget extends AppWidgetProvider {
             v.setTextViewText(T[i], e.title == null ? "" : e.title);
             v.setTextViewText(X[i], e.text == null ? "" : e.text);
             v.setViewVisibility(X[i], e.text == null || e.text.length() == 0 ? View.GONE : View.VISIBLE);
+            v.setViewVisibility(I[i], e.pin ? View.GONE : View.VISIBLE);
+            v.setBoolean(T[i], "setSingleLine", !e.pin); v.setInt(T[i], "setMaxLines", e.pin ? 3 : 1);
             if (e.img != null) v.setImageViewBitmap(I[i], e.img); else v.setImageViewResource(I[i], R.drawable.qs_bell);
             if (e.max > 0 || e.ind) { v.setViewVisibility(P[i], View.VISIBLE); v.setProgressBar(P[i], Math.max(1, e.max), e.prog, e.ind); }
             else v.setViewVisibility(P[i], View.GONE);
