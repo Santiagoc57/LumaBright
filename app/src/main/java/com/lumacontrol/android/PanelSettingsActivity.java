@@ -88,6 +88,7 @@ public class PanelSettingsActivity extends Activity {
         sw(a, "Clima de Luma Clima", "En la cabecera; tócalo para abrir la app", "showWeather", true);
         sw(a, "Batería de audífonos y reloj", "Dispositivos Bluetooth conectados que la informan", "btBattery", true).after = this::askBt;
         sw(a, "Barra de brillo de Luma", null, "showBrightness", true);
+        sw(a, "Capturas recientes", "Miniaturas de las capturas de las últimas 24 h, para ver, compartir o borrar", "showShots", true);
         sw(a, "Reproductor de música", "Si está apagado, la música se ve solo en el widget de inicio", "showMedia", false);
 
         Cat n = cat("Notificaciones", "Nuevas/Anteriores, pilas, gestos", R.drawable.qs_bell);
@@ -176,6 +177,8 @@ public class PanelSettingsActivity extends Activity {
             () -> requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 10));
         if (Build.VERSION.SDK_INT >= 31) perm(b, "Dispositivos cercanos", "Para la batería de audífonos y relojes", true,
             () -> checkSelfPermission("android.permission.BLUETOOTH_CONNECT") == PackageManager.PERMISSION_GRANTED, this::askBtNow);
+        perm(b, "Fotos (capturas)", "Para mostrar tus capturas recientes en el panel", true, () -> PanelService.canReadImages(this),
+            () -> requestPermissions(new String[]{Build.VERSION.SDK_INT >= 33 ? "android.permission.READ_MEDIA_IMAGES" : "android.permission.READ_EXTERNAL_STORAGE"}, 12));
         perm(b, "Luma Clima instalada", "Para el clima en la cabecera", true, () -> getPackageManager().getLaunchIntentForPackage("com.lumacontrol.clima") != null,
             () -> toast("Instala LumaClima.apk"));
         info(b, "Si Android dice «ajuste restringido» al activar Accesibilidad o Notificaciones: Ajustes › Apps › Luma Control › ⋮ › Permitir ajustes restringidos.");

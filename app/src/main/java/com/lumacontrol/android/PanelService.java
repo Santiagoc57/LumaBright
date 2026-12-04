@@ -116,6 +116,11 @@ public class PanelService extends AccessibilityService {
         instance = this;
         wm = getSystemService(WindowManager.class);
         try {
+            // New screenshot while the panel is open → show it right away.
+            shotObs = new android.database.ContentObserver(h) { @Override public void onChange(boolean self) { if (panel != null) changed(); } };
+            getContentResolver().registerContentObserver(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true, shotObs);
+        } catch (Exception ignored) {}
+        try {
             IntentFilter nf = new IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS);
             if (Build.VERSION.SDK_INT >= 33) registerReceiver(navKeys, nf, Context.RECEIVER_EXPORTED); else registerReceiver(navKeys, nf);
         } catch (Exception ignored) {}
@@ -319,6 +324,7 @@ public class PanelService extends AccessibilityService {
     @Override public void onInterrupt() {}
     @Override public void onDestroy() {
         try { unregisterReceiver(navKeys); } catch (Exception ignored) {}
+        try { if (shotObs != null) getContentResolver().unregisterContentObserver(shotObs); } catch (Exception ignored) {}
         removePanel();
         removeIsland();
         if (edge != null) { try { wm.removeView(edge); } catch (Exception ignored) {} edge = null; }
@@ -1987,6 +1993,7 @@ public class PanelService extends AccessibilityService {
         for (StatusBarNotification l : live) liveCard(l, nl);
         if (p.getBoolean("showMedia", false)) media(); // off by default: music lives in the home widget
         notes();
+        screenshots();
         if (!digest.isEmpty()) summaryCard(digest, nl, slot);
         if (!held.isEmpty()) heldPill(held, nl, slot);
 
@@ -2208,6 +2215,80 @@ public class PanelService extends AccessibilityService {
 
     // ---------- quick notes ----------
     static final String NOTE_KEY = "__note__";
+    // ---------- screenshot drawer ----------
+    private final HashMap<Long, Bitmap> shotThumbs = new HashMap<>();
+    private final Set<Long> shotLoading = new HashSet<>();
+    private android.database.ContentObserver shotObs;
+    static boolean canReadImages(Context c) {
+        return c.checkSelfPermission(Build.VERSION.SDK_INT >= 33 ? "android.permission.READ_MEDIA_IMAGES" : "android.permission.READ_EXTERNAL_STORAGE") == PackageManager.PERMISSION_GRANTED;
+    }
+    /** Screenshots from the last 24 h (newer than the last ✕), newest first, at most 6. */
+    private List<Long> recentShots() {
+        List<Long> out = new ArrayList<>();
+        if (Build.VERSION.SDK_INT < 29 || !canReadImages(this)) return out;
+        long since = Math.max(System.currentTimeMillis() / 1000 - 24 * 3600, prefs().getLong("shotsClearedAt", 0));
+        String sel = android.provider.MediaStore.Images.Media.DATE_ADDED + ">? AND (" + android.provider.MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ? OR "
+            + android.provider.MediaStore.MediaColumns.DISPLAY_NAME + " LIKE ?)";
+        try (android.database.Cursor c = getContentResolver().query(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                new String[]{android.provider.MediaStore.Images.Media._ID}, sel, new String[]{String.valueOf(since), "%Screenshot%", "Screenshot%"},
+                android.provider.MediaStore.Images.Media.DATE_ADDED + " DESC")) {
+            while (c != null && c.moveToNext() && out.size() < 6) out.add(c.getLong(0));
+        } catch (Exception ignored) {}
+        return out;
+    }
+    private static android.net.Uri shotUri(long id) { return android.content.ContentUris.withAppendedId(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id); }
+    /** «📸 Capturas»: recent screenshots — tap to view, share, or send to the trash (recoverable for 30 days). */
+    private void screenshots() {
+        if (!prefs().getBoolean("showShots", true)) return;
+        List<Long> ids = recentShots();
+        if (ids.isEmpty()) return;
+        LinearLayout c = card(); c.setPadding(dp(12), dp(8), dp(6), dp(10));
+        LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
+        top.addView(text("📸  Capturas", 14, FG, true), new LinearLayout.LayoutParams(0, -2, 1));
+        TextView x = text("✕", 15, MUTED, false); x.setGravity(Gravity.CENTER);
+        x.setOnClickListener(v -> { prefs().edit().putLong("shotsClearedAt", System.currentTimeMillis() / 1000).apply(); build(); });
+        top.addView(x, new LinearLayout.LayoutParams(dp(36), dp(32)));
+        c.addView(top);
+        LinearLayout row = new LinearLayout(this); row.setPadding(0, dp(6), 0, 0);
+        for (long id : ids) {
+            android.net.Uri u = shotUri(id);
+            LinearLayout it = new LinearLayout(this); it.setOrientation(LinearLayout.VERTICAL); it.setGravity(Gravity.CENTER_HORIZONTAL);
+            ImageView iv = new ImageView(this); iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            iv.setBackground(solid(0x22ffffff, 12)); round(iv, 12);
+            Bitmap b = shotThumbs.get(id);
+            if (b != null) iv.setImageBitmap(b);
+            else if (shotLoading.add(id)) new Thread(() -> {
+                Bitmap t = null;
+                try { t = getContentResolver().loadThumbnail(u, new android.util.Size(270, 600), null); } catch (Exception ignored) {}
+                Bitmap tt = t;
+                h.post(() -> { shotLoading.remove(id); if (tt != null) { shotThumbs.put(id, tt); changed(); } });
+            }).start();
+            iv.setOnClickListener(v -> open(new Intent(Intent.ACTION_VIEW).setDataAndType(u, "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)));
+            pressable(iv, 0.94f);
+            it.addView(iv, new LinearLayout.LayoutParams(dp(78), dp(150)));
+            LinearLayout acts = new LinearLayout(this); acts.setGravity(Gravity.CENTER); acts.setPadding(0, dp(6), 0, 0);
+            TextView sh = text("↗", 16, FG, true); sh.setGravity(Gravity.CENTER); sh.setBackground(solid(0x1fffffff, 14));
+            sh.setOnClickListener(v -> {
+                Intent send = new Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                open(Intent.createChooser(send, "Compartir captura").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+            });
+            pressable(sh, 0.9f);
+            acts.addView(sh, new LinearLayout.LayoutParams(dp(34), dp(30)));
+            TextView del = text("🗑", 14, FG, false); del.setGravity(Gravity.CENTER); del.setBackground(solid(0x1fffffff, 14));
+            del.setOnClickListener(v -> { shotThumbs.remove(id); hide(); open(new Intent(this, ShotTrashActivity.class).setData(u)); });
+            pressable(del, 0.9f);
+            LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(dp(34), dp(30)); dl.leftMargin = dp(6);
+            acts.addView(del, dl);
+            it.addView(acts);
+            LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(-2, -2); il.rightMargin = dp(10);
+            row.addView(it, il);
+        }
+        HorizontalScrollView hs = new HorizontalScrollView(this); hs.setHorizontalScrollBarEnabled(false); hs.addView(row);
+        c.addView(hs);
+    }
+    /** After the trash dialog: reopen the panel where you were. */
+    static void reopenSoon() { PanelService s = instance; if (s != null) s.h.postDelayed(() -> s.show(false), 350); }
+
     /** Adds a pinned note (from «📌 Fijar» in any app) and refreshes the panel and home widget. */
     static void addNote(Context c, String text) {
         SharedPreferences p = c.getSharedPreferences(BrightnessService.PREF, MODE_PRIVATE);

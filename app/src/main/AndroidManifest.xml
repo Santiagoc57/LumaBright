@@ -17,12 +17,16 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="com.lumacontrol.clima.permission.IMPORT_ALARM" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.MANAGE_MEDIA" />
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
     <application android:theme="@style/AppTheme" android:label="Luma Control" android:icon="@drawable/ic_sun" android:allowBackup="false" android:supportsRtl="true">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
         <activity android:name=".PanelSettingsActivity" android:exported="false" android:label="Personalizar panel"/>
+        <activity android:name=".ShotTrashActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true"/>
         <activity android:name=".PinActivity" android:exported="true" android:label="📌 Fijar" android:theme="@android:style/Theme.Translucent.NoTitleBar"
             android:excludeFromRecents="true" android:noHistory="true" android:taskAffinity="">
             <intent-filter><action android:name="android.intent.action.PROCESS_TEXT"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="text/plain"/></intent-filter>
