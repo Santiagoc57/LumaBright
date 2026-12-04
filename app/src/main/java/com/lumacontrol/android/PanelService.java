@@ -63,8 +63,8 @@ public class PanelService extends AccessibilityService {
     private String torchId;
     private boolean torchOn;
     private final java.util.LinkedHashSet<String> torchIds = new java.util.LinkedHashSet<>();
-    private final Runnable rebuild = () -> { if (fingerDown) { h.postDelayed(this.rebuild, 400); return; } build(); };
     private volatile boolean fingerDown; private long lastTouchAt;
+    private final Runnable rebuild = new Runnable() { public void run() { if (fingerDown) { h.postDelayed(this, 400); return; } build(); } };
     /** Notification cards already shown in this opening: new ones fade in; the rest stay put. */
     private final Set<String> seenCards = new HashSet<>();
     /** Key of the notification being answered inline; rebuilds wait while typing. */
@@ -2926,7 +2926,13 @@ public class PanelService extends AccessibilityService {
         }
         if (reply != null && s.getKey().equals(replyKey)) card.addView(replyBox(reply, s));
 
+        Runnable toggleBig = () -> { if (hidden) revealed.add(s.getKey()); else if (big) expanded.remove(s.getKey()); else expanded.add(s.getKey()); build(); };
         Runnable openIt = () -> {
+            // Tolerance: a tap anywhere on the right strip (≈ a thumb's width) counts as the ⌄ arrow, never as "open".
+            if (canExpand) {
+                Rect cr = new Rect(); card.getGlobalVisibleRect(cr);
+                if (lastCardDownX > cr.right - dp(100)) { performHapticFeedbackSafe(); toggleBig.run(); return; }
+            }
             send(n.contentIntent);
             if ((n.flags & Notification.FLAG_AUTO_CANCEL) != 0) { try { nl.cancelNotification(s.getKey()); } catch (Exception ignored) {} }
             hide();
@@ -2947,6 +2953,7 @@ public class PanelService extends AccessibilityService {
             .putExtra(Settings.EXTRA_APP_PACKAGE, s.getPackageName()).putExtra(Settings.EXTRA_CHANNEL_ID, s.getNotification().getChannelId());
         open(i);
     }
+    private float lastCardDownX;
     private String optsKey;
     /** Tray shown after a short swipe to the right: snooze, mute, hide, app settings. */
     private View optionsRow(StatusBarNotification s) {
@@ -3079,7 +3086,7 @@ public class PanelService extends AccessibilityService {
             @Override public boolean onTouch(View view, MotionEvent e) {
                 switch (e.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
-                        sx = e.getRawX(); sy = e.getRawY(); drag = longFired = moved = false;
+                        sx = e.getRawX(); sy = e.getRawY(); drag = longFired = moved = false; lastCardDownX = sx;
                         view.animate().scaleX(0.965f).scaleY(0.965f).setDuration(110).setInterpolator(EMPH_IN).start();
                         h.postDelayed(longPress, ViewConfiguration.getLongPressTimeout());
                         return true;
