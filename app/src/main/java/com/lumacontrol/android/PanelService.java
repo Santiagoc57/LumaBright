@@ -1187,7 +1187,6 @@ public class PanelService extends AccessibilityService {
         LinearLayout r = new LinearLayout(this); r.setGravity(Gravity.CENTER_VERTICAL);
         card.addView(r);
 
-        r.addView(hidden ? appBadge(s, 42) : leading(s, hiddenInStack > 0 ? hiddenInStack + 1 : 0));
 
         LinearLayout body = new LinearLayout(this); body.setOrientation(LinearLayout.VERTICAL); body.setPadding(dp(12), 0, 0, 0);
         CharSequence title = x.getCharSequence(Notification.EXTRA_TITLE);
@@ -1198,6 +1197,7 @@ public class PanelService extends AccessibilityService {
         boolean hidden = isPrivate(s.getPackageName()) && !revealed.contains(s.getKey());
         String code = hidden ? null : findCode(title, bigTxt != null ? bigTxt : txt);
         if (hidden) { title = appName(s.getPackageName()); txt = "🔒 Contenido oculto · toca ⌄ para ver"; }
+        r.addView(hidden ? appBadge(s, 42) : leading(s, hiddenInStack > 0 ? hiddenInStack + 1 : 0), 0);
         LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
         TextView tt = text(title, dim ? 14 : 15, FG, true); tt.setSingleLine(!big); tt.setEllipsize(TextUtils.TruncateAt.END);
         top.addView(tt, new LinearLayout.LayoutParams(0, -2, 1));
