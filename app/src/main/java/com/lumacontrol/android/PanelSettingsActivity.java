@@ -68,7 +68,7 @@ public class PanelSettingsActivity extends Activity {
         cats.clear();
         Cat q = cat("Botones rápidos", "Cuáles salen, orden, filas y forma", R.drawable.qs_settings);
         sec = "Distribución";
-        ch(q, "Filas visibles", "Si hay más botones, aparece una flecha para ver el resto", "tileRows", 2, new String[]{"1 fila", "2 filas", "3 filas"}, new int[]{1, 2, 3});
+        ch(q, "Filas visibles", "Si hay más botones, desliza de lado para ver la siguiente página", "tileRows", 2, new String[]{"1 fila", "2 filas", "3 filas"}, new int[]{1, 2, 3});
         ch(q, "Botones por fila", null, "tileCols", 5, new String[]{"4", "5", "6"}, new int[]{4, 5, 6});
         ch(q, "Forma", null, "tileShape", 0, new String[]{"Círculo", "Cuadrado redondeado"}, new int[]{0, 1});
         sw(q, "Mostrar nombres", "Texto debajo de cada botón", "tileLabels", true);

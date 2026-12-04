@@ -69,6 +69,7 @@ public class PanelService extends AccessibilityService {
     private boolean interacted;
     private View preview;
     private boolean runningOpen, tilesOpen, tilesMore, tileGesture;
+    private int tilePage;
     private View tilesWrap;
     private float tileY;
     /** Media card swiped away: hidden until the track or app changes. */
@@ -424,7 +425,7 @@ public class PanelService extends AccessibilityService {
     void show(boolean drag) {
         if (panel != null) { build(); return; }
         removeIsland();
-        openedWall = System.currentTimeMillis(); interacted = false; runningOpen = false; tilesOpen = false; revealed.clear(); filterPkg = null;
+        openedWall = System.currentTimeMillis(); interacted = false; runningOpen = false; tilesOpen = false; tilePage = 0; revealed.clear(); filterPkg = null;
         loadWeather();
         panel = new FrameLayout(this) {
             @Override public boolean dispatchKeyEvent(KeyEvent e) {
@@ -705,19 +706,66 @@ public class PanelService extends AccessibilityService {
         if (ids.isEmpty()) return;
         int cols = Math.max(3, Math.min(6, p.getInt("tileCols", 5)));
         int rows = Math.max(1, Math.min(4, p.getInt("tileRows", 2)));
-        int visible = tilesOpen ? ids.size() : Math.min(ids.size(), rows * cols);
-        tilesMore = ids.size() > rows * cols;
-        LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout row = null;
-        for (int i = 0; i < visible; i++) {
-            if (i % cols == 0) { row = new LinearLayout(this); row.setPadding(0, dp(i == 0 ? 6 : 2), 0, 0); box.addView(row); }
-            addTile(row, ids.get(i), cols);
+        // Pages of rows×cols buttons, swiped sideways (Samsung style), with dots under them.
+        int per = rows * cols, pages = (ids.size() + per - 1) / per;
+        tilesMore = false;
+        int pageW = getResources().getDisplayMetrics().widthPixels - dp(28);
+        LinearLayout strip = new LinearLayout(this);
+        for (int pg = 0; pg < pages; pg++) {
+            LinearLayout page = new LinearLayout(this); page.setOrientation(LinearLayout.VERTICAL);
+            int from = pg * per, to = Math.min(ids.size(), from + per);
+            for (int r = 0; r < rows; r++) {
+                int a = from + r * cols;
+                if (a >= to && r > 0) { // keep every page the same height
+                    View filler = new View(this); page.addView(filler, new LinearLayout.LayoutParams(-1, 0, 1)); continue;
+                }
+                LinearLayout row = new LinearLayout(this); row.setPadding(0, dp(r == 0 ? 6 : 2), 0, 0);
+                for (int k = 0; k < cols; k++) {
+                    if (a + k < to) addTile(row, ids.get(a + k), cols);
+                    else row.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+                }
+                page.addView(row);
+            }
+            strip.addView(page, new LinearLayout.LayoutParams(pageW, -1));
         }
-        if (row != null) for (int k = visible % cols; k > 0 && k < cols; k++) row.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
-        col.addView(box);
-        tilesWrap = box;
-        // No arrow: swipe down on the buttons to show every row, swipe up to fold them again.
-        if (tilesOpen) box.setAlpha(1f);
+        if (pages <= 1) { col.addView(strip); tilesWrap = strip; return; }
+        LinearLayout dots = new LinearLayout(this); dots.setGravity(Gravity.CENTER); dots.setPadding(0, dp(2), 0, dp(2));
+        Runnable paint = () -> {
+            for (int d = 0; d < dots.getChildCount(); d++) {
+                View dot = dots.getChildAt(d);
+                dot.setBackground(solid(d == tilePage ? acc : 0x55ffffff, 3));
+                LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) dot.getLayoutParams(); lp.width = dp(d == tilePage ? 16 : 6); dot.setLayoutParams(lp);
+            }
+        };
+        for (int d = 0; d < pages; d++) { View dot = new View(this); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(6), dp(6)); lp.leftMargin = lp.rightMargin = dp(3); dots.addView(dot, lp); }
+        tilePage = Math.min(tilePage, pages - 1);
+        HorizontalScrollView hs = new HorizontalScrollView(this) {
+            float startX;
+            @Override public boolean onTouchEvent(MotionEvent e) {
+                if (e.getActionMasked() == MotionEvent.ACTION_DOWN) startX = getScrollX();
+                boolean r = super.onTouchEvent(e);
+                if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                    // Snap to a page; a short swipe is enough to move one page.
+                    int moved = Math.round(getScrollX() - startX);
+                    int target = tilePage;
+                    if (moved > pageW / 6) target = tilePage + 1; else if (moved < -pageW / 6) target = tilePage - 1;
+                    tilePage = Math.max(0, Math.min(pages - 1, target));
+                    smoothScrollTo(tilePage * pageW, 0);
+                    paint.run();
+                    return true;
+                }
+                return r;
+            }
+            @Override public void fling(int v) { /* snapping handles it */ }
+        };
+        hs.setHorizontalScrollBarEnabled(false); hs.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        hs.addView(strip);
+        col.addView(hs);
+        col.addView(dots);
+        paint.run();
+        int startPage = tilePage;
+        hs.post(() -> hs.scrollTo(startPage * pageW, 0));
+        tilesWrap = hs;
     }
     /** Chosen accent, or the wallpaper's (Material You) on Android 12+ when "Auto" is on. */
     static int accent(Context c) {
@@ -920,7 +968,7 @@ public class PanelService extends AccessibilityService {
     private void brightness() {
         SharedPreferences p = prefs();
         LinearLayout c = card(); c.setOrientation(LinearLayout.HORIZONTAL); c.setGravity(Gravity.CENTER_VERTICAL);
-        c.setPadding(dp(12), dp(1), dp(6), dp(1));
+        c.setPadding(dp(12), dp(3), dp(6), dp(3));
         c.setBackground(glass(18));
         c.addView(icon(R.drawable.qs_sun, acc, 18));
         SeekBar bar = new SeekBar(this); bar.setMax(100);
@@ -951,7 +999,7 @@ public class PanelService extends AccessibilityService {
             @Override public void onStartTrackingTouch(SeekBar s) {}
             @Override public void onStopTrackingTouch(SeekBar s) { build(); LumaWidget.update(PanelService.this); }
         });
-        c.addView(bar, new LinearLayout.LayoutParams(0, dp(32), 1));
+        c.addView(bar, new LinearLayout.LayoutParams(0, dp(34), 1));
         c.addView(pctT, new LinearLayout.LayoutParams(dp(40), -2));
         a.setOnClickListener(v -> {
             boolean nowAuto = !(p.getInt("mode", 0) == 0 && BrightnessService.running);
@@ -961,7 +1009,7 @@ public class PanelService extends AccessibilityService {
             }
             h.postDelayed(this::build, 300);
         });
-        c.addView(a, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        c.addView(a, new LinearLayout.LayoutParams(dp(31), dp(31)));
         a.setTextSize(12);
     }
 
