@@ -1528,6 +1528,14 @@ public class PanelService extends AccessibilityService {
         if (pcode != null) actionChip(more, "📋 Copiar " + pcode, acc, () -> copy(pcode));
         actionChip(more, "⏰ Recordar…", FG, () -> remindMenu(s));
         actionChip(more, "👁 No lo vi", FG, () -> { markUnseen(s); closePreview(); });
+        boolean inSum = prefs().getStringSet("summaryApps", Collections.emptySet()).contains(s.getPackageName());
+        actionChip(more, inSum ? "🗂 Quitar del resumen" : "🗂 Al resumen", FG, () -> {
+            Set<String> m = new HashSet<>(prefs().getStringSet("summaryApps", Collections.emptySet()));
+            if (inSum) m.remove(s.getPackageName()); else m.add(s.getPackageName());
+            prefs().edit().putStringSet("summaryApps", m).apply();
+            Toast.makeText(this, inSum ? appName(s.getPackageName()) + " vuelve a salir al momento" : appName(s.getPackageName()) + " irá al resumen programado", Toast.LENGTH_SHORT).show();
+            closePreview();
+        });
         if (x.getParcelableArray(Notification.EXTRA_MESSAGES) != null || Notification.CATEGORY_MESSAGE.equals(n.category))
             actionChip(more, "🔕 Silenciar chat 1 h", FG, () -> { muteConvo(s, 3600_000L, "1 h"); closePreview(); });
         actionChip(more, isImportant(s.getPackageName()) ? "☆ Quitar importante" : "⭐ Importante", FG, () -> { toggleImportant(s.getPackageName()); closePreview(); });

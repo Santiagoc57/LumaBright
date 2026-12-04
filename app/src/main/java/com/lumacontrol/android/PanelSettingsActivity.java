@@ -1,196 +1,486 @@
 package com.lumacontrol.android;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.*;
+import java.text.Normalizer;
 import java.util.*;
+import java.util.function.Consumer;
 
-/** "Personalizar panel": toggles, look, notification behaviour and the opening zone of Luma Panel. */
+/**
+ * Luma settings, ReVanced-style: a search bar on top, categories with icons,
+ * and every option as a row (title + summary + switch/value). Search finds any option in any category.
+ */
 public class PanelSettingsActivity extends Activity {
-    private static final int BG = 0xff10151c, CARD = 0xff1b2530, FG = 0xfff1f5f6, MUTED = 0xffaab9c5;
-    private SharedPreferences p;
-    private LinearLayout root, tileList, mutedList, privateList, importantList;
+    private static final int BG = 0xff0f141a, ROW = 0xff19222c, FG = 0xfff1f5f6, MUTED = 0xff9fb0bd;
     private static final int REQ_EXPORT = 31, REQ_IMPORT = 32;
+    private SharedPreferences p;
+    private LinearLayout list;
+    private EditText search;
+    /** null = home (categories); otherwise the open category. */
+    private Cat current;
 
-    private int dp(float n) { return Math.round(n * getResources().getDisplayMetrics().density); }
+    // ---------- model ----------
+    static final int SWITCH = 0, CHOICE = 1, ACTION = 2, PAGE = 3, CHOICE_S = 4, INFO = 5;
+    static class Opt {
+        int type; String title, summary, key, section; boolean defB; int defI; String defS;
+        String[] names; int[] vals; String[] svals; Runnable action; Consumer<LinearLayout> page; Runnable after;
+        Cat cat;
+    }
+    static class Cat { String title, summary; int icon; List<Opt> opts = new ArrayList<>(); }
+    private final List<Cat> cats = new ArrayList<>();
+
+    private Cat cat(String title, String summary, int icon) { Cat c = new Cat(); c.title = title; c.summary = summary; c.icon = icon; cats.add(c); return c; }
+    private String sec;
+    private Opt opt(Cat c, int type, String title, String summary) { Opt o = new Opt(); o.type = type; o.title = title; o.summary = summary; o.cat = c; o.section = sec; c.opts.add(o); return o; }
+    private Opt sw(Cat c, String title, String summary, String key, boolean def) { Opt o = opt(c, SWITCH, title, summary); o.key = key; o.defB = def; return o; }
+    private Opt ch(Cat c, String title, String summary, String key, int def, String[] names, int[] vals) { Opt o = opt(c, CHOICE, title, summary); o.key = key; o.defI = def; o.names = names; o.vals = vals; return o; }
+    private Opt chS(Cat c, String title, String summary, String key, String def, String[] names, String[] vals) { Opt o = opt(c, CHOICE_S, title, summary); o.key = key; o.defS = def; o.names = names; o.svals = vals; return o; }
+    private Opt act(Cat c, String title, String summary, Runnable r) { Opt o = opt(c, ACTION, title, summary); o.action = r; return o; }
+    private Opt page(Cat c, String title, String summary, Consumer<LinearLayout> pg) { Opt o = opt(c, PAGE, title, summary); o.page = pg; return o; }
+    private Opt info(Cat c, String text) { return opt(c, INFO, text, null); }
+
+    private void define() {
+        cats.clear();
+        Cat q = cat("Botones rápidos", "Cuáles salen, orden, filas y forma", R.drawable.qs_settings);
+        sec = "Distribución";
+        ch(q, "Filas visibles", "Si hay más botones, aparece una flecha para ver el resto", "tileRows", 2, new String[]{"1 fila", "2 filas", "3 filas"}, new int[]{1, 2, 3});
+        ch(q, "Botones por fila", null, "tileCols", 5, new String[]{"4", "5", "6"}, new int[]{4, 5, 6});
+        ch(q, "Forma", null, "tileShape", 0, new String[]{"Círculo", "Cuadrado redondeado"}, new int[]{0, 1});
+        sw(q, "Mostrar nombres", "Texto debajo de cada botón", "tileLabels", true);
+        sec = "Botones";
+        page(q, "Elegir y ordenar botones", "Wi‑Fi, linterna, Dormir, Cine, Luma, Clima…", this::tilesPage);
+        act(q, "Restablecer botones", "Vuelve a los 10 de siempre", () -> { p.edit().putString("tiles", PanelService.DEFAULT_TILES).apply(); changed(); toast("Botones restablecidos"); });
+        info(q, "«Dormir» activa No molestar y brillo 5 %. «Cine» pone vibrar y brillo 15 %. Tócalo otra vez para volver a como estabas. Mantén pulsado un botón del panel para abrir sus ajustes.");
+
+        Cat a = cat("Apariencia", "Color, fondo, bloques visibles", R.drawable.qs_sun);
+        sec = "Color";
+        page(a, "Color de acento", "8 colores o el de tu fondo de pantalla", this::accentPage);
+        sec = "Fondo";
+        ch(a, "Fondo del panel", "«Negro» ahorra batería en AMOLED", "panelBg", 0, new String[]{"Vidrio", "Oscuro", "Negro"}, new int[]{0, 1, 2});
+        sw(a, "Desenfocar lo de detrás", "Efecto vidrio (Android 12+)", "blur", true);
+        sec = "Bloques";
+        sw(a, "Hora, fecha y batería", "Cabecera del panel", "showHeader", true);
+        sw(a, "Clima de Luma Clima", "En la cabecera; tócalo para abrir la app", "showWeather", true);
+        sw(a, "Batería de audífonos y reloj", "Dispositivos Bluetooth conectados que la informan", "btBattery", true).after = this::askBt;
+        sw(a, "Barra de brillo de Luma", null, "showBrightness", true);
+        sw(a, "Reproductor de música", null, "showMedia", true);
+
+        Cat n = cat("Notificaciones", "Nuevas/Anteriores, pilas, gestos", R.drawable.qs_bell);
+        sec = "Orden";
+        sw(n, "Separar Nuevas y Anteriores", "Lo ya visto (panel abierto 1,5 s o tocado) pasa a Anteriores", "newEarlier", true);
+        ch(n, "Vista", "Pila agrupa por app; Lista muestra todo abierto", "listMode", 0, new String[]{"Pila", "Lista"}, new int[]{0, 1});
+        ch(n, "Agrupar ráfagas de una app", "Tiempo máximo entre notificaciones de una pila", "stackMin", 30, new String[]{"15 min", "30 min", "1 hora"}, new int[]{15, 30, 60});
+        sw(n, "Fila para filtrar por app", "Iconos arriba de la lista", "appFilter", true);
+        sec = "En curso";
+        ch(n, "Descargas, GPS y servicios", null, "runningMode", 0, new String[]{"Píldora «en curso»", "Ocultar"}, new int[]{0, 1});
+        sec = "Gestos";
+        ch(n, "Deslizar a la derecha", "A la izquierda siempre descarta (con Deshacer)", "swipeRight", 0, new String[]{"Descartar", "Posponer 1 h"}, new int[]{0, 1});
+        info(n, "Mantén pulsada una notificación para: vista previa, posponer, recordar después, «No lo vi», silenciar chat, importante, privada u ocultar app.");
+
+        Cat r = cat("Resumen y limpieza", "Resumen programado, borrar viejas", R.drawable.qs_history);
+        sec = "Resumen programado";
+        info(r, "Las apps del resumen no salen al momento en el panel: se juntan en una tarjeta «Resumen» a las horas elegidas. (Android puede seguir sonando; silencia esas apps en Ajustes de Android si quieres calma total.)");
+        page(r, "Apps del resumen", "Tiendas, redes, promociones…", pg -> appsPage(pg, "summaryApps", "Apps del resumen"));
+        chS(r, "Horas del resumen", null, "summaryTimes", "8,18",
+            new String[]{"8:00 y 18:00", "7:00, 12:00 y 19:00", "9:00", "13:00", "20:00", "9:00 y 21:00"},
+            new String[]{"8,18", "7,12,19", "9", "13", "20", "9,21"});
+        sec = "Limpieza automática";
+        ch(r, "Borrar notificaciones viejas", "Nunca toca chats, llamadas, alarmas ni apps importantes", "autoCleanHours", 0,
+            new String[]{"Nunca", "Tras 6 horas", "Tras 12 horas", "Tras 1 día", "Tras 3 días"}, new int[]{0, 6, 12, 24, 72});
+        sec = "Historial";
+        sw(r, "Guardar historial", "Solo en el teléfono", "history", true);
+        act(r, "Vaciar historial", null, () -> { NotifListener.hist(this).edit().remove("h").apply(); toast("Historial vacío"); });
+
+        Cat c = cat("Chats y respuestas", "Conversaciones, frases rápidas", R.drawable.qs_data);
+        sec = "Conversaciones";
+        sw(c, "Últimas 3 líneas del chat", "Varios mensajes en una sola tarjeta", "convoLines", true);
+        sec = "Respuestas rápidas";
+        page(c, "Editar frases", "Botones al tocar «↩ Responder»", this::repliesPage);
+        sec = "Notas";
+        act(c, "Borrar todas las notas", "Las notas 📌 fijadas en el panel", () -> { p.edit().putString("notes", "[]").apply(); changed(); toast("Notas borradas"); });
+
+        Cat l = cat("Isla y actividades en vivo", "Pastilla flotante, progreso grande", R.drawable.qs_play);
+        sec = "Isla flotante";
+        sw(l, "Isla flotante", "Pastilla negra arriba con música, llamada o progreso. Toca para abrirla, mantén para abrir el panel", "island", true).after = PanelService::islandChanged;
+        sec = "Actividades en vivo";
+        sw(l, "Tarjetas en vivo", "Descargas, navegación, viajes y cronómetros grandes arriba con barra de progreso", "liveCards", true);
+
+        Cat o = cat("Apertura y gestos", "Zona del borde, alto, vibración", R.drawable.qs_expand);
+        sec = "Borde superior";
+        ch(o, "Zona", "La otra mitad sigue abriendo el panel de Android", "edgeZone", 0, new String[]{"Toda", "Mitad izquierda", "Mitad derecha"}, new int[]{0, 1, 2}).after = this::edgeChanged;
+        ch(o, "Alto de la zona", null, "edgeHeight", 26, new String[]{"Fino · 18 dp", "Normal · 26 dp", "Alto · 36 dp", "Muy alto · 44 dp"}, new int[]{18, 26, 36, 44}).after = this::edgeChanged;
+        sw(o, "Vibrar al abrir", null, "openHaptic", true);
+        info(o, "El panel sigue tu dedo. Para cerrarlo, desliza hacia arriba al final de la lista, toca fuera o usa atrás. También: mosaico «Luma Panel» en Ajustes rápidos y widget «Abrir Luma Panel».");
+
+        Cat pr = cat("Privacidad y apps", "Ocultas, privadas, importantes", R.drawable.qs_lock);
+        sec = "Listas";
+        page(pr, "Apps importantes", "Siempre arriba y con borde de color", pg -> appsPage(pg, "importantApps", "Apps importantes"));
+        page(pr, "Apps privadas", "Contenido oculto hasta tocar ⌄", pg -> appsPage(pg, "privateApps", "Apps privadas"));
+        page(pr, "Apps ocultas", "No salen en el panel", pg -> appsPage(pg, "mutedApps", "Apps ocultas"));
+        act(pr, "Reactivar chats silenciados", null, () -> { p.edit().remove("mutedConvos").apply(); changed(); toast("Chats reactivados"); });
+
+        Cat b = cat("Copia y permisos", "Exportar, importar, accesos", R.drawable.qs_cloud);
+        sec = "Copia de ajustes";
+        act(b, "Exportar ajustes", "Guarda todo en un archivo .json", () -> startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE, "luma-ajustes.json"), REQ_EXPORT));
+        act(b, "Importar ajustes", "Restaura desde un archivo", () -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQ_IMPORT));
+        sec = "Permisos";
+        act(b, "Accesibilidad (Luma Panel)", "Necesario para el panel y la isla", () -> startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        act(b, "Acceso a notificaciones", "Necesario para ver notificaciones y música", () -> startActivity(new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+        act(b, "Dispositivos cercanos", "Para leer la batería de audífonos y relojes", this::askBtNow);
+        act(b, "Abrir Luma Control (brillo)", null, () -> startActivity(new Intent(this, MainActivity.class)));
+    }
+
+    // ---------- helpers ----------
+    private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
     private int acc() { return PanelService.accent(this); }
-    private TextView text(String s, int size, int color, boolean bold) {
+    private TextView text(CharSequence s, float size, int color, boolean bold) {
         TextView t = new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color);
         if (bold) t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         return t;
     }
     private GradientDrawable shape(int color, int r) { GradientDrawable d = new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(r)); return d; }
-    private void add(LinearLayout parent, View v, int top) { LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(top); parent.addView(v, lp); }
-    private LinearLayout panel(String title, String sub) {
-        LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setPadding(dp(18), dp(16), dp(18), dp(16));
-        c.setBackground(shape(CARD, 20)); add(root, c, 14);
-        add(c, text(title, 17, FG, true), 0);
-        if (sub != null) add(c, text(sub, 13, MUTED, false), 3);
-        return c;
-    }
     private void changed() { if (PanelService.instance != null) PanelService.changed(); }
-
-    /** Segmented choice (Chips). */
-    private void choice(LinearLayout parent, String label, String key, int def, String[] names, int[] values, Runnable after) {
-        add(parent, text(label, 14, FG, true), 14);
-        LinearLayout row = new LinearLayout(this);
-        List<TextView> chips = new ArrayList<>();
-        for (int i = 0; i < names.length; i++) {
-            final int v = values[i];
-            TextView c = text(names[i], 13, FG, true); c.setGravity(Gravity.CENTER); c.setPadding(dp(8), dp(9), dp(8), dp(9)); c.setSingleLine(true);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1); if (i > 0) lp.leftMargin = dp(6);
-            row.addView(c, lp); chips.add(c);
-            c.setOnClickListener(x -> { p.edit().putInt(key, v).apply(); paint(chips, values, v); changed(); if (after != null) after.run(); });
-        }
-        paint(chips, values, p.getInt(key, def));
-        add(parent, row, 6);
-    }
-    private void paint(List<TextView> chips, int[] values, int sel) {
-        for (int i = 0; i < chips.size(); i++) {
-            boolean on = values[i] == sel;
-            chips.get(i).setBackground(shape(on ? acc() : 0x1affffff, 14));
-            chips.get(i).setTextColor(on ? 0xff0e1a14 : FG);
-        }
-    }
-    private Switch toggle(LinearLayout parent, String label, String key, boolean def, Runnable after) {
-        Switch s = new Switch(this); s.setText(label); s.setTextColor(FG); s.setTextSize(15); s.setChecked(p.getBoolean(key, def));
-        s.setPadding(0, dp(6), 0, dp(6));
-        s.setOnCheckedChangeListener((v, on) -> { p.edit().putBoolean(key, on).apply(); changed(); if (after != null) after.run(); });
-        add(parent, s, 6);
-        return s;
-    }
+    private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
+    private static String norm(String s) { return s == null ? "" : Normalizer.normalize(s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD).replaceAll("\\p{M}", ""); }
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         p = getSharedPreferences(BrightnessService.PREF, MODE_PRIVATE);
         if (!p.contains("edgeZone")) p.edit().putInt("edgeZone", p.getBoolean("edgeLeftHalf", false) ? 1 : 0).apply();
         getWindow().setStatusBarColor(BG); getWindow().setNavigationBarColor(BG);
-        build();
+        define();
+        LinearLayout outer = new LinearLayout(this); outer.setOrientation(LinearLayout.VERTICAL); outer.setBackgroundColor(BG);
+        // Search bar (always visible, like ReVanced).
+        LinearLayout bar = new LinearLayout(this); bar.setGravity(Gravity.CENTER_VERTICAL); bar.setPadding(dp(14), dp(14), dp(14), dp(8));
+        LinearLayout box = new LinearLayout(this); box.setGravity(Gravity.CENTER_VERTICAL); box.setBackground(shape(ROW, 26)); box.setPadding(dp(16), 0, dp(6), 0);
+        box.addView(text("🔍", 16, MUTED, false));
+        search = new EditText(this); search.setHint("Buscar ajustes"); search.setHintTextColor(MUTED); search.setTextColor(FG); search.setTextSize(16);
+        search.setBackground(null); search.setSingleLine(true); search.setPadding(dp(10), dp(12), dp(4), dp(12));
+        box.addView(search, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView clear = text("✕", 16, MUTED, false); clear.setPadding(dp(10), dp(10), dp(10), dp(10)); clear.setVisibility(View.GONE);
+        clear.setOnClickListener(v -> search.setText(""));
+        box.addView(clear);
+        bar.addView(box, new LinearLayout.LayoutParams(-1, -2));
+        outer.addView(bar);
+        ScrollView sv = new ScrollView(this);
+        list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL); list.setPadding(dp(14), dp(4), dp(14), dp(40));
+        sv.addView(list);
+        outer.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+        setContentView(outer);
+        search.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b2, int c) {}
+            public void onTextChanged(CharSequence s, int a, int b2, int c) {}
+            public void afterTextChanged(Editable e) { clear.setVisibility(e.length() > 0 ? View.VISIBLE : View.GONE); render(); }
+        });
+        render();
     }
 
-    private void build() {
-        ScrollView scroll = new ScrollView(this); scroll.setBackgroundColor(BG);
-        root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setPadding(dp(20), dp(20), dp(20), dp(40));
-        scroll.addView(root); setContentView(scroll);
-        add(root, text("LUMA PANEL", 12, acc(), true), 0);
-        add(root, text("Personalizar panel", 28, FG, true), 6);
-        add(root, text("Los cambios se ven la próxima vez que bajes el panel.", 14, MUTED, false), 4);
+    @Override public void onBackPressed() {
+        if (search.length() > 0) { search.setText(""); return; }
+        if (current != null) { current = null; render(); return; }
+        super.onBackPressed();
+    }
 
-        // ----- quick toggles -----
-        LinearLayout q = panel("Botones rápidos", "Elige cuáles salen, en qué orden y cómo se ven. Mantén pulsado un botón en el panel para abrir sus ajustes.");
-        choice(q, "Filas visibles", "tileRows", 2, new String[]{"1", "2", "3"}, new int[]{1, 2, 3}, null);
-        add(q, text("Si hay más botones, aparece una flecha para ver el resto.", 12, MUTED, false), 4);
-        choice(q, "Botones por fila", "tileCols", 5, new String[]{"4", "5", "6"}, new int[]{4, 5, 6}, null);
-        choice(q, "Forma", "tileShape", 0, new String[]{"● Círculo", "▢ Redondeado"}, new int[]{0, 1}, null);
-        toggle(q, "Mostrar nombres debajo", "tileLabels", true, null);
-        add(q, text("Botones (marca y ordena con ▲ ▼)", 14, FG, true), 16);
-        tileList = new LinearLayout(this); tileList.setOrientation(LinearLayout.VERTICAL); add(q, tileList, 4);
-        fillTiles();
-        TextView reset = text("Restablecer botones", 14, acc(), true); reset.setPadding(0, dp(12), 0, 0);
-        add(q, text("Perfiles: «Dormir» activa No molestar y brillo 5 %; «Cine» pone vibrar y brillo 15 %. Tócalo otra vez para volver a como estabas.", 12, MUTED, false), 10);
-        reset.setOnClickListener(v -> { p.edit().putString("tiles", PanelService.DEFAULT_TILES).apply(); fillTiles(); changed(); });
-        q.addView(reset);
+    private void render() {
+        list.removeAllViews();
+        String q = norm(search.getText().toString().trim());
+        if (!q.isEmpty()) { results(q); return; }
+        if (current == null) home(); else category(current);
+    }
 
-        // ----- look -----
-        LinearLayout a = panel("Apariencia", null);
-        add(a, text("Color de acento", 14, FG, true), 12);
-        LinearLayout colors = new LinearLayout(this);
+    private void home() {
+        LinearLayout head = new LinearLayout(this); head.setOrientation(LinearLayout.VERTICAL); head.setPadding(dp(6), dp(10), 0, dp(14));
+        head.addView(text("LUMA", 12, acc(), true));
+        head.addView(text("Ajustes", 30, FG, true));
+        head.addView(text("Los cambios se ven la próxima vez que bajes el panel.", 13, MUTED, false));
+        list.addView(head);
+        for (Cat c : cats) {
+            LinearLayout r = row();
+            FrameLayout ic = new FrameLayout(this); ic.setBackground(shape((acc() & 0x00ffffff) | 0x33000000, 14));
+            ImageView iv = new ImageView(this); iv.setImageResource(c.icon); iv.setColorFilter(acc());
+            ic.addView(iv, new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
+            r.addView(ic, new LinearLayout.LayoutParams(dp(42), dp(42)));
+            r.addView(titles(c.title, c.summary), new LinearLayout.LayoutParams(0, -2, 1));
+            r.addView(text("›", 22, MUTED, false));
+            r.setOnClickListener(v -> { current = c; render(); });
+        }
+        TextView ver = text("Luma Control · Ideas de Chronotif (GPL-3.0), código propio", 11, 0x66ffffff, false);
+        ver.setGravity(Gravity.CENTER); ver.setPadding(0, dp(20), 0, 0); list.addView(ver, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private void category(Cat c) {
+        LinearLayout head = new LinearLayout(this); head.setGravity(Gravity.CENTER_VERTICAL); head.setPadding(0, dp(6), 0, dp(6));
+        TextView back = text("←", 24, FG, false); back.setPadding(dp(8), dp(4), dp(14), dp(4));
+        back.setOnClickListener(v -> { current = null; render(); });
+        head.addView(back);
+        head.addView(text(c.title, 24, FG, true));
+        list.addView(head);
+        String last = null;
+        for (Opt o : c.opts) {
+            if (o.section != null && !o.section.equals(last)) { sectionTitle(o.section); last = o.section; }
+            optRow(o, false);
+        }
+    }
+
+    private void results(String q) {
+        int n = 0;
+        for (Cat c : cats) for (Opt o : c.opts) {
+            if (o.type == INFO) continue;
+            String hay = norm(o.title + " " + (o.summary == null ? "" : o.summary) + " " + c.title + " " + (o.section == null ? "" : o.section));
+            boolean ok = true;
+            for (String w : q.split("\\s+")) if (!hay.contains(w)) { ok = false; break; }
+            if (!ok) continue;
+            optRow(o, true); n++;
+        }
+        if (n == 0) { TextView t = text("Sin resultados para «" + search.getText() + "»", 14, MUTED, false); t.setPadding(dp(8), dp(24), 0, 0); list.addView(t); }
+    }
+
+    private void sectionTitle(String s) {
+        TextView t = text(s.toUpperCase(new Locale("es")), 12, acc(), true); t.setLetterSpacing(0.08f); t.setPadding(dp(8), dp(18), 0, dp(4));
+        list.addView(t);
+    }
+    private LinearLayout row() {
+        LinearLayout r = new LinearLayout(this); r.setGravity(Gravity.CENTER_VERTICAL); r.setPadding(dp(14), dp(12), dp(14), dp(12));
+        r.setBackground(shape(ROW, 18));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(6); list.addView(r, lp);
+        return r;
+    }
+    private LinearLayout titles(String title, String summary) {
+        LinearLayout t = new LinearLayout(this); t.setOrientation(LinearLayout.VERTICAL); t.setPadding(dp(14), 0, dp(8), 0);
+        t.addView(text(title, 16, FG, false));
+        if (summary != null) { TextView s = text(summary, 13, MUTED, false); s.setPadding(0, dp(2), 0, 0); t.addView(s); }
+        return t;
+    }
+
+    private void optRow(Opt o, boolean showCat) {
+        if (o.type == INFO) {
+            TextView t = text(o.title, 12.5f, MUTED, false); t.setPadding(dp(10), dp(10), dp(10), dp(4)); list.addView(t);
+            return;
+        }
+        LinearLayout r = row();
+        r.setPadding(dp(4), dp(12), dp(14), dp(12));
+        String sum = o.summary;
+        if (o.type == CHOICE) sum = o.names[indexOf(o.vals, p.getInt(o.key, o.defI))] + (o.summary == null ? "" : " · " + o.summary);
+        if (o.type == CHOICE_S) { String v = p.getString(o.key, o.defS); int k = Arrays.asList(o.svals).indexOf(v); sum = (k >= 0 ? o.names[k] : v) + (o.summary == null ? "" : " · " + o.summary); }
+        if (showCat) sum = o.cat.title + " › " + (sum == null ? "" : sum);
+        r.addView(titles(o.title, sum), new LinearLayout.LayoutParams(0, -2, 1));
+        switch (o.type) {
+            case SWITCH: {
+                Switch s = new Switch(this); s.setChecked(p.getBoolean(o.key, o.defB));
+                s.setOnCheckedChangeListener((v, on) -> { p.edit().putBoolean(o.key, on).apply(); changed(); if (o.after != null) o.after.run(); });
+                r.addView(s);
+                r.setOnClickListener(v -> s.toggle());
+                break;
+            }
+            case CHOICE:
+            case CHOICE_S:
+                r.addView(text("›", 22, MUTED, false));
+                r.setOnClickListener(v -> pick(o));
+                break;
+            case ACTION:
+                r.setOnClickListener(v -> o.action.run());
+                break;
+            case PAGE:
+                r.addView(text("›", 22, MUTED, false));
+                r.setOnClickListener(v -> openPage(o));
+                break;
+        }
+    }
+    private static int indexOf(int[] a, int v) { for (int i = 0; i < a.length; i++) if (a[i] == v) return i; return 0; }
+
+    private void pick(Opt o) {
+        int sel = o.type == CHOICE ? indexOf(o.vals, p.getInt(o.key, o.defI)) : Math.max(0, Arrays.asList(o.svals).indexOf(p.getString(o.key, o.defS)));
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(o.title)
+            .setSingleChoiceItems(o.names, sel, (d, w) -> {
+                if (o.type == CHOICE) p.edit().putInt(o.key, o.vals[w]).apply(); else p.edit().putString(o.key, o.svals[w]).apply();
+                changed(); if (o.after != null) o.after.run();
+                d.dismiss(); render();
+            }).setNegativeButton("Cancelar", null).show();
+    }
+
+    /** Sub page (full screen list) for complex options. */
+    private void openPage(Opt o) {
+        hideKeyboard();
+        list.removeAllViews();
+        LinearLayout head = new LinearLayout(this); head.setGravity(Gravity.CENTER_VERTICAL); head.setPadding(0, dp(6), 0, dp(6));
+        TextView back = text("←", 24, FG, false); back.setPadding(dp(8), dp(4), dp(14), dp(4));
+        back.setOnClickListener(v -> { current = o.cat; render(); });
+        head.addView(back);
+        head.addView(text(o.title, 22, FG, true));
+        list.addView(head);
+        current = o.cat;
+        LinearLayout body = new LinearLayout(this); body.setOrientation(LinearLayout.VERTICAL);
+        list.addView(body);
+        o.page.accept(body);
+    }
+    private void hideKeyboard() {
+        InputMethodManager im = getSystemService(InputMethodManager.class);
+        if (im != null && search != null) im.hideSoftInputFromWindow(search.getWindowToken(), 0);
+        if (search != null) search.clearFocus();
+    }
+
+    // ---------- pages ----------
+    private List<String> enabledTiles() {
+        List<String> out = new ArrayList<>();
+        for (String s : p.getString("tiles", PanelService.DEFAULT_TILES).split(",")) if (PanelService.indexOf(s) >= 0 && !out.contains(s)) out.add(s);
+        return out;
+    }
+    private void saveTiles(List<String> ids) { StringBuilder b = new StringBuilder(); for (String s : ids) { if (b.length() > 0) b.append(','); b.append(s); } p.edit().putString("tiles", b.toString()).apply(); changed(); }
+
+    private void tilesPage(LinearLayout pg) {
+        pg.removeAllViews();
+        pg.addView(text("Marca los que quieres y ordénalos con ▲ ▼.", 13, MUTED, false));
+        List<String> on = enabledTiles();
+        List<String> order = new ArrayList<>(on);
+        for (String id : PanelService.TILE_IDS) if (!order.contains(id)) order.add(id);
+        for (String id : order) {
+            int i = PanelService.indexOf(id);
+            boolean checked = on.contains(id);
+            LinearLayout r = new LinearLayout(this); r.setGravity(Gravity.CENTER_VERTICAL); r.setPadding(dp(12), dp(4), dp(4), dp(4));
+            r.setBackground(shape(checked ? ROW : 0x0dffffff, 14));
+            ImageView iv = new ImageView(this); iv.setImageResource(PanelService.TILE_ICONS[i]); iv.setColorFilter(checked ? acc() : MUTED);
+            r.addView(iv, new LinearLayout.LayoutParams(dp(22), dp(22)));
+            CheckBox cb = new CheckBox(this); cb.setText(PanelService.TILE_NAMES[i]); cb.setTextColor(checked ? FG : MUTED); cb.setTextSize(15); cb.setChecked(checked);
+            cb.setOnCheckedChangeListener((v, c) -> { List<String> e = enabledTiles(); if (c) { if (!e.contains(id)) e.add(id); } else e.remove(id); saveTiles(e); tilesPage(pg); });
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, -2, 1); clp.leftMargin = dp(8); r.addView(cb, clp);
+            if (checked) {
+                int pos = on.indexOf(id);
+                r.addView(arrow("▲", pos > 0, () -> { List<String> e = enabledTiles(); Collections.swap(e, pos, pos - 1); saveTiles(e); tilesPage(pg); }));
+                r.addView(arrow("▼", pos < on.size() - 1, () -> { List<String> e = enabledTiles(); Collections.swap(e, pos, pos + 1); saveTiles(e); tilesPage(pg); }));
+            }
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(5); pg.addView(r, lp);
+        }
+    }
+    private TextView arrow(String s, boolean enabled, Runnable r) {
+        TextView t = text(s, 16, enabled ? FG : 0x33ffffff, false); t.setGravity(Gravity.CENTER);
+        t.setLayoutParams(new LinearLayout.LayoutParams(dp(42), dp(42)));
+        if (enabled) t.setOnClickListener(v -> r.run());
+        return t;
+    }
+
+    private void accentPage(LinearLayout pg) {
+        pg.removeAllViews();
+        boolean auto = p.getBoolean("accentAuto", false);
+        if (Build.VERSION.SDK_INT >= 31) {
+            LinearLayout r = new LinearLayout(this); r.setGravity(Gravity.CENTER_VERTICAL); r.setPadding(dp(14), dp(12), dp(14), dp(12)); r.setBackground(shape(ROW, 18));
+            r.addView(titles("Auto (Material You)", "Toma el color de tu fondo de pantalla"), new LinearLayout.LayoutParams(0, -2, 1));
+            Switch s = new Switch(this); s.setChecked(auto);
+            s.setOnCheckedChangeListener((v, on) -> { p.edit().putBoolean("accentAuto", on).apply(); changed(); accentPage(pg); });
+            r.addView(s);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(6); pg.addView(r, lp);
+        }
+        TextView t = text("Colores", 13, MUTED, false); t.setPadding(dp(8), dp(16), 0, dp(6)); pg.addView(t);
+        LinearLayout grid = new LinearLayout(this);
         for (int c : PanelService.ACCENTS) {
             View dot = new View(this);
             GradientDrawable d = new GradientDrawable(); d.setShape(GradientDrawable.OVAL); d.setColor(c);
-            if (c == acc() && !p.getBoolean("accentAuto", false)) d.setStroke(dp(3), 0xffffffff);
+            if (!auto && c == p.getInt("accent", PanelService.ACCENTS[0])) d.setStroke(dp(3), 0xffffffff);
             dot.setBackground(d);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(34), 1); lp.rightMargin = dp(8);
-            colors.addView(dot, lp);
-            dot.setOnClickListener(v -> { p.edit().putInt("accent", c).putBoolean("accentAuto", false).apply(); changed(); build(); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(38), 1); lp.rightMargin = dp(8);
+            grid.addView(dot, lp);
+            dot.setOnClickListener(v -> { p.edit().putInt("accent", c).putBoolean("accentAuto", false).apply(); changed(); accentPage(pg); });
         }
-        add(a, colors, 8);
-        if (android.os.Build.VERSION.SDK_INT >= 31) {
-            Switch auto = toggle(a, "Auto: tomar el color de mi fondo de pantalla", "accentAuto", false, this::build);
-            add(a, text("Usa el color de Material You de tu teléfono; cambia solo cuando cambias el fondo.", 12, MUTED, false), 2);
-        }
-        choice(a, "Fondo", "panelBg", 0, new String[]{"Vidrio", "Oscuro", "Negro"}, new int[]{0, 1, 2}, null);
-        add(a, text("«Negro» ahorra batería en pantallas AMOLED.", 12, MUTED, false), 4);
-        toggle(a, "Desenfocar lo que hay detrás (vidrio)", "blur", true, null);
-        toggle(a, "Mostrar hora, fecha y batería", "showHeader", true, null);
-        toggle(a, "Mostrar clima de Luma Clima en la cabecera", "showWeather", true, null);
-        add(a, text("Necesita Luma Clima instalada y con el clima cargado. Tócalo en el panel para abrirla.", 12, MUTED, false), 2);
-        toggle(a, "Mostrar barra de brillo de Luma", "showBrightness", true, null);
-        toggle(a, "Mostrar reproductor de música", "showMedia", true, null);
-
-        // ----- notifications -----
-        LinearLayout n = panel("Notificaciones", null);
-        toggle(n, "Separar «Nuevas» y «Anteriores»", "newEarlier", true, null);
-        add(n, text("Lo que ya viste (panel abierto 1,5 s o tocado) pasa a Anteriores, más tenue.", 12, MUTED, false), 2);
-        choice(n, "Agrupar ráfagas de la misma app", "stackMin", 30, new String[]{"15 min", "30 min", "1 h"}, new int[]{15, 30, 60}, null);
-        choice(n, "Descargas, GPS y servicios", "runningMode", 0, new String[]{"Píldora «en curso»", "Ocultar"}, new int[]{0, 1}, null);
-        choice(n, "Deslizar a la derecha", "swipeRight", 0, new String[]{"Descartar", "Posponer 1 h"}, new int[]{0, 1}, null);
-        add(n, text("Deslizar a la izquierda siempre descarta. Tras descartar tienes unos segundos para «Deshacer».", 12, MUTED, false), 4);
-        toggle(n, "Chats: ver las últimas 3 líneas de la conversación", "convoLines", true, null);
-        toggle(n, "Fila de iconos para filtrar por app", "appFilter", true, null);
-        add(n, text("Arriba de la lista: toca el icono de una app para ver solo las suyas.", 12, MUTED, false), 2);
-        add(n, text("Respuestas rápidas", 14, FG, true), 16);
-        add(n, text("Una por línea. Salen como botones al tocar «↩ Responder» y se envían al momento.", 12, MUTED, false), 2);
-        EditText qr = new EditText(this);
-        qr.setText(p.getString("quickReplies", PanelService.DEFAULT_REPLIES)); qr.setTextColor(FG); qr.setTextSize(15);
-        qr.setBackground(shape(0x1affffff, 12)); qr.setPadding(dp(12), dp(10), dp(12), dp(10)); qr.setMinLines(3);
-        add(n, qr, 6);
-        TextView saveQ = text("Guardar frases", 14, acc(), true); saveQ.setPadding(0, dp(8), 0, 0);
-        saveQ.setOnClickListener(v -> { p.edit().putString("quickReplies", qr.getText().toString().trim()).apply(); Toast.makeText(this, "Frases guardadas", Toast.LENGTH_SHORT).show(); });
-        n.addView(saveQ);
-        add(n, text("Apps importantes", 14, FG, true), 16);
-        add(n, text("Salen siempre arriba y con borde de color. Márcalas manteniendo pulsada una notificación › «⭐ Importante».", 12, MUTED, false), 2);
-        importantList = new LinearLayout(this); importantList.setOrientation(LinearLayout.VERTICAL); add(n, importantList, 4);
-        fillList(importantList, "importantApps", "Quitar");
-        toggle(n, "Guardar historial (solo en el teléfono)", "history", true, null);
-        TextView clearH = text("Vaciar historial", 14, acc(), true); clearH.setPadding(0, dp(8), 0, 0);
-        clearH.setOnClickListener(v -> { NotifListener.hist(this).edit().remove("h").apply(); Toast.makeText(this, "Historial vacío", Toast.LENGTH_SHORT).show(); });
-        n.addView(clearH);
-        add(n, text("Apps ocultas", 14, FG, true), 16);
-        add(n, text("Oculta una app manteniendo pulsada su notificación › «Ocultar app».", 12, MUTED, false), 2);
-        mutedList = new LinearLayout(this); mutedList.setOrientation(LinearLayout.VERTICAL); add(n, mutedList, 4);
-        fillMuted();
-        add(n, text("Apps privadas", 14, FG, true), 16);
-        add(n, text("Su contenido se oculta («🔒 Contenido oculto») hasta que tocas ⌄. Actívalo manteniendo pulsada una notificación › «🔒 Privado».", 12, MUTED, false), 2);
-        privateList = new LinearLayout(this); privateList.setOrientation(LinearLayout.VERTICAL); add(n, privateList, 4);
-        fillList(privateList, "privateApps", "Quitar");
-
-        // ----- opening -----
-        LinearLayout o = panel("Apertura", "Desde qué parte del borde superior se abre Luma Panel.");
-        choice(o, "Zona", "edgeZone", 0, new String[]{"Toda", "Izquierda", "Derecha"}, new int[]{0, 1, 2}, this::edgeChanged);
-        add(o, text("Con «Izquierda» o «Derecha», la otra mitad sigue abriendo el panel de Android.", 12, MUTED, false), 4);
-        TextView hl = text("", 14, FG, true); add(o, hl, 14);
-        SeekBar hb = new SeekBar(this); hb.setMax(28); int hv = p.getInt("edgeHeight", 26); hb.setProgress(hv - 16);
-        hl.setText("Alto de la zona  ·  " + hv + " dp");
-        hb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            public void onProgressChanged(SeekBar s, int v, boolean u) { hl.setText("Alto de la zona  ·  " + (v + 16) + " dp"); }
-            public void onStartTrackingTouch(SeekBar s) {}
-            public void onStopTrackingTouch(SeekBar s) { p.edit().putInt("edgeHeight", s.getProgress() + 16).apply(); edgeChanged(); }
-        });
-        add(o, hb, 4);
-        toggle(o, "Vibrar un poco al abrir", "openHaptic", true, null);
-        add(o, text("El panel sigue tu dedo: suelta pronto para cancelar, o desliza rápido para abrirlo.", 12, MUTED, false), 4);
-
-        LinearLayout bk = panel("Copia de ajustes", "Guarda toda tu configuración de Luma (panel, brillo, horarios) en un archivo, para recuperarla si reinstalas o cambias de teléfono. No incluye el historial.");
-        LinearLayout br = new LinearLayout(this);
-        Button ex = new Button(this); ex.setText("Exportar"); ex.setAllCaps(false); ex.setTextColor(0xff0e1a14); ex.setBackground(shape(acc(), 14));
-        ex.setOnClickListener(v -> startActivityForResult(new android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT)
-            .addCategory(android.content.Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(android.content.Intent.EXTRA_TITLE, "luma-ajustes.json"), REQ_EXPORT));
-        Button im = new Button(this); im.setText("Importar"); im.setAllCaps(false); im.setTextColor(FG); im.setBackground(shape(0x1affffff, 14));
-        im.setOnClickListener(v -> startActivityForResult(new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT)
-            .addCategory(android.content.Intent.CATEGORY_OPENABLE).setType("*/*"), REQ_IMPORT));
-        LinearLayout.LayoutParams l1 = new LinearLayout.LayoutParams(0, dp(46), 1); br.addView(ex, l1);
-        LinearLayout.LayoutParams l2 = new LinearLayout.LayoutParams(0, dp(46), 1); l2.leftMargin = dp(10); br.addView(im, l2);
-        add(bk, br, 12);
+        pg.addView(grid);
+        View preview = new View(this); preview.setBackground(shape(acc(), 14));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(10)); lp.topMargin = dp(18); pg.addView(preview, lp);
     }
 
-    @Override protected void onActivityResult(int req, int res, android.content.Intent data) {
+    private void repliesPage(LinearLayout pg) {
+        pg.addView(text("Una frase por línea. Se envían al tocarlas.", 13, MUTED, false));
+        EditText qr = new EditText(this);
+        qr.setText(p.getString("quickReplies", PanelService.DEFAULT_REPLIES)); qr.setTextColor(FG); qr.setTextSize(16);
+        qr.setBackground(shape(ROW, 14)); qr.setPadding(dp(14), dp(12), dp(14), dp(12)); qr.setMinLines(5); qr.setGravity(Gravity.TOP);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(10); pg.addView(qr, lp);
+        Button save = new Button(this); save.setText("Guardar frases"); save.setAllCaps(false); save.setTextColor(0xff0e1a14); save.setBackground(shape(acc(), 14));
+        save.setOnClickListener(v -> { p.edit().putString("quickReplies", qr.getText().toString().trim()).apply(); toast("Frases guardadas"); });
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, dp(48)); bl.topMargin = dp(12); pg.addView(save, bl);
+        TextView reset = text("Restablecer frases", 14, acc(), true); reset.setPadding(dp(4), dp(14), 0, 0);
+        reset.setOnClickListener(v -> { p.edit().remove("quickReplies").apply(); qr.setText(PanelService.DEFAULT_REPLIES); });
+        pg.addView(reset);
+    }
+
+    /** App picker for a set pref (summary, important, private, hidden): installed apps with a checkbox, marked ones first, with its own search. */
+    private void appsPage(LinearLayout pg, String key, String title) {
+        pg.removeAllViews();
+        EditText f = new EditText(this); f.setHint("Buscar app"); f.setHintTextColor(MUTED); f.setTextColor(FG); f.setSingleLine(true);
+        f.setBackground(shape(ROW, 14)); f.setPadding(dp(14), dp(10), dp(14), dp(10));
+        pg.addView(f);
+        LinearLayout items = new LinearLayout(this); items.setOrientation(LinearLayout.VERTICAL);
+        pg.addView(items);
+        PackageManager pm = getPackageManager();
+        Map<String, String> apps = new TreeMap<>();
+        Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        for (ResolveInfo ri : pm.queryIntentActivities(main, 0)) apps.put(ri.activityInfo.packageName, ri.loadLabel(pm).toString());
+        for (String pkg : p.getStringSet(key, Collections.emptySet())) if (!apps.containsKey(pkg)) apps.put(pkg, pkg);
+        apps.remove(getPackageName());
+        List<Map.Entry<String, String>> sorted = new ArrayList<>(apps.entrySet());
+        Set<String> marked = p.getStringSet(key, Collections.emptySet());
+        sorted.sort((x, y) -> {
+            boolean a = marked.contains(x.getKey()), b = marked.contains(y.getKey());
+            if (a != b) return a ? -1 : 1;
+            return x.getValue().compareToIgnoreCase(y.getValue());
+        });
+        Runnable fill = () -> {
+            items.removeAllViews();
+            String q = norm(f.getText().toString().trim());
+            Set<String> cur = p.getStringSet(key, Collections.emptySet());
+            int shown = 0;
+            for (Map.Entry<String, String> e : sorted) {
+                if (!q.isEmpty() && !norm(e.getValue()).contains(q)) continue;
+                if (shown++ > 150) break;
+                String pkg = e.getKey();
+                LinearLayout r = new LinearLayout(this); r.setGravity(Gravity.CENTER_VERTICAL); r.setPadding(dp(12), dp(4), dp(8), dp(4));
+                r.setBackground(shape(ROW, 14));
+                ImageView iv = new ImageView(this);
+                try { iv.setImageDrawable(pm.getApplicationIcon(pkg)); } catch (Exception ignored) {}
+                r.addView(iv, new LinearLayout.LayoutParams(dp(30), dp(30)));
+                CheckBox cb = new CheckBox(this); cb.setText(e.getValue()); cb.setTextColor(FG); cb.setTextSize(15); cb.setChecked(cur.contains(pkg));
+                cb.setOnCheckedChangeListener((v, c) -> {
+                    Set<String> s = new HashSet<>(p.getStringSet(key, Collections.emptySet()));
+                    if (c) s.add(pkg); else s.remove(pkg);
+                    p.edit().putStringSet(key, s).apply(); changed();
+                });
+                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, -2, 1); clp.leftMargin = dp(8); r.addView(cb, clp);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(5); items.addView(r, lp);
+            }
+        };
+        f.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            public void afterTextChanged(Editable e) { fill.run(); }
+        });
+        fill.run();
+    }
+
+    // ---------- misc actions ----------
+    private void edgeChanged() {
+        p.edit().putBoolean("edgeLeftHalf", p.getInt("edgeZone", 0) == 1).apply();
+        if (PanelService.instance != null) PanelService.instance.refreshEdge();
+    }
+    private void askBt() { if (p.getBoolean("btBattery", true)) askBtNow(); }
+    private void askBtNow() {
+        if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission("android.permission.BLUETOOTH_CONNECT") != PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{"android.permission.BLUETOOTH_CONNECT"}, 9);
+        else toast("Permiso ya concedido");
+    }
+
+    @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if (res != RESULT_OK || data == null || data.getData() == null) return;
         try {
@@ -198,7 +488,7 @@ public class PanelSettingsActivity extends Activity {
                 org.json.JSONObject o = new org.json.JSONObject();
                 for (Map.Entry<String, ?> e : p.getAll().entrySet()) {
                     Object v = e.getValue();
-                    if (e.getKey().equals("lastCheck") || e.getKey().startsWith("previous")) continue;
+                    if (e.getKey().equals("lastCheck") || e.getKey().startsWith("previous") || e.getKey().startsWith("prof") || e.getKey().equals("unseenKeys")) continue;
                     org.json.JSONObject t = new org.json.JSONObject();
                     if (v instanceof Boolean) t.put("b", v);
                     else if (v instanceof Integer) t.put("i", v);
@@ -211,7 +501,7 @@ public class PanelSettingsActivity extends Activity {
                 }
                 org.json.JSONObject root = new org.json.JSONObject().put("luma", 1).put("prefs", o);
                 try (java.io.OutputStream out = getContentResolver().openOutputStream(data.getData(), "wt")) { out.write(root.toString(2).getBytes("UTF-8")); }
-                Toast.makeText(this, "Ajustes exportados", Toast.LENGTH_SHORT).show();
+                toast("Ajustes exportados");
             } else if (req == REQ_IMPORT) {
                 java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
                 try (java.io.InputStream in = getContentResolver().openInputStream(data.getData())) {
@@ -232,82 +522,12 @@ public class PanelSettingsActivity extends Activity {
                     else if (t.has("set")) { Set<String> set = new HashSet<>(); org.json.JSONArray a = t.getJSONArray("set"); for (int i = 0; i < a.length(); i++) set.add(a.getString(i)); ed.putStringSet(k, set); }
                 }
                 ed.apply();
-                if (PanelService.instance != null) PanelService.instance.refreshEdge();
-                changed();
-                Toast.makeText(this, "Ajustes importados", Toast.LENGTH_SHORT).show();
-                build();
+                edgeChanged(); changed();
+                toast("Ajustes importados");
+                render();
             }
         } catch (Exception e) {
             Toast.makeText(this, req == REQ_IMPORT ? "Ese archivo no es una copia de Luma" : "No se pudo exportar", Toast.LENGTH_LONG).show();
-        }
-    }
-
-    private void edgeChanged() {
-        p.edit().putBoolean("edgeLeftHalf", p.getInt("edgeZone", 0) == 1).apply();
-        if (PanelService.instance != null) PanelService.instance.refreshEdge();
-    }
-
-    private List<String> enabled() {
-        List<String> out = new ArrayList<>();
-        for (String s : p.getString("tiles", PanelService.DEFAULT_TILES).split(",")) if (PanelService.indexOf(s) >= 0 && !out.contains(s)) out.add(s);
-        return out;
-    }
-    private void save(List<String> ids) { p.edit().putString("tiles", TextUtilsJoin(ids)).apply(); changed(); }
-    private static String TextUtilsJoin(List<String> ids) { StringBuilder b = new StringBuilder(); for (String s : ids) { if (b.length() > 0) b.append(','); b.append(s); } return b.toString(); }
-
-    private void fillTiles() {
-        tileList.removeAllViews();
-        List<String> on = enabled();
-        List<String> order = new ArrayList<>(on);
-        for (String id : PanelService.TILE_IDS) if (!order.contains(id)) order.add(id);
-        for (String id : order) {
-            int i = PanelService.indexOf(id);
-            boolean checked = on.contains(id);
-            LinearLayout r = new LinearLayout(this); r.setGravity(Gravity.CENTER_VERTICAL); r.setPadding(dp(10), dp(2), dp(4), dp(2));
-            r.setBackground(shape(checked ? 0x14ffffff : 0x00000000, 12));
-            ImageView iv = new ImageView(this); iv.setImageResource(PanelService.TILE_ICONS[i]); iv.setColorFilter(checked ? acc() : MUTED);
-            r.addView(iv, new LinearLayout.LayoutParams(dp(22), dp(22)));
-            CheckBox cb = new CheckBox(this); cb.setText(PanelService.TILE_NAMES[i]); cb.setTextColor(checked ? FG : MUTED); cb.setChecked(checked);
-            cb.setOnCheckedChangeListener((v, c) -> {
-                List<String> e = enabled();
-                if (c) { if (!e.contains(id)) e.add(id); } else e.remove(id);
-                save(e); fillTiles();
-            });
-            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, -2, 1); clp.leftMargin = dp(6); r.addView(cb, clp);
-            if (checked) {
-                int pos = on.indexOf(id);
-                r.addView(arrow("▲", pos > 0, () -> { List<String> e = enabled(); Collections.swap(e, pos, pos - 1); save(e); fillTiles(); }));
-                r.addView(arrow("▼", pos < on.size() - 1, () -> { List<String> e = enabled(); Collections.swap(e, pos, pos + 1); save(e); fillTiles(); }));
-            }
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(3);
-            tileList.addView(r, lp);
-        }
-    }
-    private TextView arrow(String s, boolean enabled, Runnable r) {
-        TextView t = text(s, 16, enabled ? FG : 0x33ffffff, false); t.setGravity(Gravity.CENTER);
-        t.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(40)));
-        if (enabled) t.setOnClickListener(v -> r.run());
-        return t;
-    }
-
-    private void fillMuted() { fillList(mutedList, "mutedApps", "Mostrar"); }
-    private void fillList(LinearLayout list, String key, String action) {
-        list.removeAllViews();
-        Set<String> m = p.getStringSet(key, Collections.emptySet());
-        if (m.isEmpty()) { add(list, text("Ninguna", 13, MUTED, false), 4); return; }
-        PackageManager pm = getPackageManager();
-        for (String pkg : new TreeSet<>(m)) {
-            String name;
-            try { name = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString(); } catch (Exception e) { name = pkg; }
-            LinearLayout r = new LinearLayout(this); r.setGravity(Gravity.CENTER_VERTICAL);
-            r.addView(text(name, 15, FG, false), new LinearLayout.LayoutParams(0, -2, 1));
-            TextView show = text(action, 14, acc(), true); show.setPadding(dp(12), dp(10), dp(4), dp(10));
-            show.setOnClickListener(v -> {
-                Set<String> s = new HashSet<>(p.getStringSet(key, Collections.emptySet())); s.remove(pkg);
-                p.edit().putStringSet(key, s).apply(); fillList(list, key, action); changed();
-            });
-            r.addView(show);
-            add(list, r, 2);
         }
     }
 }
