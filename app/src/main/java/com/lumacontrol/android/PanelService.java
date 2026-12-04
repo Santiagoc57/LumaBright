@@ -916,11 +916,12 @@ public class PanelService extends AccessibilityService {
         float p = Math.max(0f, Math.min(1f, dy / dp(200)));
         panel.setAlpha(p);
         col.setTranslationY(-(1f - p) * dp(160));
+        col.setScaleX(0.96f + 0.04f * p); col.setScaleY(0.96f + 0.04f * p);
     }
     private void settle() {
         if (panel == null) return;
-        panel.animate().alpha(1f).setDuration(160).start();
-        col.animate().translationY(0).setDuration(200).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+        panel.animate().alpha(1f).setDuration(200).setInterpolator(EMPH_IN).start();
+        col.animate().translationY(0).scaleX(1f).scaleY(1f).setDuration(380).setInterpolator(EMPH_IN).start();
     }
 
     /** Re-creates the top strip after the opening-zone settings change. */
@@ -938,6 +939,30 @@ public class PanelService extends AccessibilityService {
 
     // ---------- panel window ----------
     void show() { show(false); }
+    // Material 3 motion: "emphasized" curves — quick start, long soft landing (enter); fast, decisive exit.
+    static final android.view.animation.Interpolator EMPH_IN = new android.view.animation.PathInterpolator(0.05f, 0.7f, 0.1f, 1f);
+    static final android.view.animation.Interpolator EMPH_OUT = new android.view.animation.PathInterpolator(0.3f, 0f, 0.8f, 0.15f);
+    /** Blocks of the panel slide in one after another (cascade), like One UI / iOS Control Center. */
+    private void entrance() {
+        if (col == null) return;
+        for (int i = 0; i < col.getChildCount(); i++) {
+            View c = col.getChildAt(i);
+            c.setAlpha(0f); c.setTranslationY(-dp(22)); c.setScaleX(0.97f); c.setScaleY(0.97f);
+            c.animate().alpha(1f).translationY(0).scaleX(1f).scaleY(1f).setStartDelay(Math.min(i, 8) * 35L).setDuration(380).setInterpolator(EMPH_IN).start();
+        }
+    }
+    /** Press = sink, release = small bounce. Doesn't consume the touch, so clicks still work. */
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private void pressable(View v, float to) {
+        v.setOnTouchListener((x, e) -> {
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN: x.animate().scaleX(to).scaleY(to).setDuration(90).setInterpolator(EMPH_IN).start(); break;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL: x.animate().scaleX(1f).scaleY(1f).setDuration(320).setInterpolator(new android.view.animation.OvershootInterpolator(2.6f)).start(); break;
+            }
+            return false;
+        });
+    }
     void show(boolean drag) {
         if (panel != null) { build(); return; }
         removeIsland();
@@ -1032,11 +1057,13 @@ public class PanelService extends AccessibilityService {
         if (Build.VERSION.SDK_INT >= 31 && bg == 0 && prefs().getBoolean("blur", true)) { lp.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND; lp.setBlurBehindRadius(dp(28)); }
         build();
         panel.setAlpha(0f);
-        col.setTranslationY(-dp(drag ? 160 : 60));
+        col.setTranslationY(-dp(drag ? 160 : 48));
+        col.setPivotY(0); col.setScaleX(0.96f); col.setScaleY(0.96f);
         wm.addView(panel, lp);
+        entrance();
         if (!drag) {
-            panel.animate().alpha(1f).setDuration(180).start();
-            col.animate().translationY(0).setDuration(220).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+            panel.animate().alpha(1f).setDuration(220).setInterpolator(EMPH_IN).start();
+            col.animate().translationY(0).scaleX(1f).scaleY(1f).setDuration(420).setInterpolator(EMPH_IN).start();
         }
         shownAt = SystemClock.uptimeMillis();
         h.postDelayed(seekTick, 1000);
@@ -1066,8 +1093,9 @@ public class PanelService extends AccessibilityService {
         editTiles = false; editSel = null;
         if (panel == null) return;
         FrameLayout p = panel;
-        col.animate().translationY(-dp(60)).setDuration(160).start();
-        p.animate().alpha(0f).setDuration(160).withEndAction(this::removePanel).start();
+        col.setPivotY(0);
+        col.animate().translationY(-dp(90)).scaleX(0.95f).scaleY(0.95f).setDuration(200).setInterpolator(EMPH_OUT).start();
+        p.animate().alpha(0f).setDuration(200).setInterpolator(EMPH_OUT).withEndAction(this::removePanel).start();
     }
     private void removePanel() {
         commitPending();
@@ -1517,7 +1545,9 @@ public class PanelService extends AccessibilityService {
             case "battery": {
                 PowerManager pm = getSystemService(PowerManager.class);
                 on = pm != null && pm.isPowerSaveMode();
-                act = () -> open(new Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS));
+                boolean bsOn = on;
+                act = () -> viaShell("cmd power set-mode " + (bsOn ? 0 : 1), () -> open(new Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)));
+                settings = new Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS);
                 break;
             }
             case "lock":
@@ -1627,6 +1657,7 @@ public class PanelService extends AccessibilityService {
         circle.setBackground(d);
         circle.addView(icon(res, on ? onAcc : FG, 24), new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
         circle.setOnClickListener(v -> { v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); act.run(); });
+        pressable(circle, 0.86f);
         if (settings != null) circle.setOnLongClickListener(v -> { open(settings); return true; });
         cell.addView(circle, new LinearLayout.LayoutParams(dp(size), dp(size)));
         if (labels) {
@@ -1833,6 +1864,7 @@ public class PanelService extends AccessibilityService {
         if (main) { GradientDrawable d = new GradientDrawable(); d.setShape(GradientDrawable.OVAL); d.setColor(0xffffffff); b.setBackground(d); }
         b.addView(icon(res, main ? 0xff111111 : 0xffffffff, main ? 24 : 26), new FrameLayout.LayoutParams(dp(main ? 24 : 26), dp(main ? 24 : 26), Gravity.CENTER));
         b.setOnClickListener(v -> { v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); r.run(); h.postDelayed(this::build, 400); });
+        pressable(b, 0.86f);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(main ? 44 : 40), dp(main ? 44 : 40)); lp.leftMargin = lp.rightMargin = dp(16);
         row.addView(b, lp);
     }
@@ -2212,6 +2244,7 @@ public class PanelService extends AccessibilityService {
     private TextView pill(String label, int color) {
         TextView t = text(label, 13, color, true); t.setPadding(dp(14), dp(7), dp(14), dp(7));
         t.setBackground(solid(0x1fffffff, 16));
+        pressable(t, 0.92f);
         return t;
     }
 
@@ -2989,7 +3022,7 @@ public class PanelService extends AccessibilityService {
                 switch (e.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
                         sx = e.getRawX(); sy = e.getRawY(); drag = longFired = moved = false;
-                        view.animate().scaleX(0.985f).scaleY(0.985f).setDuration(90).start();
+                        view.animate().scaleX(0.965f).scaleY(0.965f).setDuration(110).setInterpolator(EMPH_IN).start();
                         h.postDelayed(longPress, ViewConfiguration.getLongPressTimeout());
                         return true;
                     case MotionEvent.ACTION_MOVE: {

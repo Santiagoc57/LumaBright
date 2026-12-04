@@ -12,7 +12,7 @@ import java.util.Locale;
 /**
  * Luma's own alarm: wakes you with a YouTube video (embedded player) whose volume rises little by little.
  * Prefs (in BrightnessService.PREF): alarmOn, alarmH, alarmM, alarmDays ("1111100" = Mon..Sun),
- * alarmUrl, alarmFade (minutes until full volume), alarmVol (% of the media volume at the end), alarmSnooze (time).
+ * alarmUrl, alarmStart / alarmVol (% of the media volume at the start / end), alarmFadeSec (≤ 60 s to reach the end), alarmSnooze (time).
  */
 final class LumaAlarm {
     static final String DEFAULT_URL = "https://www.youtube.com/watch?v=WjnfTmtyCx4";

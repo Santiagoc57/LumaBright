@@ -28,7 +28,7 @@ import java.util.Locale;
 /**
  * The ringing screen: shows over the lock screen, plays the chosen YouTube video in YouTube's own embedded
  * player and raises the volume little by little (media volume in steps + the player's volume between steps,
- * so it starts almost silent). No video download. If the video can't play (no internet…), a backup sound
+ * from the chosen start level to the final one in at most a minute). No video download. If the video can't play (no internet…), a backup sound
  * rises the same way so you still wake up.
  */
 public class AlarmRingActivity extends Activity {
@@ -36,7 +36,8 @@ public class AlarmRingActivity extends Activity {
     private WebView web;
     private MediaPlayer backup;
     private AudioManager am;
-    private int prevVol = -1, target;
+    private int prevVol = -1, max;
+    private float startPct, endPct;
     private long start, fadeMs;
     private volatile boolean playing;
     private TextView status;
@@ -51,11 +52,11 @@ public class AlarmRingActivity extends Activity {
         LumaAlarm.schedule(this);
 
         am = getSystemService(AudioManager.class);
-        int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
-        target = Math.max(1, Math.round(max * p.getInt("alarmVol", 70) / 100f));
-        fadeMs = Math.max(1, p.getInt("alarmFade", 10)) * 60_000L;
+        max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+        endPct = p.getInt("alarmVol", 70);
+        startPct = Math.min(endPct, p.getInt("alarmStart", 20));       // starts here (default 20 %)…
+        fadeMs = Math.max(5, Math.min(60, p.getInt("alarmFadeSec", 60))) * 1000L; // …and reaches the top in ≤ 1 min
         prevVol = am.getStreamVolume(AudioManager.STREAM_MUSIC);
-        am.setStreamVolume(AudioManager.STREAM_MUSIC, 1, 0);
 
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(0xff0b1015); root.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -64,7 +65,7 @@ public class AlarmRingActivity extends Activity {
         TextView clock = new TextView(this); clock.setText(String.format(Locale.US, "%d:%02d", k.get(Calendar.HOUR_OF_DAY), k.get(Calendar.MINUTE)));
         clock.setTextSize(64); clock.setTextColor(0xfff1f5f6); clock.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL)); clock.setGravity(Gravity.CENTER);
         root.addView(clock);
-        status = new TextView(this); status.setText("Buenos días ☀️ · subiendo poco a poco"); status.setTextColor(0xff9fb0bd); status.setTextSize(15); status.setGravity(Gravity.CENTER);
+        status = new TextView(this); status.setText("Buenos días ☀️"); status.setTextColor(0xff9fb0bd); status.setTextSize(15); status.setGravity(Gravity.CENTER);
         status.setPadding(0, 0, 0, dp(18));
         root.addView(status);
 
@@ -83,7 +84,7 @@ public class AlarmRingActivity extends Activity {
             + "<style>html,body{margin:0;height:100%;background:#000}#p{width:100%;height:100%}</style></head><body><div id=p></div>"
             + "<script src='https://www.youtube.com/iframe_api'></script><script>var pl;"
             + "function onYouTubeIframeAPIReady(){pl=new YT.Player('p',{videoId:'" + id + "',playerVars:{autoplay:1,playsinline:1,rel:0,modestbranding:1,origin:'https://lumacontrol.app'},"
-            + "events:{onReady:function(e){e.target.unMute();e.target.setVolume(5);e.target.playVideo();},"
+            + "events:{onReady:function(e){e.target.unMute();e.target.setVolume(100);e.target.playVideo();},"
             + "onStateChange:function(e){Luma.state(e.data);},onError:function(e){Luma.error(e.data);}}});}"
             + "function vol(v){if(pl&&pl.setVolume){pl.unMute();pl.setVolume(v);}}</script></body></html>";
         web.loadDataWithBaseURL("https://lumacontrol.app/", html, "text/html", "utf-8", null);
@@ -106,13 +107,13 @@ public class AlarmRingActivity extends Activity {
     /** Overall level 0→1 over the fade time; media volume in whole steps, the player's volume smooths between them. */
     private final Runnable ramp = new Runnable() { public void run() {
         float level = Math.min(1f, (SystemClock.elapsedRealtime() - start) / (float) fadeMs);
-        float want = Math.max(0.3f, level * target);          // in volume steps
+        float want = Math.max(0.3f, max * (startPct + (endPct - startPct) * level) / 100f); // in volume steps
         int step = Math.max(1, (int) Math.ceil(want));
         int inner = Math.max(5, Math.min(100, Math.round(100f * want / step)));
         try { if (am.getStreamVolume(AudioManager.STREAM_MUSIC) != step) am.setStreamVolume(AudioManager.STREAM_MUSIC, step, 0); } catch (Exception ignored) {}
         if (web != null) web.evaluateJavascript("vol(" + inner + ")", null);
         if (backup != null) backup.setVolume(inner / 100f, inner / 100f);
-        if (level < 1f) h.postDelayed(this, 2000);
+        if (level < 1f) h.postDelayed(this, 400);
     }};
 
     private void startBackup(String why) {

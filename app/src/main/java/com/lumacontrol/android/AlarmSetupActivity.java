@@ -28,7 +28,7 @@ public class AlarmSetupActivity extends Activity {
         sv.addView(c);
 
         TextView title = text("⏰ Alarma con YouTube", 24, FG); title.setTypeface(Typeface.DEFAULT_BOLD); c.addView(title);
-        TextView sub = text("Suena un video con el volumen subiendo poco a poco. Apaga la alarma del Reloj para que no suenen las dos.", 14, MUTED);
+        TextView sub = text("Suena un video que empieza suave y sube en menos de un minuto. Apaga la alarma del Reloj para que no suenen las dos.", 14, MUTED);
         sub.setPadding(0, dp(6), 0, dp(14)); c.addView(sub);
 
         Switch on = new Switch(this); on.setText("Alarma activa"); on.setTextColor(FG); on.setTextSize(17);
@@ -73,17 +73,19 @@ public class AlarmSetupActivity extends Activity {
         });
         c.addView(row(url));
 
-        c.addView(label("Subida de volumen"));
-        c.addView(row(slider("alarmFade", 10, 1, 30, v -> v + " min hasta el volumen final")));
+        c.addView(label("Cómo arranca"));
+        c.addView(row(slider("alarmStart", 20, 5, 100, v -> "Empieza al " + v + " % del volumen")));
         c.addView(label("Volumen final"));
-        c.addView(row(slider("alarmVol", 70, 10, 100, v -> v + " % del volumen multimedia")));
+        c.addView(row(slider("alarmVol", 70, 10, 100, v -> "Llega al " + v + " % del volumen")));
+        c.addView(label("Tiempo de subida"));
+        c.addView(row(slider("alarmFadeSec", 60, 5, 60, v -> v + " s hasta el volumen final")));
 
         TextView test = text("▶  Probar ahora", 17, BG); test.setGravity(Gravity.CENTER); test.setTypeface(Typeface.DEFAULT_BOLD);
         GradientDrawable g = new GradientDrawable(); g.setColor(ACC); g.setCornerRadius(dp(28)); test.setBackground(g);
         test.setOnClickListener(v -> startActivity(new Intent(this, AlarmRingActivity.class)));
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-1, dp(56)); tl.topMargin = dp(18);
         c.addView(test, tl);
-        TextView hint = text("La prueba sube igual de despacio; usa «Detener» para cortarla.", 13, MUTED); hint.setPadding(0, dp(8), 0, 0); c.addView(hint);
+        TextView hint = text("La prueba suena igual que la alarma; usa «Detener» para cortarla.", 13, MUTED); hint.setPadding(0, dp(8), 0, 0); c.addView(hint);
 
         setContentView(sv);
         changed();
