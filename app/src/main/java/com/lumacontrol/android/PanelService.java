@@ -41,12 +41,12 @@ public class PanelService extends AccessibilityService {
 
     // ---------- quick toggle catalog (shared with PanelSettingsActivity) ----------
     static final String[] TILE_IDS = {"wifi", "data", "bluetooth", "torch", "rotate", "sound", "dnd", "location", "screenshot", "settings",
-        "airplane", "hotspot", "battery", "lock", "power", "luma", "clima", "sleep", "cinema"};
+        "airplane", "hotspot", "battery", "lock", "power", "luma", "clima", "sleep", "cinema", "wallet"};
     static final String[] TILE_NAMES = {"Wi‑Fi", "Datos", "Bluetooth", "Linterna", "Rotación", "Sonido", "No molestar", "Ubicación", "Captura", "Ajustes",
-        "Modo avión", "Punto de acceso", "Ahorro batería", "Bloquear", "Apagar", "Luma", "Luma Clima", "Dormir", "Cine"};
+        "Modo avión", "Punto de acceso", "Ahorro batería", "Bloquear", "Apagar", "Luma", "Luma Clima", "Dormir", "Cine", "Billetera"};
     static final int[] TILE_ICONS = {R.drawable.qs_wifi, R.drawable.qs_data, R.drawable.qs_bluetooth, R.drawable.qs_flashlight, R.drawable.qs_rotate,
         R.drawable.qs_bell, R.drawable.qs_dnd, R.drawable.qs_location, R.drawable.qs_screenshot, R.drawable.qs_settings,
-        R.drawable.qs_airplane, R.drawable.qs_hotspot, R.drawable.qs_battery, R.drawable.qs_lock, R.drawable.ic_power, R.drawable.qs_sun, R.drawable.qs_cloud, R.drawable.qs_moon, R.drawable.qs_movie};
+        R.drawable.qs_airplane, R.drawable.qs_hotspot, R.drawable.qs_battery, R.drawable.qs_lock, R.drawable.ic_power, R.drawable.qs_sun, R.drawable.qs_cloud, R.drawable.qs_moon, R.drawable.qs_movie, R.drawable.qs_wallet};
     static final String DEFAULT_TILES = "wifi,data,bluetooth,torch,rotate,sound,dnd,location,screenshot,settings";
     static final int[] ACCENTS = {0xffa9e7b5, 0xff8ecbff, 0xffb9a6ff, 0xffffa8c5, 0xffffc27a, 0xfff6e27f, 0xff7fe0d6, 0xffffffff};
 
@@ -82,6 +82,7 @@ public class PanelService extends AccessibilityService {
     private int acc, onAcc, cardBg;
     /** Dismissed but still undoable ("Deshacer"); really cancelled after a few seconds or when the panel closes. */
     private final LinkedHashSet<String> pendingGone = new LinkedHashSet<>();
+    private final Set<String> pendingHide = new HashSet<>();
     private View snack;
     private final Runnable commit = this::commitPending;
     /** One line from Luma Clima ("24° Nublado · Lluvia en ~15 min"), fetched when the panel opens. */
@@ -112,7 +113,7 @@ public class PanelService extends AccessibilityService {
                 } catch (Exception ignored) {}
             }
             cams.registerTorchCallback(new CameraManager.TorchCallback() {
-                @Override public void onTorchModeChanged(String id, boolean on) { if (torchId == null) torchId = id; if (id.equals(torchId)) { torchOn = on; changed(); } }
+                @Override public void onTorchModeChanged(String id, boolean on) { if (id.equals(torchId) || (torchId == null && flashCams().contains(id))) { torchId = id; torchOn = on; changed(); } }
                 @Override public void onTorchModeUnavailable(String id) { if (id.equals(torchId)) torchOn = false; }
             }, h);
         } catch (Exception ignored) {}
@@ -124,7 +125,43 @@ public class PanelService extends AccessibilityService {
             if (!(("," + t + ",").contains(",cinema,"))) t = t + ",cinema";
             p.edit().putString("tiles", t).putBoolean("addedCinema", true).apply();
         }
+        if (!p.getBoolean("addedWallet", false)) {
+            String t = p.getString("tiles", DEFAULT_TILES);
+            if (!(("," + t + ",").contains(",wallet,"))) t = t + ",wallet";
+            p.edit().putString("tiles", t).putBoolean("addedWallet", true).apply();
+        }
         islandChanged();
+    }
+    /** Cameras that really have a flash, back-facing first. */
+    private List<String> flashCams() {
+        List<String> back = new ArrayList<>(), other = new ArrayList<>();
+        try {
+            for (String id : cams.getCameraIdList()) {
+                try {
+                    CameraCharacteristics ch = cams.getCameraCharacteristics(id);
+                    if (!Boolean.TRUE.equals(ch.get(CameraCharacteristics.FLASH_INFO_AVAILABLE))) continue;
+                    Integer facing = ch.get(CameraCharacteristics.LENS_FACING);
+                    (facing != null && facing == CameraCharacteristics.LENS_FACING_BACK ? back : other).add(id);
+                } catch (Exception ignored) {}
+            }
+        } catch (Exception ignored) {}
+        back.addAll(other);
+        return back;
+    }
+    /** True only when System UI really shows its full notification shade (not a heads-up, toast or volume bar). */
+    private boolean systemShadeOpen() {
+        try {
+            if (getSystemService(android.app.KeyguardManager.class).isKeyguardLocked()) return false;
+            int screenH = getResources().getDisplayMetrics().heightPixels;
+            for (android.view.accessibility.AccessibilityWindowInfo w : getWindows()) {
+                android.view.accessibility.AccessibilityNodeInfo root = w.getRoot();
+                if (root == null) continue;
+                boolean sys = "com.android.systemui".contentEquals(String.valueOf(root.getPackageName()));
+                Rect b = new Rect(); w.getBoundsInScreen(b);
+                if (sys && b.height() > screenH * 0.6f && b.top <= dp(40)) return true;
+            }
+        } catch (Exception ignored) {}
+        return false;
     }
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
         if (e.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && e.getPackageName() != null) {
@@ -140,8 +177,12 @@ public class PanelService extends AccessibilityService {
             && SystemClock.uptimeMillis() - ownActionAt > 1500) {
             String what = (String.valueOf(e.getClassName()) + " " + e.getText()).toLowerCase(Locale.ROOT);
             if (what.contains("notific") || what.contains("shade") || what.contains("quick settings") || what.contains("ajustes rápidos") || what.contains("persiana")) {
-                if (Build.VERSION.SDK_INT >= 31) performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE);
-                h.postDelayed(() -> show(false), 250);
+                // Heads-up notifications also come from System UI: only act if the full shade is really down.
+                h.postDelayed(() -> {
+                    if (panel != null || !systemShadeOpen()) return;
+                    if (Build.VERSION.SDK_INT >= 31) performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE);
+                    h.postDelayed(() -> show(false), 200);
+                }, 180);
                 return;
             }
         }
@@ -434,22 +475,37 @@ public class PanelService extends AccessibilityService {
         }, 600);
     }
     private int ytStep, ytTries;
+    private final StringBuilder ytLog = new StringBuilder();
     private void ytSpeedUI(MediaController mc, float v) {
         String pkg = mc.getPackageName();
         ownActionAt = SystemClock.uptimeMillis();
-        if (panel != null) hide();
-        AccessibilityNodeInfo root = getRootInActiveWindow();
-        boolean ytFront = root != null && root.getPackageName() != null && pkg.contentEquals(root.getPackageName());
+        if (panel != null) { removePanel(); }
+        boolean ytFront = ytRoots(pkg).size() > 0 && pkg.contentEquals(String.valueOf(getRootInActiveWindow() == null ? "" : getRootInActiveWindow().getPackageName()));
         if (!ytFront) { PendingIntent pi = mc.getSessionActivity(); if (pi != null) send(pi); }
-        ytStep = 0; ytTries = 0;
-        h.postDelayed(() -> ytTick(pkg, v), ytFront ? 300 : 1300);
+        ytStep = 0; ytTries = 0; ytLog.setLength(0);
+        ytLog.append("Luma · velocidad ").append(v).append(" en ").append(pkg).append(" (al frente: ").append(ytFront).append(")\n");
+        h.postDelayed(() -> ytTick(pkg, v), ytFront ? 350 : 1500);
+    }
+    /** Every on-screen window of that app (player + any bottom sheet/dialog), topmost first. */
+    private List<AccessibilityNodeInfo> ytRoots(String pkg) {
+        List<AccessibilityNodeInfo> out = new ArrayList<>();
+        try {
+            List<android.view.accessibility.AccessibilityWindowInfo> ws = new ArrayList<>(getWindows());
+            ws.sort((x, y) -> Integer.compare(y.getLayer(), x.getLayer()));
+            for (android.view.accessibility.AccessibilityWindowInfo w : ws) {
+                AccessibilityNodeInfo r = w.getRoot();
+                if (r != null && r.getPackageName() != null && pkg.contentEquals(r.getPackageName())) out.add(r);
+            }
+        } catch (Exception ignored) {}
+        return out;
     }
     private static String[] speedLabels(float v) {
-        if (Math.abs(v - 1f) < 0.01f) return new String[]{"normal", "1x", "1.0x", "1,0x", "1×", "1.0×", "1,0×"};
+        if (Math.abs(v - 1f) < 0.01f) return new String[]{"normal", "1x", "1.0x", "1,0x", "1×", "1.0×", "1,0×", "1.00x", "1,00x", "1.0", "1,0"};
         String a = v == (int) v ? String.valueOf((int) v) : String.valueOf(v);
         String b = String.format(Locale.US, "%.1f", v), c = String.format(Locale.US, "%.2f", v);
         java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
         for (String x : new String[]{a, b, c}) { out.add(x + "x"); out.add(x + "×"); out.add(x.replace('.', ',') + "x"); out.add(x.replace('.', ',') + "×"); }
+        for (String x : new String[]{a, b, c}) { if (x.contains(".")) { out.add(x); out.add(x.replace('.', ',')); } }
         return out.toArray(new String[0]);
     }
     private static String label(AccessibilityNodeInfo n) {
@@ -462,55 +518,123 @@ public class PanelService extends AccessibilityService {
         for (int i = 0; i < n.getChildCount(); i++) { AccessibilityNodeInfo r = find(n.getChild(i), p, depth + 1); if (r != null) return r; }
         return null;
     }
+    private AccessibilityNodeInfo findIn(List<AccessibilityNodeInfo> roots, java.util.function.Predicate<AccessibilityNodeInfo> p) {
+        for (AccessibilityNodeInfo r : roots) { AccessibilityNodeInfo x = find(r, p, 0); if (x != null) return x; }
+        return null;
+    }
     private boolean click(AccessibilityNodeInfo n) {
         for (AccessibilityNodeInfo x = n; x != null; x = x.getParent()) if (x.isClickable()) return x.performAction(AccessibilityNodeInfo.ACTION_CLICK);
-        return false;
+        // Not clickable in the tree: tap its centre instead.
+        Rect r = new Rect(); n.getBoundsInScreen(r);
+        tapAt(r.exactCenterX(), r.exactCenterY());
+        return true;
     }
-    private void tapPlayer() {
-        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
-        Path path = new Path(); path.moveTo(dm.widthPixels / 2f, dm.heightPixels * 0.16f);
+    private void tapAt(float x, float y) {
+        Path path = new Path(); path.moveTo(x, y);
         try { dispatchGesture(new android.accessibilityservice.GestureDescription.Builder().addStroke(new android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 60)).build(), null, null); } catch (Exception ignored) {}
     }
-    /** Small state machine: speed button/menu → "Velocidad de reproducción" → the value. Gives up after ~6 s. */
+    /** Taps the middle of the video (portrait player under the status bar, or full screen) to show its controls. */
+    private void tapPlayer(List<AccessibilityNodeInfo> roots) {
+        AccessibilityNodeInfo pl = findIn(roots, n -> { String id = String.valueOf(n.getViewIdResourceName()); return (id.endsWith("/player_view") || id.endsWith("/watch_player") || id.endsWith("/player_fragment_container") || id.endsWith("/youtube_controls_overlay")) && n.isVisibleToUser(); });
+        if (pl != null) { Rect r = new Rect(); pl.getBoundsInScreen(r); if (r.height() > dp(80)) { tapAt(r.exactCenterX(), r.top + r.height() * 0.35f); return; } }
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        tapAt(dm.widthPixels / 2f, dm.widthPixels > dm.heightPixels ? dm.heightPixels * 0.35f : dm.heightPixels * 0.13f);
+    }
+    /** Small state machine: player controls → ⚙ → "Velocidad de reproducción" → the value (button or slider). ~9 s max. */
     private void ytTick(String pkg, float v) {
-        if (++ytTries > 16) { Toast.makeText(this, "No encontré el menú de velocidad de YouTube. En Ajustes › Chats… usa «Diagnóstico YouTube» y mándame el archivo", Toast.LENGTH_LONG).show(); return; }
-        AccessibilityNodeInfo root = getRootInActiveWindow();
-        if (root == null || root.getPackageName() == null || !pkg.contentEquals(root.getPackageName())) { h.postDelayed(() -> ytTick(pkg, v), 400); return; }
-        String[] want = speedLabels(v);
-        // Value visible? (speed sheet open) → tap it.
-        AccessibilityNodeInfo val = find(root, n -> { String l = label(n).replace(" ", ""); for (String w : want) if (l.equals(w) || l.startsWith(w + ",") || l.equals(w + "(normal)")) return true; return false; }, 0);
-        if (val != null && ytStep >= 1) {
-            click(val);
-            h.postDelayed(() -> { performGlobalAction(GLOBAL_ACTION_BACK); }, 500);
-            Toast.makeText(this, "Velocidad " + want[0] + " en YouTube", Toast.LENGTH_SHORT).show();
+        List<AccessibilityNodeInfo> roots = ytRoots(pkg);
+        if (++ytTries > 18) {
+            Toast.makeText(this, "No pude cambiar la velocidad en YouTube. Guardé luma-diagnostico.txt en Descargas: mándamelo", Toast.LENGTH_LONG).show();
+            StringBuilder b = new StringBuilder(ytLog).append("\n--- pantalla al rendirse ---\n");
+            for (AccessibilityNodeInfo r : roots) { b.append("== ventana ==\n"); dump(r, 0, b); }
+            saveDiag(b.toString(), false);
             return;
         }
-        AccessibilityNodeInfo speedItem = find(root, n -> { String l = label(n); return (l.contains("velocidad") || l.contains("playback speed") || l.equals("speed")) && n.isVisibleToUser(); }, 0);
-        if (speedItem != null && ytStep < 2) { click(speedItem); ytStep = 2; h.postDelayed(() -> ytTick(pkg, v), 700); return; }
-        if (ytStep == 0) {
-            AccessibilityNodeInfo gear = find(root, n -> { String l = label(n); return (l.contains("configuración") || l.contains("settings") || l.contains("más opciones") || l.contains("more options") || l.contains("ajustes")) && n.isVisibleToUser(); }, 0);
-            if (gear != null) { click(gear); ytStep = 1; h.postDelayed(() -> ytTick(pkg, v), 700); return; }
-            tapPlayer(); // reveal the player controls
+        if (roots.isEmpty()) { ytLog.append(ytTries).append(": YouTube no visible\n"); h.postDelayed(() -> ytTick(pkg, v), 400); return; }
+        String[] want = speedLabels(v);
+        // 1) A speed sheet is open: tap the value…
+        if (ytStep >= 2) {
+            AccessibilityNodeInfo val = findIn(roots, n -> { if (!n.isVisibleToUser()) return false; String l = label(n).replace(" ", ""); for (String w : want) if (l.equals(w) || l.startsWith(w + ",") || l.equals(w + "(normal)") || l.equals(w + "(predeterminada)")) return true; return false; });
+            if (val != null) {
+                ytLog.append(ytTries).append(": toco valor ").append(label(val)).append('\n');
+                click(val);
+                ytDone(pkg, want[0]);
+                return;
+            }
+            // …or move the slider of the newer sheet.
+            // (Never the video's own time bar: the speed sheet must be showing an "1.25x"-style value.)
+            java.util.regex.Pattern spd = java.util.regex.Pattern.compile("\\d[.,]\\d+\\s?[x×]");
+            boolean sheet = findIn(roots, n -> n.isVisibleToUser() && spd.matcher(label(n)).find()) != null;
+            AccessibilityNodeInfo sl = !sheet ? null : findIn(roots, n -> {
+                if (n.getRangeInfo() == null || !n.isVisibleToUser()) return false;
+                String id = String.valueOf(n.getViewIdResourceName()).toLowerCase(Locale.ROOT);
+                return !id.contains("time_bar") && !id.contains("seek") && !id.contains("timebar") && n.getRangeInfo().getMax() <= 400.5f;
+            });
+            if (sl != null) {
+                AccessibilityNodeInfo.RangeInfo ri = sl.getRangeInfo();
+                float target = ri.getMax() <= 4.01f ? v : ri.getMax() <= 400.5f && ri.getMax() > 50 ? v * 100f : (v - 0.25f) / 0.05f;
+                target = Math.max(ri.getMin(), Math.min(ri.getMax(), target));
+                Bundle args = new Bundle(); args.putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, target);
+                boolean ok = sl.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.getId(), args);
+                ytLog.append(ytTries).append(": deslizador ").append(ri.getMin()).append("–").append(ri.getMax()).append(" → ").append(target).append(ok ? " ok" : " falló").append('\n');
+                if (ok) { ytDone(pkg, want[0]); return; }
+            }
         }
-        h.postDelayed(() -> ytTick(pkg, v), 450);
+        // 2) The settings list is open: "Velocidad de reproducción".
+        AccessibilityNodeInfo speedItem = findIn(roots, n -> { String l = label(n); return n.isVisibleToUser() && (l.startsWith("velocidad") || l.contains("velocidad de reproducción") || l.contains("playback speed") || l.equals("speed") || l.startsWith("speed ")); });
+        if (speedItem != null && ytStep < 2) {
+            ytLog.append(ytTries).append(": toco ").append(label(speedItem)).append('\n');
+            click(speedItem); ytStep = 2; h.postDelayed(() -> ytTick(pkg, v), 800); return;
+        }
+        // 3) Player controls are showing: the gear.
+        if (ytStep < 2) {
+            AccessibilityNodeInfo gear = findIn(roots, n -> {
+                if (!n.isVisibleToUser()) return false;
+                String id = String.valueOf(n.getViewIdResourceName()), l = label(n);
+                return id.endsWith("/player_overflow_button") || id.endsWith("/player_settings_button") || id.endsWith("/settings_button")
+                    || l.equals("configuración") || l.equals("settings") || l.startsWith("configuración del video") || l.startsWith("video settings")
+                    || l.equals("más opciones") || l.equals("more options") || l.equals("ajustes");
+            });
+            if (gear != null && ytStep == 0) {
+                ytLog.append(ytTries).append(": toco engrane ").append(gear.getViewIdResourceName()).append(' ').append(label(gear)).append('\n');
+                click(gear); ytStep = 1; h.postDelayed(() -> ytTick(pkg, v), 800); return;
+            }
+            // The menu didn't show "speed" after the gear: maybe that wasn't the right button; try again from scratch.
+            if (ytStep == 1 && ytTries % 4 == 0) { performGlobalAction(GLOBAL_ACTION_BACK); ytStep = 0; }
+            // Reveal the controls — not on every tick, or we'd hide them again.
+            if (ytStep == 0 && ytTries % 3 == 1) { ytLog.append(ytTries).append(": toco el video\n"); tapPlayer(roots); }
+        }
+        h.postDelayed(() -> ytTick(pkg, v), 500);
+    }
+    private void ytDone(String pkg, String what) {
+        // Close the sheet only if it is still open (a stray Back would leave the video).
+        h.postDelayed(() -> {
+            AccessibilityNodeInfo still = findIn(ytRoots(pkg), n -> n.isVisibleToUser() && (n.getRangeInfo() != null || label(n).contains("velocidad de reproducción") || label(n).contains("playback speed")));
+            if (still != null) performGlobalAction(GLOBAL_ACTION_BACK);
+        }, 700);
+        Toast.makeText(this, "Velocidad " + what + " en YouTube", Toast.LENGTH_SHORT).show();
+        h.postDelayed(PanelService::islandChanged, 900);
     }
 
     /** Diagnostic: in 5 s, saves the visible screen structure (texts/labels only) to Downloads so it can be shared. */
     void dumpScreenSoon() {
         Toast.makeText(this, "Abre YouTube con el menú de velocidad en 5 segundos…", Toast.LENGTH_LONG).show();
         h.postDelayed(() -> {
-            AccessibilityNodeInfo root = getRootInActiveWindow();
             StringBuilder b = new StringBuilder("Luma · diagnóstico de pantalla\n");
-            dump(root, 0, b);
-            try {
-                ContentValues cv = new ContentValues();
-                cv.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, "luma-diagnostico.txt");
-                cv.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/plain");
-                android.net.Uri u = getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
-                try (java.io.OutputStream o = getContentResolver().openOutputStream(u)) { o.write(b.toString().getBytes("UTF-8")); }
-                Toast.makeText(this, "Guardado en Descargas: luma-diagnostico.txt", Toast.LENGTH_LONG).show();
-            } catch (Exception e) { Toast.makeText(this, "No se pudo guardar: " + e.getMessage(), Toast.LENGTH_LONG).show(); }
+            try { for (android.view.accessibility.AccessibilityWindowInfo w : getWindows()) { b.append("== ventana ").append(w.getTitle()).append(" ==\n"); dump(w.getRoot(), 0, b); } }
+            catch (Exception e) { dump(getRootInActiveWindow(), 0, b); }
+            saveDiag(b.toString(), true);
         }, 5000);
+    }
+    private void saveDiag(String text, boolean say) {
+        try {
+            ContentValues cv = new ContentValues();
+            cv.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, "luma-diagnostico.txt");
+            cv.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/plain");
+            android.net.Uri u = getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+            try (java.io.OutputStream o = getContentResolver().openOutputStream(u)) { o.write(text.getBytes("UTF-8")); }
+            if (say) Toast.makeText(this, "Guardado en Descargas: luma-diagnostico.txt", Toast.LENGTH_LONG).show();
+        } catch (Exception e) { Toast.makeText(this, "No se pudo guardar: " + e.getMessage(), Toast.LENGTH_LONG).show(); }
     }
     private void dump(AccessibilityNodeInfo n, int d, StringBuilder b) {
         if (n == null || d > 40 || b.length() > 200_000) return;
@@ -689,7 +813,13 @@ public class PanelService extends AccessibilityService {
         col.setClickable(true);
         scroll.addView(col);
         panel.addView(scroll, new FrameLayout.LayoutParams(-1, -2));
-        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
+        int winH = ViewGroup.LayoutParams.MATCH_PARENT;
+        if (Build.VERSION.SDK_INT >= 30) {
+            android.view.WindowMetrics wmx = wm.getCurrentWindowMetrics();
+            android.graphics.Insets nav = wmx.getWindowInsets().getInsetsIgnoringVisibility(android.view.WindowInsets.Type.navigationBars());
+            if (nav.bottom > 0) winH = wmx.getBounds().height() - nav.bottom;
+        }
+        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, winH,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_DIM_BEHIND,
             PixelFormat.TRANSLUCENT);
@@ -950,7 +1080,6 @@ public class PanelService extends AccessibilityService {
         hs.setHorizontalScrollBarEnabled(false); hs.setOverScrollMode(View.OVER_SCROLL_NEVER);
         hs.addView(strip);
         col.addView(hs);
-        col.addView(dots);
         paint.run();
         int startPage = tilePage;
         hs.post(() -> hs.scrollTo(startPage * pageW, 0));
@@ -995,10 +1124,17 @@ public class PanelService extends AccessibilityService {
             case "torch":
                 on = torchOn;
                 act = () -> {
-                    String id0 = torchId != null ? torchId : "0";
-                    try { cams.setTorchMode(id0, !torchOn); torchOn = !torchOn; h.postDelayed(this::build, 200); }
-                    catch (CameraAccessException e) { Toast.makeText(this, "La cámara está en uso; cierra la app de cámara", Toast.LENGTH_SHORT).show(); }
-                    catch (Exception e) { Toast.makeText(this, "Linterna: " + e.getClass().getSimpleName() + (e.getMessage() == null ? "" : " · " + e.getMessage()), Toast.LENGTH_LONG).show(); }
+                    List<String> ids = flashCams();
+                    if (torchId != null && ids.remove(torchId)) ids.add(0, torchId);
+                    Exception last = null; boolean ok = false;
+                    for (String id : ids) {
+                        try { cams.setTorchMode(id, !torchOn); torchId = id; torchOn = !torchOn; ok = true; break; }
+                        catch (Exception e) { last = e; }
+                    }
+                    if (ok) h.postDelayed(this::build, 200);
+                    else if (ids.isEmpty()) Toast.makeText(this, "Este teléfono no muestra ningún flash a las apps", Toast.LENGTH_LONG).show();
+                    else if (last instanceof CameraAccessException) Toast.makeText(this, "La cámara está en uso; cierra la app de cámara", Toast.LENGTH_SHORT).show();
+                    else Toast.makeText(this, "Linterna: " + last.getClass().getSimpleName() + (last.getMessage() == null ? "" : " · " + last.getMessage()), Toast.LENGTH_LONG).show();
                 };
                 break;
             case "rotate": {
@@ -1070,6 +1206,16 @@ public class PanelService extends AccessibilityService {
                 act = () -> {
                     Intent li = getPackageManager().getLaunchIntentForPackage("com.lumacontrol.clima");
                     if (li == null) Toast.makeText(this, "Luma Clima no está instalada", Toast.LENGTH_SHORT).show(); else open(li);
+                };
+                break;
+            case "wallet":
+                act = () -> {
+                    // Google Wallet, then other wallets, then Android's tap-to-pay settings.
+                    for (String pk : new String[]{"com.google.android.apps.walletnfcrel", "com.samsung.android.spay", "com.google.android.apps.nbu.paisa.user", "com.mercadopago.wallet", "com.paypal.android.p2pmobile"}) {
+                        Intent li = getPackageManager().getLaunchIntentForPackage(pk);
+                        if (li != null) { open(li); return; }
+                    }
+                    try { open(new Intent(Settings.ACTION_NFC_PAYMENT_SETTINGS)); } catch (Exception e) { Toast.makeText(this, "No encontré una app de billetera", Toast.LENGTH_SHORT).show(); }
                 };
                 break;
             case "sleep":
@@ -1162,8 +1308,8 @@ public class PanelService extends AccessibilityService {
     private void brightness() {
         SharedPreferences p = prefs();
         LinearLayout c = card(); c.setOrientation(LinearLayout.HORIZONTAL); c.setGravity(Gravity.CENTER_VERTICAL);
-        c.setPadding(dp(12), dp(3), dp(6), dp(3));
-        c.setBackground(glass(18));
+        c.setPadding(dp(12), dp(4), dp(6), dp(4));
+        c.setBackground(glass(20));
         c.addView(icon(R.drawable.qs_sun, acc, 18));
         SeekBar bar = new SeekBar(this); bar.setMax(100);
         int pct = Curve.toPercent(Settings.System.getInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 128));
@@ -1193,7 +1339,7 @@ public class PanelService extends AccessibilityService {
             @Override public void onStartTrackingTouch(SeekBar s) {}
             @Override public void onStopTrackingTouch(SeekBar s) { build(); LumaWidget.update(PanelService.this); }
         });
-        c.addView(bar, new LinearLayout.LayoutParams(0, dp(34), 1));
+        c.addView(bar, new LinearLayout.LayoutParams(0, dp(41), 1));
         c.addView(pctT, new LinearLayout.LayoutParams(dp(40), -2));
         a.setOnClickListener(v -> {
             boolean nowAuto = !(p.getInt("mode", 0) == 0 && BrightnessService.running);
@@ -1203,7 +1349,7 @@ public class PanelService extends AccessibilityService {
             }
             h.postDelayed(this::build, 300);
         });
-        c.addView(a, new LinearLayout.LayoutParams(dp(31), dp(31)));
+        c.addView(a, new LinearLayout.LayoutParams(dp(37), dp(37)));
         a.setTextSize(12);
     }
 
@@ -1776,14 +1922,14 @@ public class PanelService extends AccessibilityService {
 
     // ---------- dismiss with undo ----------
     private void dismiss(StatusBarNotification s) {
-        if (!s.isClearable()) { Toast.makeText(this, "Esta notificación no se puede descartar", Toast.LENGTH_SHORT).show(); return; }
         pendingGone.add(s.getKey());
+        if (!s.isClearable()) pendingHide.add(s.getKey());
         showUndo(pendingGone.size() == 1 ? "Notificación descartada" : pendingGone.size() + " descartadas");
         build();
     }
     private void dismissAll(List<StatusBarNotification> items) {
         int n = 0;
-        for (StatusBarNotification s : items) if (s.isClearable()) { pendingGone.add(s.getKey()); n++; }
+        for (StatusBarNotification s : items) { pendingGone.add(s.getKey()); if (!s.isClearable()) pendingHide.add(s.getKey()); n++; }
         if (n == 0) return;
         // Cascade out the visible cards, then rebuild.
         int delay = 0;
@@ -1804,7 +1950,7 @@ public class PanelService extends AccessibilityService {
         bar.setPadding(dp(18), dp(4), dp(6), dp(4)); bar.setBackground(solid(0xf2263241, 18)); bar.setClickable(true);
         bar.addView(text(msg, 14, FG, false), new LinearLayout.LayoutParams(0, -2, 1));
         TextView undo = text("Deshacer", 14, acc, true); undo.setPadding(dp(14), dp(12), dp(14), dp(12));
-        undo.setOnClickListener(v -> { h.removeCallbacks(commit); pendingGone.clear(); hideSnack(); build(); });
+        undo.setOnClickListener(v -> { h.removeCallbacks(commit); pendingGone.clear(); pendingHide.clear(); hideSnack(); build(); });
         bar.addView(undo);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM); lp.leftMargin = lp.rightMargin = dp(16); lp.bottomMargin = dp(28);
         panel.addView(bar, lp);
@@ -1819,8 +1965,14 @@ public class PanelService extends AccessibilityService {
     private void commitPending() {
         h.removeCallbacks(commit);
         NotifListener nl = NotifListener.instance;
-        if (nl != null) for (String k : pendingGone) { try { nl.cancelNotification(k); } catch (Exception ignored) {} }
-        pendingGone.clear();
+        Set<String> hid = new HashSet<>(prefs().getStringSet("hiddenNotifs", Collections.emptySet()));
+        int before = hid.size();
+        for (String k : pendingGone) {
+            if (pendingHide.contains(k)) { hid.add(k); continue; } // the system won't let it go: hide it in Luma
+            if (nl != null) try { nl.cancelNotification(k); } catch (Exception ignored) {}
+        }
+        if (hid.size() != before) prefs().edit().putStringSet("hiddenNotifs", hid).apply();
+        pendingGone.clear(); pendingHide.clear();
         hideSnack();
     }
     private void snooze(StatusBarNotification s, long ms, String label) {
@@ -2227,13 +2379,15 @@ public class PanelService extends AccessibilityService {
             || (txt != null && txt.length() > 40);
         if (canExpand) {
             FrameLayout chev = new FrameLayout(this);
-            chev.addView(icon(big ? R.drawable.qs_collapse : R.drawable.qs_expand, MUTED, 20), new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
-            chev.setBackground(solid(0x14ffffff, 14));
+            FrameLayout dot = new FrameLayout(this); dot.setBackground(solid(0x14ffffff, 14));
+            dot.addView(icon(big ? R.drawable.qs_collapse : R.drawable.qs_expand, MUTED, 20), new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
+            chev.addView(dot, new FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER));
             chev.setOnClickListener(v -> {
                 if (hidden) { revealed.add(s.getKey()); build(); return; }
                 if (big) expanded.remove(s.getKey()); else expanded.add(s.getKey()); build();
             });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(28), dp(28)); lp.leftMargin = dp(6); r.addView(chev, lp);
+            // Wide, tall tap zone (whole right edge of the card) so a near miss doesn't open the app.
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(52), dp(56)); lp.leftMargin = -dp(6); lp.rightMargin = -dp(12); r.addView(chev, lp);
         }
 
         if (big && !hidden) {
