@@ -2310,10 +2310,10 @@ public class PanelService extends AccessibilityService {
         if (ids.isEmpty()) return;
         LinearLayout c = card(); c.setPadding(dp(12), dp(8), dp(6), dp(10));
         LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout tt = new LinearLayout(this); tt.setOrientation(LinearLayout.VERTICAL);
-        tt.addView(text("📸  Capturas", 14, FG, true));
-        tt.addView(text("Arrastra ↓ para borrar · ↑ para guardar", 11.5f, MUTED, false));
-        top.addView(tt, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout titles = new LinearLayout(this); titles.setOrientation(LinearLayout.VERTICAL);
+        titles.addView(text("📸  Capturas", 14, FG, true));
+        titles.addView(text("Arrastra ↓ para borrar · ↑ para guardar", 11.5f, MUTED, false));
+        top.addView(titles, new LinearLayout.LayoutParams(0, -2, 1));
         TextView x = text("✕", 15, MUTED, false); x.setGravity(Gravity.CENTER);
         x.setOnClickListener(v -> { prefs().edit().putLong("shotsClearedAt", System.currentTimeMillis() / 1000).apply(); build(); });
         top.addView(x, new LinearLayout.LayoutParams(dp(36), dp(32)));
