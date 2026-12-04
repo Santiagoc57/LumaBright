@@ -46,6 +46,8 @@ public class PanelService extends AccessibilityService {
     private String torchId;
     private boolean torchOn;
     private final Runnable rebuild = this::build;
+    /** Key of the notification being answered inline; rebuilds wait while typing. */
+    private String replyKey;
 
     private int dp(float n) { return Math.round(n * getResources().getDisplayMetrics().density); }
 
@@ -67,6 +69,7 @@ public class PanelService extends AccessibilityService {
     }
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
         // Another app/launcher came to the front (e.g. Home pressed): close the panel.
+        if (replyKey != null) return; // keyboard opening is not "another app"
         if (panel != null && e.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
             && e.getPackageName() != null && !getPackageName().contentEquals(e.getPackageName())
             && SystemClock.uptimeMillis() - shownAt > 600) hide();
@@ -82,7 +85,7 @@ public class PanelService extends AccessibilityService {
     /** Called when notifications, media or toggles change. */
     static void changed() {
         PanelService s = instance;
-        if (s == null) return;
+        if (s == null || s.replyKey != null) return;
         s.h.removeCallbacks(s.rebuild);
         s.h.postDelayed(s.rebuild, 150);
     }
@@ -131,6 +134,7 @@ public class PanelService extends AccessibilityService {
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_DIM_BEHIND,
             PixelFormat.TRANSLUCENT);
         lp.dimAmount = 0.25f;
+        lp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE;
         if (Build.VERSION.SDK_INT >= 28) lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         if (Build.VERSION.SDK_INT >= 31) { lp.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND; lp.setBlurBehindRadius(dp(28)); }
         build();
@@ -149,7 +153,7 @@ public class PanelService extends AccessibilityService {
     }
     private void removePanel() {
         if (panel != null) { try { wm.removeView(panel); } catch (Exception ignored) {} }
-        panel = null; col = null;
+        panel = null; col = null; replyKey = null;
     }
 
     // ---------- helpers ----------
@@ -388,6 +392,49 @@ public class PanelService extends AccessibilityService {
         }
     }
 
+    /** The notification's free-text reply action (WhatsApp, Telegram, SMS…), if any. */
+    private static Notification.Action replyAction(Notification n) {
+        if (n.actions == null) return null;
+        for (Notification.Action a : n.actions) {
+            android.app.RemoteInput[] ri = a.getRemoteInputs();
+            if (ri == null) continue;
+            for (android.app.RemoteInput r : ri) if (r.getAllowFreeFormInput()) return a;
+        }
+        return null;
+    }
+
+    private View replyBox(Notification.Action a) {
+        LinearLayout box = new LinearLayout(this); box.setGravity(Gravity.CENTER_VERTICAL); box.setPadding(0, dp(8), 0, dp(2));
+        EditText et = new EditText(this);
+        et.setHint("Escribe una respuesta…"); et.setHintTextColor(MUTED); et.setTextColor(FG); et.setTextSize(14);
+        et.setBackground(glass(18)); et.setPadding(dp(12), dp(8), dp(12), dp(8)); et.setMaxLines(4);
+        box.addView(et, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView send = text("➤", 20, ON_TEXT, false); send.setGravity(Gravity.CENTER);
+        GradientDrawable d = new GradientDrawable(); d.setShape(GradientDrawable.OVAL); d.setColor(ACCENT); send.setBackground(d);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(40), dp(40)); lp.leftMargin = dp(8); box.addView(send, lp);
+        TextView cancel = text("✕", 16, MUTED, false); cancel.setGravity(Gravity.CENTER);
+        cancel.setOnClickListener(v -> { replyKey = null; build(); });
+        box.addView(cancel, new LinearLayout.LayoutParams(dp(34), dp(40)));
+        send.setOnClickListener(v -> {
+            String msg = et.getText().toString().trim();
+            if (msg.isEmpty()) return;
+            Intent fill = new Intent();
+            Bundle res = new Bundle();
+            for (android.app.RemoteInput ri : a.getRemoteInputs()) res.putCharSequence(ri.getResultKey(), msg);
+            android.app.RemoteInput.addResultsToIntent(a.getRemoteInputs(), fill, res);
+            try { a.actionIntent.send(this, 0, fill); Toast.makeText(this, "Enviado", Toast.LENGTH_SHORT).show(); }
+            catch (PendingIntent.CanceledException e) { Toast.makeText(this, "No se pudo enviar", Toast.LENGTH_SHORT).show(); }
+            replyKey = null;
+            h.postDelayed(this::build, 300);
+        });
+        et.requestFocus();
+        h.postDelayed(() -> {
+            android.view.inputmethod.InputMethodManager im = getSystemService(android.view.inputmethod.InputMethodManager.class);
+            if (im != null) im.showSoftInput(et, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+        }, 150);
+        return box;
+    }
+
     private View item(StatusBarNotification s, NotifListener nl) {
         Notification n = s.getNotification();
         Bundle x = n.extras;
@@ -413,6 +460,13 @@ public class PanelService extends AccessibilityService {
         CharSequence txt = x.getCharSequence(Notification.EXTRA_TEXT);
         if (title != null) { TextView t = text(title, 15, FG, true); t.setSingleLine(true); t.setEllipsize(android.text.TextUtils.TruncateAt.END); t.setPadding(0, dp(3), 0, 0); body.addView(t); }
         if (txt != null) { TextView t = text(txt, 13, 0xffdde6ec, false); t.setMaxLines(2); t.setEllipsize(android.text.TextUtils.TruncateAt.END); body.addView(t); }
+        Notification.Action reply = replyAction(n);
+        if (reply != null && !s.getKey().equals(replyKey)) {
+            TextView rb = text("↩ Responder", 13, accent, true); rb.setPadding(0, dp(6), dp(16), dp(2));
+            rb.setOnClickListener(v -> { replyKey = s.getKey(); build(); });
+            body.addView(rb, new LinearLayout.LayoutParams(-2, -2));
+        }
+        if (reply != null && s.getKey().equals(replyKey)) body.addView(replyBox(reply));
         r.addView(body, new LinearLayout.LayoutParams(0, -2, 1));
 
         Icon large = n.getLargeIcon();
