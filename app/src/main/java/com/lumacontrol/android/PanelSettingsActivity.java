@@ -19,7 +19,7 @@ public class PanelSettingsActivity extends Activity {
     private static final int REQ_EXPORT = 31, REQ_IMPORT = 32;
 
     private int dp(float n) { return Math.round(n * getResources().getDisplayMetrics().density); }
-    private int acc() { return p.getInt("accent", PanelService.ACCENTS[0]); }
+    private int acc() { return PanelService.accent(this); }
     private TextView text(String s, int size, int color, boolean bold) {
         TextView t = new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color);
         if (bold) t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
@@ -93,6 +93,7 @@ public class PanelSettingsActivity extends Activity {
         tileList = new LinearLayout(this); tileList.setOrientation(LinearLayout.VERTICAL); add(q, tileList, 4);
         fillTiles();
         TextView reset = text("Restablecer botones", 14, acc(), true); reset.setPadding(0, dp(12), 0, 0);
+        add(q, text("Perfiles: «Dormir» activa No molestar y brillo 5 %; «Cine» pone vibrar y brillo 15 %. Tócalo otra vez para volver a como estabas.", 12, MUTED, false), 10);
         reset.setOnClickListener(v -> { p.edit().putString("tiles", PanelService.DEFAULT_TILES).apply(); fillTiles(); changed(); });
         q.addView(reset);
 
@@ -103,13 +104,17 @@ public class PanelSettingsActivity extends Activity {
         for (int c : PanelService.ACCENTS) {
             View dot = new View(this);
             GradientDrawable d = new GradientDrawable(); d.setShape(GradientDrawable.OVAL); d.setColor(c);
-            if (c == acc()) d.setStroke(dp(3), 0xffffffff);
+            if (c == acc() && !p.getBoolean("accentAuto", false)) d.setStroke(dp(3), 0xffffffff);
             dot.setBackground(d);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(34), 1); lp.rightMargin = dp(8);
             colors.addView(dot, lp);
-            dot.setOnClickListener(v -> { p.edit().putInt("accent", c).apply(); changed(); build(); });
+            dot.setOnClickListener(v -> { p.edit().putInt("accent", c).putBoolean("accentAuto", false).apply(); changed(); build(); });
         }
         add(a, colors, 8);
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            Switch auto = toggle(a, "Auto: tomar el color de mi fondo de pantalla", "accentAuto", false, this::build);
+            add(a, text("Usa el color de Material You de tu teléfono; cambia solo cuando cambias el fondo.", 12, MUTED, false), 2);
+        }
         choice(a, "Fondo", "panelBg", 0, new String[]{"Vidrio", "Oscuro", "Negro"}, new int[]{0, 1, 2}, null);
         add(a, text("«Negro» ahorra batería en pantallas AMOLED.", 12, MUTED, false), 4);
         toggle(a, "Desenfocar lo que hay detrás (vidrio)", "blur", true, null);
@@ -127,6 +132,7 @@ public class PanelSettingsActivity extends Activity {
         choice(n, "Descargas, GPS y servicios", "runningMode", 0, new String[]{"Píldora «en curso»", "Ocultar"}, new int[]{0, 1}, null);
         choice(n, "Deslizar a la derecha", "swipeRight", 0, new String[]{"Descartar", "Posponer 1 h"}, new int[]{0, 1}, null);
         add(n, text("Deslizar a la izquierda siempre descarta. Tras descartar tienes unos segundos para «Deshacer».", 12, MUTED, false), 4);
+        toggle(n, "Chats: ver las últimas 3 líneas de la conversación", "convoLines", true, null);
         toggle(n, "Fila de iconos para filtrar por app", "appFilter", true, null);
         add(n, text("Arriba de la lista: toca el icono de una app para ver solo las suyas.", 12, MUTED, false), 2);
         add(n, text("Respuestas rápidas", 14, FG, true), 16);

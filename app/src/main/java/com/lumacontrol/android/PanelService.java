@@ -40,12 +40,12 @@ public class PanelService extends AccessibilityService {
 
     // ---------- quick toggle catalog (shared with PanelSettingsActivity) ----------
     static final String[] TILE_IDS = {"wifi", "data", "bluetooth", "torch", "rotate", "sound", "dnd", "location", "screenshot", "settings",
-        "airplane", "hotspot", "battery", "lock", "power", "luma", "clima"};
+        "airplane", "hotspot", "battery", "lock", "power", "luma", "clima", "sleep", "cinema"};
     static final String[] TILE_NAMES = {"Wi‑Fi", "Datos", "Bluetooth", "Linterna", "Rotación", "Sonido", "No molestar", "Ubicación", "Captura", "Ajustes",
-        "Modo avión", "Punto de acceso", "Ahorro batería", "Bloquear", "Apagar", "Luma", "Luma Clima"};
+        "Modo avión", "Punto de acceso", "Ahorro batería", "Bloquear", "Apagar", "Luma", "Luma Clima", "Dormir", "Cine"};
     static final int[] TILE_ICONS = {R.drawable.qs_wifi, R.drawable.qs_data, R.drawable.qs_bluetooth, R.drawable.qs_flashlight, R.drawable.qs_rotate,
         R.drawable.qs_bell, R.drawable.qs_dnd, R.drawable.qs_location, R.drawable.qs_screenshot, R.drawable.qs_settings,
-        R.drawable.qs_airplane, R.drawable.qs_hotspot, R.drawable.qs_battery, R.drawable.qs_lock, R.drawable.ic_power, R.drawable.qs_sun, R.drawable.qs_cloud};
+        R.drawable.qs_airplane, R.drawable.qs_hotspot, R.drawable.qs_battery, R.drawable.qs_lock, R.drawable.ic_power, R.drawable.qs_sun, R.drawable.qs_cloud, R.drawable.qs_moon, R.drawable.qs_movie};
     static final String DEFAULT_TILES = "wifi,data,bluetooth,torch,rotate,sound,dnd,location,screenshot,settings";
     static final int[] ACCENTS = {0xffa9e7b5, 0xff8ecbff, 0xffb9a6ff, 0xffffa8c5, 0xffffc27a, 0xfff6e27f, 0xff7fe0d6, 0xffffffff};
 
@@ -347,9 +347,32 @@ public class PanelService extends AccessibilityService {
         v.setOutlineProvider(new ViewOutlineProvider() { @Override public void getOutline(View x, Outline o) {
             if (radius < 0) o.setOval(0, 0, x.getWidth(), x.getHeight()); else o.setRoundRect(0, 0, x.getWidth(), x.getHeight(), dp(radius)); } });
     }
+    // Caches: labels and icons are looked up once per app/notification, so rebuilds stay fast.
+    private final HashMap<String, String> names = new HashMap<>();
+    private final HashMap<String, Drawable.ConstantState> icons = new HashMap<>();
     private String appName(String pkg) {
-        try { PackageManager pm = getPackageManager(); return pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString(); }
-        catch (PackageManager.NameNotFoundException e) { return pkg; }
+        String n = names.get(pkg);
+        if (n != null) return n;
+        try { PackageManager pm = getPackageManager(); n = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString(); }
+        catch (PackageManager.NameNotFoundException e) { n = pkg; }
+        names.put(pkg, n);
+        return n;
+    }
+    private Drawable appIcon(String pkg) {
+        Drawable.ConstantState cs = icons.get("app:" + pkg);
+        if (cs != null) return cs.newDrawable(getResources());
+        try { Drawable d = getPackageManager().getApplicationIcon(pkg); if (d.getConstantState() != null) icons.put("app:" + pkg, d.getConstantState()); return d; }
+        catch (Exception e) { return null; }
+    }
+    /** Notification icon, cached per notification update; always a fresh mutable copy. */
+    private Drawable cachedIcon(String key, Icon ic) {
+        if (ic == null) return null;
+        Drawable.ConstantState cs = icons.get(key);
+        if (cs != null) return cs.newDrawable(getResources()).mutate();
+        Drawable d = ic.loadDrawable(this);
+        if (d == null) return null;
+        if (d.getConstantState() != null) { if (icons.size() > 300) icons.clear(); icons.put(key, d.getConstantState()); return d.getConstantState().newDrawable(getResources()).mutate(); }
+        return d;
     }
     /** Short relative time like Chronotif: ahora, 5m, 2h, 3d. */
     private static String ago(long t) {
@@ -375,7 +398,7 @@ public class PanelService extends AccessibilityService {
     private void build() {
         if (col == null) return;
         SharedPreferences p = prefs();
-        acc = p.getInt("accent", ACCENTS[0]);
+        acc = accent(this);
         onAcc = Color.luminance(acc) > 0.45f ? 0xff0e1a14 : 0xffffffff;
         int bg = p.getInt("panelBg", 0);
         cardBg = bg == 2 ? 0xff151a1f : bg == 1 ? 0x1affffff : 0x24ffffff;
@@ -441,6 +464,12 @@ public class PanelService extends AccessibilityService {
             more.setOnClickListener(v -> { tilesOpen = !tilesOpen; build(); });
             col.addView(more, new LinearLayout.LayoutParams(-1, dp(26)));
         }
+    }
+    /** Chosen accent, or the wallpaper's (Material You) on Android 12+ when "Auto" is on. */
+    static int accent(Context c) {
+        SharedPreferences p = c.getSharedPreferences(BrightnessService.PREF, MODE_PRIVATE);
+        if (p.getBoolean("accentAuto", false) && Build.VERSION.SDK_INT >= 31) return c.getColor(android.R.color.system_accent1_200);
+        return p.getInt("accent", ACCENTS[0]);
     }
     static int indexOf(String id) { for (int i = 0; i < TILE_IDS.length; i++) if (TILE_IDS[i].equals(id)) return i; return -1; }
 
@@ -547,9 +576,68 @@ public class PanelService extends AccessibilityService {
                     if (li == null) Toast.makeText(this, "Luma Clima no está instalada", Toast.LENGTH_SHORT).show(); else open(li);
                 };
                 break;
+            case "sleep":
+            case "cinema":
+                on = id.equals(prefs().getString("profile", ""));
+                act = () -> { applyProfile(id); h.postDelayed(this::build, 350); };
+                break;
             default: return;
         }
         tile(row, res, label, on, act, settings, cols);
+    }
+
+    // ---------- one-tap profiles ----------
+    /**
+     * "Dormir": No molestar + brillo 5 %. "Cine": vibrar + brillo 15 %.
+     * Tapping the active profile again restores what you had before.
+     */
+    void applyProfile(String id) {
+        SharedPreferences p = prefs();
+        String cur = p.getString("profile", "");
+        NotifListener nl = NotifListener.instance;
+        AudioManager am = getSystemService(AudioManager.class);
+        if (cur.equals(id)) { restoreProfile(); return; }
+        if (cur.isEmpty()) {
+            p.edit().putInt("profPrevMode", p.getInt("mode", 0)).putInt("profPrevFixed", p.getInt("fixed", 35))
+                .putInt("profPrevRinger", am.getRingerMode())
+                .putInt("profPrevFilter", nl == null ? 0 : nl.getCurrentInterruptionFilter()).apply();
+        } else restoreProfile();
+        boolean sleep = id.equals("sleep");
+        if (sleep) {
+            if (nl != null) nl.requestInterruptionFilter(android.service.notification.NotificationListenerService.INTERRUPTION_FILTER_PRIORITY);
+            else Toast.makeText(this, "Sin acceso a notificaciones: No molestar no se activó", Toast.LENGTH_SHORT).show();
+        } else {
+            try { am.setRingerMode(AudioManager.RINGER_MODE_VIBRATE); } catch (SecurityException ignored) {}
+        }
+        setBrightnessPct(sleep ? 5 : 15);
+        p.edit().putString("profile", id).apply();
+        Toast.makeText(this, sleep ? "🌙 Dormir activado" : "🎬 Cine activado", Toast.LENGTH_SHORT).show();
+    }
+    private void restoreProfile() {
+        SharedPreferences p = prefs();
+        String cur = p.getString("profile", "");
+        if (cur.isEmpty()) return;
+        NotifListener nl = NotifListener.instance;
+        if (cur.equals("sleep") && nl != null) {
+            int f = p.getInt("profPrevFilter", 0);
+            nl.requestInterruptionFilter(f > 0 ? f : android.service.notification.NotificationListenerService.INTERRUPTION_FILTER_ALL);
+        }
+        if (cur.equals("cinema")) { try { getSystemService(AudioManager.class).setRingerMode(p.getInt("profPrevRinger", AudioManager.RINGER_MODE_NORMAL)); } catch (SecurityException ignored) {} }
+        int mode = p.getInt("profPrevMode", 0), fixed = p.getInt("profPrevFixed", 35);
+        p.edit().putInt("mode", mode).putInt("fixed", fixed).putString("profile", "").apply();
+        if (mode == 1) setBrightnessPct(fixed);
+        Toast.makeText(this, "Perfil desactivado", Toast.LENGTH_SHORT).show();
+    }
+    private void setBrightnessPct(int v) {
+        prefs().edit().putInt("mode", 1).putInt("fixed", v).apply();
+        BrightnessService.jump = v;
+        if (Settings.System.canWrite(this)) {
+            try {
+                Settings.System.putInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS_MODE, 0);
+                Settings.System.putInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, Curve.toSystem(v));
+            } catch (SecurityException ignored) {}
+        }
+        LumaWidget.update(this);
     }
 
     /** Round (or rounded-square) tile with a label; long press opens the related settings. */
@@ -781,7 +869,8 @@ public class PanelService extends AccessibilityService {
             FrameLayout f = new FrameLayout(this);
             f.setBackground(solid(sel ? acc : 0x1fffffff, 18));
             ImageView iv = new ImageView(this);
-            try { iv.setImageDrawable(pm.getApplicationIcon(pkg)); } catch (Exception ex) { iv.setImageResource(R.drawable.qs_bell); }
+            Drawable ai = appIcon(pkg);
+            if (ai != null) iv.setImageDrawable(ai); else iv.setImageResource(R.drawable.qs_bell);
             f.addView(iv, new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
             if (e.getValue() > 1) {
                 TextView c = text(String.valueOf(e.getValue()), 9, 0xffffffff, true); c.setGravity(Gravity.CENTER); c.setMinWidth(dp(15)); c.setPadding(dp(3), 0, dp(3), 0);
@@ -1190,7 +1279,7 @@ public class PanelService extends AccessibilityService {
         Notification n = s.getNotification();
         FrameLayout f = new FrameLayout(this);
         f.setBackground(solid(appColor(n, s.getPackageName()), Math.round(size * 0.3f)));
-        Drawable d = n.getSmallIcon() == null ? null : n.getSmallIcon().loadDrawable(this);
+        Drawable d = cachedIcon("s:" + s.getKey() + "#" + s.getPostTime(), n.getSmallIcon());
         if (d != null) {
             d.mutate().setTint(0xffffffff);
             ImageView iv = new ImageView(this); iv.setImageDrawable(d);
@@ -1212,7 +1301,7 @@ public class PanelService extends AccessibilityService {
         int size = 42;
         FrameLayout f = new FrameLayout(this);
         Icon large = n.getLargeIcon();
-        Drawable ld = large == null ? null : large.loadDrawable(this);
+        Drawable ld = cachedIcon("l:" + s.getKey() + "#" + s.getPostTime(), large);
         if (ld != null) {
             ImageView iv = new ImageView(this); iv.setImageDrawable(ld); iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
             round(iv, -1);
@@ -1270,6 +1359,31 @@ public class PanelService extends AccessibilityService {
         TextView when = text(ago(s.getPostTime()), 12, MUTED, false); when.setPadding(dp(8), 0, 0, 0);
         top.addView(when);
         body.addView(top);
+        android.os.Parcelable[] convo = hidden || big ? null : x.getParcelableArray(Notification.EXTRA_MESSAGES);
+        if (convo != null && convo.length >= 2 && prefs().getBoolean("convoLines", true)) {
+            // Chat: the last few lines of the conversation in one card.
+            boolean group = x.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false) || x.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE) != null;
+            int from = Math.max(0, convo.length - 3);
+            if (convo.length > 3) { TextView more = text("… " + (convo.length - 3) + " mensajes antes", 11.5f, MUTED, false); more.setPadding(0, dp(2), 0, 0); body.addView(more); }
+            for (int k = from; k < convo.length; k++) {
+                if (!(convo[k] instanceof Bundle)) continue;
+                Bundle m = (Bundle) convo[k];
+                CharSequence who = m.getCharSequence("sender");
+                if (who == null && Build.VERSION.SDK_INT >= 28) { android.app.Person per = m.getParcelable("sender_person"); if (per != null) who = per.getName(); }
+                CharSequence body1 = m.getCharSequence("text");
+                if (body1 == null) continue;
+                android.text.SpannableStringBuilder line = new android.text.SpannableStringBuilder();
+                if (group && who != null) {
+                    line.append(who).append(": ");
+                    line.setSpan(new android.text.style.ForegroundColorSpan(acc), 0, line.length(), 0);
+                } else if (who == null) line.append("Tú: ");
+                line.append(body1);
+                TextView t = text(line, dim ? 12.5f : 13.5f, 0xffc9d5de, false);
+                t.setMaxLines(1); t.setEllipsize(TextUtils.TruncateAt.END); t.setPadding(0, dp(2), 0, 0);
+                body.addView(t);
+            }
+            txt = null;
+        }
         if (txt != null) {
             TextView t = text(txt, dim ? 12.5f : 13.5f, 0xffc9d5de, false);
             t.setMaxLines(big ? 16 : 1); t.setEllipsize(TextUtils.TruncateAt.END); t.setPadding(0, dp(2), 0, 0);
