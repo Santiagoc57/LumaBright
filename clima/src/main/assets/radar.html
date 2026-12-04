@@ -1,48 +1,112 @@
 <!DOCTYPE html>
 <html><head>
-<meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta charset="utf-8"><meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
-html,body,#map{margin:0;height:100%;background:#10151c;font-family:sans-serif}
-#bar{position:absolute;left:12px;right:12px;bottom:18px;z-index:1000;display:flex;align-items:center;gap:12px;padding:10px 14px;
-  background:rgba(16,21,28,.72);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.18);border-radius:18px;color:#fff}
-#play{width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(169,231,181,.85);color:#0e2a1a;font-size:18px}
-#time{font-size:15px;font-weight:bold;min-width:96px}
-#slider{flex:1;accent-color:#a9e7b5}
-#msg{position:absolute;top:14px;left:12px;right:12px;z-index:1000;text-align:center;color:#fff;font-size:13px;text-shadow:0 1px 4px #000}
-.leaflet-control-attribution{font-size:9px}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#10151c;font-family:sans-serif;color:#fff;overflow:hidden}
+#map{position:absolute;top:0;left:0;right:0;bottom:0}
+.glass{background:rgba(16,24,34,.62);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.16)}
+#top{position:absolute;top:0;left:0;right:0;z-index:1000;padding:12px 14px 10px;border-width:0 0 1px 0}
+#title{font-size:17px;font-weight:bold;display:flex;align-items:center;gap:8px}
+#summary{margin-top:6px;font-size:15px;line-height:1.3}
+#legend{position:absolute;left:12px;bottom:118px;z-index:1000;padding:8px 10px;border-radius:12px;font-size:11px}
+#legend div{display:flex;align-items:center;gap:6px;margin:2px 0}
+#legend i{width:14px;height:10px;border-radius:3px;display:inline-block}
+#bottom{position:absolute;left:0;right:0;bottom:0;z-index:1000;border-width:1px 0 0 0}
+#now{position:absolute;left:50%;transform:translateX(-50%);bottom:100%;margin-bottom:8px;background:#2a8be0;color:#fff;font-weight:bold;font-size:17px;padding:5px 12px;border-radius:8px;white-space:nowrap}
+#now:after{content:"";position:absolute;left:50%;top:100%;margin-left:-6px;border:6px solid transparent;border-top-color:#2a8be0}
+#row{display:flex;align-items:center}
+#play{flex:none;width:58px;height:58px;border:0;border-right:1px solid rgba(255,255,255,.16);background:transparent;color:#a9e7b5;font-size:24px}
+#strip{flex:1;display:flex;overflow-x:auto;scrollbar-width:none;padding:6px 4px}
+#strip::-webkit-scrollbar{display:none}
+.t{flex:none;padding:8px 10px;margin:0 2px;border-radius:14px;font-size:14px;color:#d8e3ea;white-space:nowrap}
+.t.f{color:#9fd3ff}
+.t.sel{background:rgba(255,255,255,.22);color:#fff;font-weight:bold}
+#day{text-align:center;font-size:13px;color:#b8c7d3;padding:4px 0 8px}
+#msg{position:absolute;top:45%;left:20px;right:20px;z-index:1000;text-align:center;font-size:14px;text-shadow:0 1px 4px #000}
+.me{width:18px;height:18px;border-radius:50%;background:#a9e7b5;border:3px solid #fff;box-shadow:0 0 0 6px rgba(169,231,181,.35),0 2px 6px rgba(0,0,0,.6)}
+.leaflet-control-attribution{font-size:9px;background:rgba(0,0,0,.4)!important;color:#ddd!important}
+.leaflet-control-attribution a{color:#ddd!important}
+.leaflet-top{top:92px}
 </style></head><body>
-<div id="map"></div><div id="msg">Cargando radar…</div>
-<div id="bar"><button id="play">▶</button><div id="time">--:--</div><input id="slider" type="range" min="0" max="0" value="0"></div>
+<div id="map"></div>
+<div id="top" class="glass"><div id="title">📡 Radar de lluvia</div><div id="summary">Calculando lluvia en tu ubicación…</div></div>
+<div id="legend" class="glass">
+  <div><i style="background:#8fe3f5"></i>Débil</div>
+  <div><i style="background:#2f8fe8"></i>Moderada</div>
+  <div><i style="background:#f2c94c"></i>Fuerte</div>
+  <div><i style="background:#eb5757"></i>Tormenta</div>
+</div>
+<div id="msg">Cargando radar…</div>
+<div id="bottom" class="glass">
+  <div id="now">--:--</div>
+  <div id="row"><button id="play">▶</button><div id="strip"></div></div>
+  <div id="day"></div>
+</div>
 <script>
 var LAT=__LAT__, LON=__LON__;
-var map=L.map('map',{zoomControl:true,attributionControl:true}).setView([LAT,LON],7);
-var ESRI='https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/';
-L.tileLayer(ESRI+'World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',{maxZoom:12,maxNativeZoom:16,zIndex:1,
-  attribution:'Mapa © Esri · Radar © RainViewer'}).addTo(map);
-L.tileLayer(ESRI+'World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',{maxZoom:12,maxNativeZoom:16,zIndex:20}).addTo(map);
-L.circleMarker([LAT,LON],{radius:7,color:'#fff',weight:2,fillColor:'#a9e7b5',fillOpacity:1}).addTo(map);
-var frames=[],layers={},pos=0,timer=null,host='';
-var slider=document.getElementById('slider'),playBtn=document.getElementById('play'),timeEl=document.getElementById('time'),msg=document.getElementById('msg');
+var map=L.map('map',{zoomControl:true,attributionControl:true}).setView([LAT,LON],9);
+var ESRI='https://server.arcgisonline.com/ArcGIS/rest/services/';
+L.tileLayer(ESRI+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:13,zIndex:1,attribution:'Imágenes © Esri · Radar © RainViewer · Datos © Open-Meteo'}).addTo(map);
+L.tileLayer(ESRI+'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:13,zIndex:30}).addTo(map);
+L.marker([LAT,LON],{icon:L.divIcon({className:'',html:'<div class="me"></div>',iconSize:[18,18],iconAnchor:[9,9]}),zIndexOffset:1000}).addTo(map);
+
+var frames=[],layers={},pos=0,timer=null,host='',nowIdx=0;
+var strip=document.getElementById('strip'),playBtn=document.getElementById('play'),nowEl=document.getElementById('now'),dayEl=document.getElementById('day'),msg=document.getElementById('msg');
+function hhmm(d){return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);}
+var DAYS=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
 function layer(f){
-  if(!layers[f.path]) layers[f.path]=L.tileLayer(host+f.path+'/256/{z}/{x}/{y}/2/1_1.png',{opacity:0,maxNativeZoom:7,maxZoom:12,zIndex:10});
+  if(!layers[f.path]) layers[f.path]=L.tileLayer(host+f.path+'/256/{z}/{x}/{y}/2/1_1.png',{opacity:0,maxNativeZoom:7,maxZoom:13,zIndex:10});
   var l=layers[f.path]; if(!map.hasLayer(l)) map.addLayer(l); return l;
 }
 function show(i){
   if(!frames.length) return;
   pos=(i+frames.length)%frames.length;
-  var f=frames[pos]; layer(f).setOpacity(.75);
-  layer(frames[(pos+1)%frames.length]).setOpacity(0); // preload next
-  for(var p in layers){ if(p!==f.path && layers[p].options.opacity!==0) layers[p].setOpacity(0); }
-  var d=new Date(f.time*1000); timeEl.textContent=(f.nowcast?'Prev. ':'')+d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
-  slider.value=pos;
+  var f=frames[pos]; layer(f).setOpacity(.72);
+  layer(frames[(pos+1)%frames.length]).setOpacity(0);
+  for(var p in layers) if(p!==f.path && layers[p].options.opacity!==0) layers[p].setOpacity(0);
+  var d=new Date(f.time*1000);
+  nowEl.textContent=pos===nowIdx?'Ahora · '+hhmm(d):(f.nowcast?'Predicción · ':'')+hhmm(d);
+  nowEl.style.background=nowEl.style.borderTopColor=f.nowcast?'#7b61ff':'#2a8be0';
+  dayEl.textContent=DAYS[d.getDay()]+' '+d.getDate();
+  var kids=strip.children; for(var k=0;k<kids.length;k++) kids[k].classList.toggle('sel',k===pos);
+  var el=kids[pos]; if(el) strip.scrollTo({left:el.offsetLeft-strip.clientWidth/2+el.clientWidth/2,behavior:'smooth'});
 }
-function toggle(){ if(timer){clearInterval(timer);timer=null;playBtn.textContent='▶';} else {timer=setInterval(function(){show(pos+1)},700);playBtn.textContent='⏸';} }
-playBtn.onclick=toggle; slider.oninput=function(){ if(timer) toggle(); show(+slider.value); };
+function stop(){ if(timer){clearInterval(timer);timer=null;playBtn.textContent='▶';} }
+function toggle(){ if(timer) stop(); else { if(pos===frames.length-1) show(0); timer=setInterval(function(){ if(pos===frames.length-1){stop();return;} show(pos+1); },650); playBtn.textContent='⏸'; } }
+playBtn.onclick=toggle;
+
 fetch('https://api.rainviewer.com/public/weather-maps.json').then(function(r){return r.json()}).then(function(j){
-  host=j.host; var past=j.radar.past||[], now=(j.radar.nowcast||[]).map(function(f){f.nowcast=1;return f});
-  frames=past.concat(now); slider.max=frames.length-1; msg.style.display='none';
-  show(past.length-1); toggle();
+  host=j.host;
+  var past=j.radar.past||[], fut=(j.radar.nowcast||[]).map(function(f){f.nowcast=1;return f});
+  frames=past.concat(fut); nowIdx=past.length-1;
+  frames.forEach(function(f,i){
+    var b=document.createElement('div'); b.className='t'+(f.nowcast?' f':'');
+    b.textContent=hhmm(new Date(f.time*1000)); b.onclick=function(){stop();show(i);}; strip.appendChild(b);
+  });
+  msg.style.display='none'; show(nowIdx);
 }).catch(function(){ msg.textContent='No se pudo cargar el radar. Revisa internet.'; });
+
+// Plain-language summary for the exact location (Open-Meteo, 15-min steps, next 2 h).
+function intensity(mm){ return mm<0.5?'débil':mm<2?'moderada':'fuerte'; }
+function mins(t){ return Math.max(5,Math.round((t-Date.now())/60000/5)*5); }
+fetch('https://api.open-meteo.com/v1/forecast?latitude='+LAT+'&longitude='+LON+'&minutely_15=precipitation&past_minutely_15=1&forecast_minutely_15=9&timezone=auto&timeformat=unixtime')
+.then(function(r){return r.json()}).then(function(j){
+  var t=j.minutely_15.time.map(function(x){return x*1000}), p=j.minutely_15.precipitation, now=Date.now(), i=0;
+  for(var k=0;k<t.length;k++) if(t[k]<=now) i=k;
+  var s, wet=function(k){return (p[k]||0)>=0.1;};
+  if(wet(i)){
+    var end=-1; for(var k=i+1;k<t.length;k++) if(!wet(k)){end=k;break;}
+    var max=0; for(var k=i;k<(end<0?t.length:end);k++) max=Math.max(max,p[k]||0);
+    s='🌧 Lluvia '+intensity(max)+' ahora · '+(end<0?'seguirá las próximas 2 h':'para en ~'+mins(t[end])+' min');
+  } else {
+    var start=-1; for(var k=i+1;k<t.length;k++) if(wet(k)){start=k;break;}
+    if(start<0) s='☀ Sin lluvia en las próximas 2 horas';
+    else { var max=0; for(var k=start;k<t.length&&wet(k);k++) max=Math.max(max,p[k]); s='🌦 Lluvia '+intensity(max)+' en ~'+mins(t[start])+' min'; }
+  }
+  document.getElementById('summary').textContent=s;
+}).catch(function(){ document.getElementById('summary').textContent='No se pudo calcular la lluvia en tu ubicación.'; });
 </script></body></html>
