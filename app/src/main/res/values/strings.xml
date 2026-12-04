@@ -1,3 +1,4 @@
 <resources>
     <string name="widget_desc">Brillo actual, subir/bajar y activar/detener</string>
+    <string name="panel_desc">Luma Panel: muestra un panel de notificaciones propio al deslizar desde el borde superior. Solo dibuja el panel; no lee el contenido de tus pantallas.</string>
 </resources>

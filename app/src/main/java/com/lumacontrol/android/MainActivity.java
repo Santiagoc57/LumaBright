@@ -18,6 +18,7 @@ import android.widget.*;
 public class MainActivity extends Activity {
     private static final int BG=0xff10151c,CARD=0xff1b2530,FG=0xfff1f5f6,MUTED=0xffaab9c5,ACCENT=0xffa9e7b5;
     private SharedPreferences prefs;
+    private TextView panelStatus;
     private TextView status,reading,permission,preview;
     private Button toggle;
     private SeekBar minBar,maxBar,biasBar,fixedBar;
@@ -53,6 +54,12 @@ public class MainActivity extends Activity {
         add(auto2,text("En estas horas, con la luz del cuarto encendida el brillo sigue la luz normal; al apagarla (penumbra) baja mucho más.",13,MUTED,false),2);
         slider(auto2,"Desde","nightFrom",0,23,18,":00");slider(auto2,"Hasta","nightTo",0,23,7,":00");slider(auto2,"Bajar en penumbra","nightDim",0,100,70,"%");
         add(auto2,text("También puedes añadir el mosaico «Luma Control» en Ajustes rápidos.",13,MUTED,false),12);
+        LinearLayout pn=panel("Luma Panel (notificaciones)");
+        add(pn,text("Tu propio panel al deslizar desde el borde superior: botones rápidos, brillo de Luma, música y notificaciones condensadas.",13,MUTED,false),5);
+        panelStatus=text("",13,ACCENT,true);add(pn,panelStatus,10);
+        Button acc=button("1. Activar Luma Panel (Accesibilidad)");add(pn,acc,6);acc.setOnClickListener(v->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        Button nls=button("2. Permitir acceso a notificaciones");add(pn,nls,6);nls.setOnClickListener(v->startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+        add(pn,text("Si Android dice «ajuste restringido»: Ajustes › Apps › Luma Control › menú ⋮ › Permitir ajustes restringidos, y vuelve a intentarlo.",12,MUTED,false),8);
         LinearLayout notes=panel("Información");add(notes,text("Funciona sin internet ni root. El sensor se pausa con la pantalla apagada. Al detener Luma se intenta restaurar el ajuste anterior. Algunos videos, aplicaciones y funciones del fabricante pueden controlar el brillo por separado.",14,MUTED,false),8);
         Button restore=button("Recuperar brillo automático de Android");add(notes,restore,8);restore.setOnClickListener(v->{if(!Settings.System.canWrite(this)){grant();return;}BrightnessService.setEnabled(this,false);handler.postDelayed(()->{if(Settings.System.canWrite(this))Settings.System.putInt(getContentResolver(),Settings.System.SCREEN_BRIGHTNESS_MODE,1);},600);});
     }
@@ -61,7 +68,7 @@ public class MainActivity extends Activity {
     private void grant(){startActivity(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,Uri.parse("package:"+getPackageName())));}
     private void toggle(){if(BrightnessService.running){BrightnessService.setEnabled(this,false);return;}if(!Settings.System.canWrite(this)){grant();return;}if(prefs.getInt("mode",0)==0 && getSystemService(SensorManager.class).getDefaultSensor(Sensor.TYPE_LIGHT)==null){Toast.makeText(this,"No se encontró sensor de luz. Usa modo fijo.",Toast.LENGTH_LONG).show();return;}if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},1);return;}BrightnessService.setEnabled(this,true);}
     @Override public void onRequestPermissionsResult(int req,String[] permissions,int[] results){super.onRequestPermissionsResult(req,permissions,results);if(req==1&&Settings.System.canWrite(this))BrightnessService.setEnabled(this,true);}
-    private void update(){if(status==null)return;boolean active=BrightnessService.running;status.setText(active?"●  CONTROL ACTIVO":"○  CONTROL DESACTIVADO");int brightness=Settings.System.getInt(getContentResolver(),Settings.System.SCREEN_BRIGHTNESS,128);reading.setText(Curve.toPercent(brightness)+"%  de brillo");float lux=BrightnessService.lux;preview.setText(Float.isNaN(lux)?"Luz ambiental: —":"Luz ambiental: "+Math.round(lux)+" lux");toggle.setText(active?"Detener control":"Activar control");permission.setText(Settings.System.canWrite(this)?"Permiso de ajustes concedido":"Se necesita permiso para controlar el brillo del sistema.");}
+    private void update(){if(status==null)return;if(panelStatus!=null){boolean pa=PanelService.instance!=null,pl=NotifListener.instance!=null;panelStatus.setText((pa?"✓ Panel activo":"○ Panel inactivo")+"   ·   "+(pl?"✓ Notificaciones":"○ Sin acceso a notificaciones"));}boolean active=BrightnessService.running;status.setText(active?"●  CONTROL ACTIVO":"○  CONTROL DESACTIVADO");int brightness=Settings.System.getInt(getContentResolver(),Settings.System.SCREEN_BRIGHTNESS,128);reading.setText(Curve.toPercent(brightness)+"%  de brillo");float lux=BrightnessService.lux;preview.setText(Float.isNaN(lux)?"Luz ambiental: —":"Luz ambiental: "+Math.round(lux)+" lux");toggle.setText(active?"Detener control":"Activar control");permission.setText(Settings.System.canWrite(this)?"Permiso de ajustes concedido":"Se necesita permiso para controlar el brillo del sistema.");}
     @Override protected void onResume(){super.onResume();handler.removeCallbacks(refresh);handler.post(refresh);}
     @Override protected void onPause(){handler.removeCallbacks(refresh);super.onPause();}
 }

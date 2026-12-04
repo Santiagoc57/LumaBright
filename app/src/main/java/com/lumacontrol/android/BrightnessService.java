@@ -11,6 +11,8 @@ public class BrightnessService extends Service implements SensorEventListener {
     public static final String PREF = "luma", STOP = "com.lumacontrol.android.STOP", DARKER="com.lumacontrol.android.DARKER", BRIGHTER="com.lumacontrol.android.BRIGHTER", CHANNEL="brightness";
     public static volatile boolean running=false;
     public static volatile float lux=Float.NaN;
+    /** Set by Luma Panel's slider: jump straight to this % instead of easing. */
+    public static volatile double jump=Double.NaN;
     private SharedPreferences prefs;
     private SensorManager sensors;
     private Sensor light;
@@ -36,6 +38,7 @@ public class BrightnessService extends Service implements SensorEventListener {
         if (max<min) max=min;
         nightNow=prefs.getBoolean("night",false) && Curve.inWindow(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY), prefs.getInt("nightFrom",18), prefs.getInt("nightTo",7));
         int mode=prefs.getInt("mode",0);
+        if(!Double.isNaN(jump)){ current=jump; jump=Double.NaN; }
         if (mode==0 && !Double.isNaN(filtered) || mode==1) {
             double target=mode==1 ? Math.max(min,Math.min(max,prefs.getInt("fixed",35))) : Curve.target(filtered,min,max,prefs.getInt("bias",0));
             // Night: lit room keeps the normal curve; in darkness/penumbra brightness drops further.
