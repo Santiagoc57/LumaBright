@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
@@ -18,8 +18,10 @@ html,body,#map{margin:0;height:100%;background:#10151c;font-family:sans-serif}
 <script>
 var LAT=__LAT__, LON=__LON__;
 var map=L.map('map',{zoomControl:true,attributionControl:true}).setView([LAT,LON],7);
-L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:12,subdomains:'abcd',
-  attribution:'© OpenStreetMap © CARTO · Radar © RainViewer'}).addTo(map);
+var ESRI='https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/';
+L.tileLayer(ESRI+'World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',{maxZoom:12,maxNativeZoom:16,zIndex:1,
+  attribution:'Mapa © Esri · Radar © RainViewer'}).addTo(map);
+L.tileLayer(ESRI+'World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',{maxZoom:12,maxNativeZoom:16,zIndex:20}).addTo(map);
 L.circleMarker([LAT,LON],{radius:7,color:'#fff',weight:2,fillColor:'#a9e7b5',fillOpacity:1}).addTo(map);
 var frames=[],layers={},pos=0,timer=null,host='';
 var slider=document.getElementById('slider'),playBtn=document.getElementById('play'),timeEl=document.getElementById('time'),msg=document.getElementById('msg');
