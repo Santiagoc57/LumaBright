@@ -132,6 +132,59 @@ public class PanelService extends AccessibilityService {
         }
         islandChanged();
     }
+    /**
+     * Android 10+ won't let apps flip Wi‑Fi, Bluetooth, data or location. So: open that setting, flip its switch
+     * through accessibility, close it and bring Luma Panel back — feels like a normal toggle.
+     */
+    private int toggleTries;
+    private void autoToggle(Intent i, String... words) {
+        ownActionAt = SystemClock.uptimeMillis();
+        if (panel != null) removePanel();
+        try { startActivity(new Intent(i).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception e) { Toast.makeText(this, "No se pudo abrir el ajuste", Toast.LENGTH_SHORT).show(); return; }
+        toggleTries = 0;
+        h.postDelayed(() -> toggleTick(words), 350);
+    }
+    private void toggleTick(String[] words) {
+        ownActionAt = SystemClock.uptimeMillis();
+        if (++toggleTries > 14) { Toast.makeText(this, "No encontré el interruptor; cámbialo aquí", Toast.LENGTH_SHORT).show(); return; }
+        List<AccessibilityNodeInfo> sw = new ArrayList<>();
+        try {
+            for (android.view.accessibility.AccessibilityWindowInfo w : getWindows()) {
+                AccessibilityNodeInfo r = w.getRoot();
+                if (r == null || r.getPackageName() == null || getPackageName().contentEquals(r.getPackageName())) continue;
+                collectSwitches(r, sw, 0);
+            }
+        } catch (Exception ignored) {}
+        AccessibilityNodeInfo pick = null;
+        outer:
+        for (String wd : words) for (AccessibilityNodeInfo n : sw) {
+            String ctx = label(n) + " " + (n.getParent() == null ? "" : rowText(n.getParent(), 0));
+            if (ctx.contains(wd)) { pick = n; break outer; }
+        }
+        if (pick == null && sw.size() == 1) pick = sw.get(0);
+        if (pick == null) { h.postDelayed(() -> toggleTick(words), 250); return; }
+        boolean was = pick.isChecked();
+        click(pick);
+        performHapticFeedbackSafe();
+        h.postDelayed(() -> {
+            performGlobalAction(GLOBAL_ACTION_BACK);
+            h.postDelayed(() -> { ownActionAt = SystemClock.uptimeMillis(); show(false); }, 450);
+        }, 350);
+        Toast.makeText(this, was ? "Apagado" : "Encendido", Toast.LENGTH_SHORT).show();
+    }
+    private void collectSwitches(AccessibilityNodeInfo n, List<AccessibilityNodeInfo> out, int d) {
+        if (n == null || d > 30) return;
+        if (n.isCheckable() && n.isVisibleToUser() && n.isEnabled()) out.add(n);
+        for (int k = 0; k < n.getChildCount(); k++) collectSwitches(n.getChild(k), out, d + 1);
+    }
+    private String rowText(AccessibilityNodeInfo n, int d) {
+        if (n == null || d > 4) return "";
+        StringBuilder b = new StringBuilder(label(n));
+        for (int k = 0; k < n.getChildCount(); k++) b.append(' ').append(rowText(n.getChild(k), d + 1));
+        return b.toString();
+    }
+    private void performHapticFeedbackSafe() { try { if (edge != null) edge.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING); } catch (Exception ignored) {} }
+
     /** Cameras that really have a flash, back-facing first. */
     private List<String> flashCams() {
         List<String> back = new ArrayList<>(), other = new ArrayList<>();
@@ -1102,7 +1155,11 @@ public class PanelService extends AccessibilityService {
             case "wifi": {
                 WifiManager wifi = getApplicationContext().getSystemService(WifiManager.class);
                 on = wifi != null && wifi.isWifiEnabled();
-                act = () -> open(Build.VERSION.SDK_INT >= 29 ? new Intent(Settings.Panel.ACTION_WIFI) : new Intent(Settings.ACTION_WIFI_SETTINGS));
+                boolean wOn = on;
+                act = () -> {
+                    if (Build.VERSION.SDK_INT < 29) { try { wifi.setWifiEnabled(!wOn); h.postDelayed(this::build, 500); return; } catch (Exception ignored) {} }
+                    autoToggle(Build.VERSION.SDK_INT >= 29 ? new Intent(Settings.Panel.ACTION_WIFI) : new Intent(Settings.ACTION_WIFI_SETTINGS), "wi-fi", "wifi", "wlan");
+                };
                 settings = new Intent(Settings.ACTION_WIFI_SETTINGS); break;
             }
             case "data": {
@@ -1111,14 +1168,14 @@ public class PanelService extends AccessibilityService {
                     android.net.NetworkCapabilities nc = cm.getNetworkCapabilities(cm.getActiveNetwork());
                     on = nc != null && nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR);
                 } catch (Exception ignored) {}
-                act = () -> open(Build.VERSION.SDK_INT >= 29 ? new Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY) : new Intent(Settings.ACTION_DATA_ROAMING_SETTINGS));
+                act = () -> autoToggle(Build.VERSION.SDK_INT >= 29 ? new Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY) : new Intent(Settings.ACTION_DATA_ROAMING_SETTINGS), "datos móviles", "datos", "mobile data", "móvil", "mobile");
                 settings = new Intent(Settings.ACTION_DATA_ROAMING_SETTINGS); break;
             }
             case "bluetooth": {
                 BluetoothManager bm = getSystemService(BluetoothManager.class);
                 BluetoothAdapter ba = bm == null ? null : bm.getAdapter();
                 try { on = ba != null && ba.isEnabled(); } catch (SecurityException ignored) {}
-                act = () -> open(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
+                act = () -> autoToggle(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS), "bluetooth");
                 settings = new Intent(Settings.ACTION_BLUETOOTH_SETTINGS); break;
             }
             case "torch":
@@ -1166,7 +1223,7 @@ public class PanelService extends AccessibilityService {
             }
             case "location":
                 on = Build.VERSION.SDK_INT >= 28 && getSystemService(android.location.LocationManager.class).isLocationEnabled();
-                act = () -> open(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS));
+                act = () -> autoToggle(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS), "ubicación", "location", "usar ubicación");
                 settings = new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS); break;
             case "screenshot":
                 act = () -> { ownActionAt = SystemClock.uptimeMillis(); hide(); h.postDelayed(() -> performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT), 450); };
@@ -1175,8 +1232,8 @@ public class PanelService extends AccessibilityService {
                 act = () -> open(new Intent(Settings.ACTION_SETTINGS)); break;
             case "airplane":
                 on = Settings.Global.getInt(getContentResolver(), Settings.Global.AIRPLANE_MODE_ON, 0) == 1;
-                act = () -> open(new Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS));
-                break;
+                act = () -> autoToggle(new Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS), "modo avión", "airplane", "avión");
+                settings = new Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS); break;
             case "hotspot": {
                 Intent t = new Intent().setClassName("com.android.settings", "com.android.settings.TetherSettings");
                 act = () -> { try { startActivity(new Intent(t).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); hide(); } catch (Exception e) { open(new Intent(Settings.ACTION_WIRELESS_SETTINGS)); } };
