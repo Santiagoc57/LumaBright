@@ -25,6 +25,9 @@ public final class Weather {
         try { return s == null ? null : new JSONObject(s); } catch (JSONException e) { return null; }
     }
     public static long age(Context c) { return System.currentTimeMillis() - prefs(c).getLong("time", 0); }
+    public static boolean hasLocation(Context c) { return prefs(c).contains("lat"); }
+    public static double lat(Context c) { return prefs(c).getFloat("lat", 0); }
+    public static double lon(Context c) { return prefs(c).getFloat("lon", 0); }
     public static String city(Context c) { return prefs(c).getString("city", null); }
 
     /** Locates (coarse), downloads and caches; callback runs on the main thread. */
@@ -128,6 +131,24 @@ public final class Weather {
                 int p = pp.optInt(k + n, 0);
                 if (p >= 50) return "☂ Lluvia " + (n == 0 ? "ahora" : "~" + t.getString(k + n).substring(11, 16)) + " · " + p + "%";
             }
+        } catch (JSONException ignored) {}
+        return null;
+    }
+
+    /** One short tip for the widget, most important first; null when nothing worth saying. */
+    static String shortTip(JSONObject j) {
+        String rain = rainHint(j);
+        if (rain != null) return rain.replaceAll(" · \\d+%$", "");
+        try {
+            JSONObject d = j.getJSONObject("daily"); int di = todayIndex(j);
+            int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+            double uv = d.getJSONArray("uv_index_max").optDouble(di, 0);
+            double lo = d.getJSONArray("temperature_2m_min").getDouble(di), hi = d.getJSONArray("temperature_2m_max").getDouble(di);
+            if (uv >= 6 && hour >= 7 && hour < 16) return "🧴 UV alto, usa protector";
+            if (hi >= 30 && hour < 18) return "💧 Calor, hidrátate";
+            if (lo <= 10) return "🧥 Abrígate";
+            JSONArray p = d.getJSONArray("precipitation_probability_max");
+            if (hour >= 18 && di + 1 < p.length() && p.optInt(di + 1) >= 60) return "☔ Mañana lloverá";
         } catch (JSONException ignored) {}
         return null;
     }

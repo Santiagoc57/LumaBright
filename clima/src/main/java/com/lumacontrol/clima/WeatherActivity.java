@@ -86,6 +86,11 @@ public class WeatherActivity extends Activity {
         r.setOnClickListener(v -> { if (Weather.hasPermission(this)) refresh(); else requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, 7); });
         head.addView(r, new LinearLayout.LayoutParams(dp(48), dp(48)));
         root.addView(head);
+        if (Weather.hasLocation(this)) {
+            Button radar = new Button(this); radar.setText("📡  Radar de lluvia"); radar.setAllCaps(false); radar.setTextSize(15); radar.setTextColor(FG); radar.setBackground(glass(16));
+            radar.setOnClickListener(v -> startActivity(new android.content.Intent(this, RadarActivity.class)));
+            LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, dp(48)); rp.topMargin = dp(14); root.addView(radar, rp);
+        }
 
         if (!Weather.hasPermission(this)) {
             LinearLayout c = card(null);
@@ -101,7 +106,7 @@ public class WeatherActivity extends Activity {
     }
 
     private void footer() {
-        TextView f = text("Datos meteorológicos: Open-Meteo.com (CC BY 4.0)", 11, MUTED, false);
+        TextView f = text("Datos: Open-Meteo.com (CC BY 4.0) · Radar: RainViewer", 11, MUTED, false);
         f.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(18); root.addView(f, lp);
     }

@@ -5,6 +5,7 @@
         <activity android:name=".WeatherActivity" android:exported="true" android:label="Luma Clima">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
+        <activity android:name=".RadarActivity" android:exported="false" android:label="Radar de lluvia" />
         <receiver android:name=".ClockWidget" android:exported="true" android:label="Luma Reloj">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
