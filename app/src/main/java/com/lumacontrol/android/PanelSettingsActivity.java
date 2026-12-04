@@ -138,7 +138,8 @@ public class PanelSettingsActivity extends Activity {
 
         Cat o = cat("Apertura y gestos", "Zona del borde, alto, vibración", R.drawable.qs_expand);
         sec = "Borde superior";
-        ch(o, "Zona", "La otra mitad sigue abriendo el panel de Android", "edgeZone", 0, new String[]{"Toda", "Mitad izquierda", "Mitad derecha"}, new int[]{0, 1, 2}).after = this::edgeChanged;
+        sw(o, "Siempre Luma Panel", "Si se abre el panel de Android, Luma lo cierra y abre el suyo", "replaceShade", true);
+        ch(o, "Zona", "Con una mitad, la otra abre el panel de Android", "edgeZone", 0, new String[]{"Toda", "Mitad izquierda", "Mitad derecha"}, new int[]{0, 1, 2}).after = this::edgeChanged;
         ch(o, "Alto de la zona", null, "edgeHeight", 26, new String[]{"Fino · 18 dp", "Normal · 26 dp", "Alto · 36 dp", "Muy alto · 44 dp"}, new int[]{18, 26, 36, 44}).after = this::edgeChanged;
         sw(o, "Vibrar al abrir", null, "openHaptic", true);
         info(o, "El panel sigue tu dedo. Para cerrarlo, desliza hacia arriba al final de la lista, toca fuera o usa atrás. También: mosaico «Luma Panel» en Ajustes rápidos y widget «Abrir Luma Panel».");
@@ -191,7 +192,6 @@ public class PanelSettingsActivity extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         p = getSharedPreferences(BrightnessService.PREF, MODE_PRIVATE);
-        if (!p.contains("edgeZone")) p.edit().putInt("edgeZone", p.getBoolean("edgeLeftHalf", false) ? 1 : 0).apply();
         getWindow().setStatusBarColor(BG); getWindow().setNavigationBarColor(BG);
         define();
         LinearLayout outer = new LinearLayout(this); outer.setOrientation(LinearLayout.VERTICAL); outer.setBackgroundColor(BG);

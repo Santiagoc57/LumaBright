@@ -70,6 +70,8 @@ public class PanelService extends AccessibilityService {
     private View preview;
     private boolean runningOpen, tilesOpen, tilesMore, tileGesture;
     private int tilePage;
+    /** When we open system UI ourselves (power menu, screenshot), don't treat it as the shade. */
+    private long ownActionAt;
     private View tilesWrap;
     private float tileY;
     /** Media card swiped away: hidden until the track or app changes. */
@@ -102,8 +104,11 @@ public class PanelService extends AccessibilityService {
         cams = getSystemService(CameraManager.class);
         try {
             for (String id : cams.getCameraIdList()) {
-                Boolean f = cams.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
-                if (Boolean.TRUE.equals(f)) { torchId = id; break; }
+                try {
+                    Boolean f = cams.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
+                    Integer facing = cams.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING);
+                    if (Boolean.TRUE.equals(f) && (torchId == null || (facing != null && facing == CameraCharacteristics.LENS_FACING_BACK))) torchId = id;
+                } catch (Exception ignored) {}
             }
             cams.registerTorchCallback(new CameraManager.TorchCallback() {
                 @Override public void onTorchModeChanged(String id, boolean on) { if (id.equals(torchId)) { torchOn = on; changed(); } }
@@ -125,6 +130,17 @@ public class PanelService extends AccessibilityService {
             if (!pk.equals(getPackageName()) && !pk.equals("com.android.systemui")) {
                 boolean home = pk.equals(homePackage());
                 if (home != onHome) { onHome = home; islandChanged(); }
+            }
+        }
+        // The system shade opened anyway (pulled from an uncovered spot): close it and open ours.
+        if (e.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && panel == null && e.getPackageName() != null
+            && "com.android.systemui".contentEquals(e.getPackageName()) && prefs().getBoolean("replaceShade", true)
+            && SystemClock.uptimeMillis() - ownActionAt > 1500) {
+            String what = (String.valueOf(e.getClassName()) + " " + e.getText()).toLowerCase(Locale.ROOT);
+            if (what.contains("notific") || what.contains("shade") || what.contains("quick settings") || what.contains("ajustes rápidos") || what.contains("persiana")) {
+                if (Build.VERSION.SDK_INT >= 31) performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE);
+                h.postDelayed(() -> show(false), 250);
+                return;
             }
         }
         // Another app/launcher came to the front (e.g. Home pressed): close the panel.
@@ -298,6 +314,8 @@ public class PanelService extends AccessibilityService {
                 r.addView(bt, new LinearLayout.LayoutParams(dp(38), dp(40)));
             }
             c.addView(r);
+            View spd = speedRow(fmc, true);
+            if (spd != null) c.addView(spd);
             c.setOnClickListener(v -> { PendingIntent pi = fmc.getSessionActivity(); if (pi != null) send(pi); });
             nowIds.add("media");
         }
@@ -363,9 +381,11 @@ public class PanelService extends AccessibilityService {
     private void addEdge() {
         edge = new View(this);
         SharedPreferences p = prefs();
-        int zone = p.getInt("edgeZone", p.getBoolean("edgeLeftHalf", false) ? 1 : 0); // 0 all, 1 left half, 2 right half
+        if (!p.getBoolean("edgeV2", false)) p.edit().putInt("edgeZone", 0).putBoolean("edgeLeftHalf", false).putBoolean("replaceShade", true).putBoolean("edgeV2", true).apply();
+        int zone = p.getInt("edgeZone", 0); // 0 all, 1 left half, 2 right half
+        int sbH = 0; int rid = getResources().getIdentifier("status_bar_height", "dimen", "android"); if (rid > 0) sbH = getResources().getDimensionPixelSize(rid);
         int w = zone == 0 ? ViewGroup.LayoutParams.MATCH_PARENT : getResources().getDisplayMetrics().widthPixels / 2;
-        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(w, dp(p.getInt("edgeHeight", 26)),
+        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(w, Math.max(sbH + dp(6), dp(p.getInt("edgeHeight", 26))),
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT);
@@ -416,6 +436,7 @@ public class PanelService extends AccessibilityService {
 
     /** Opened from the Quick Settings tile: close the system shade first. */
     void openFromTile() {
+        ownActionAt = SystemClock.uptimeMillis();
         if (Build.VERSION.SDK_INT >= 31) performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE);
         h.postDelayed(() -> show(false), 320);
     }
@@ -805,7 +826,12 @@ public class PanelService extends AccessibilityService {
             }
             case "torch":
                 on = torchOn;
-                act = () -> { if (torchId == null) return; try { cams.setTorchMode(torchId, !torchOn); } catch (Exception ignored) {} };
+                act = () -> {
+                    String id0 = torchId != null ? torchId : "0";
+                    try { cams.setTorchMode(id0, !torchOn); torchOn = !torchOn; h.postDelayed(this::build, 200); }
+                    catch (CameraAccessException e) { Toast.makeText(this, "La cámara está en uso; cierra la app de cámara", Toast.LENGTH_SHORT).show(); }
+                    catch (Exception e) { Toast.makeText(this, "No se pudo encender la linterna", Toast.LENGTH_SHORT).show(); }
+                };
                 break;
             case "rotate": {
                 boolean rot = Settings.System.getInt(getContentResolver(), Settings.System.ACCELEROMETER_ROTATION, 0) == 1;
@@ -839,7 +865,7 @@ public class PanelService extends AccessibilityService {
                 act = () -> open(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS));
                 settings = new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS); break;
             case "screenshot":
-                act = () -> { hide(); h.postDelayed(() -> performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT), 450); };
+                act = () -> { ownActionAt = SystemClock.uptimeMillis(); hide(); h.postDelayed(() -> performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT), 450); };
                 break;
             case "settings":
                 act = () -> open(new Intent(Settings.ACTION_SETTINGS)); break;
@@ -862,7 +888,7 @@ public class PanelService extends AccessibilityService {
                 act = () -> { hide(); h.postDelayed(() -> performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN), 300); };
                 break;
             case "power":
-                act = () -> { hide(); h.postDelayed(() -> performGlobalAction(GLOBAL_ACTION_POWER_DIALOG), 300); };
+                act = () -> { ownActionAt = SystemClock.uptimeMillis(); hide(); h.postDelayed(() -> performGlobalAction(GLOBAL_ACTION_POWER_DIALOG), 300); };
                 break;
             case "luma":
                 on = BrightnessService.running;
@@ -1072,23 +1098,53 @@ public class PanelService extends AccessibilityService {
             seek = sb; seekTime = tt; seekMc = mc;
             updateSeek();
         }
+        View sp = speedRow(mc, false);
+        if (sp != null) outer.addView(sp);
+    }
+    /** Speed chosen per app; YouTube often doesn't report it back, so we remember the last one tapped. */
+    private final HashMap<String, Float> chosenSpeed = new HashMap<>();
+    /** 0.5×–2× chips for YouTube (incl. ReVanced). Marks at once, then checks if the app really changed speed. */
+    private View speedRow(MediaController mc, boolean popup) {
         String pkg = mc.getPackageName();
-        if (Build.VERSION.SDK_INT >= 29 && pkg.toLowerCase(Locale.ROOT).contains("youtube")) {
-            // Playback speed (YouTube may ignore requests from other apps).
-            float cur = st == null ? 1f : st.getPlaybackSpeed();
-            LinearLayout sp = new LinearLayout(this); sp.setGravity(Gravity.CENTER_VERTICAL); sp.setPadding(dp(2), dp(2), 0, 0);
-            sp.addView(text("Velocidad", 12, MUTED, false));
-            float[] speeds = {0.5f, 1f, 1.25f, 1.5f, 2f};
-            for (float v : speeds) {
-                boolean on = Math.abs(cur - v) < 0.01f;
-                String lab = (v == (int) v ? String.valueOf((int) v) : String.valueOf(v)) + "×";
-                TextView chip = text(lab, 12, on ? onAcc : FG, true); chip.setPadding(dp(9), dp(4), dp(9), dp(4));
-                chip.setBackground(solid(on ? acc : 0x1affffff, 12));
-                chip.setOnClickListener(x -> { mc.getTransportControls().setPlaybackSpeed(v); h.postDelayed(this::build, 400); });
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2); lp.leftMargin = dp(6); sp.addView(chip, lp);
-            }
-            outer.addView(sp);
+        if (Build.VERSION.SDK_INT < 29 || !pkg.toLowerCase(Locale.ROOT).contains("youtube")) return null;
+        PlaybackState st = mc.getPlaybackState();
+        float real = st == null ? 1f : st.getPlaybackSpeed();
+        Float mine = chosenSpeed.get(pkg);
+        float cur = mine != null ? mine : real;
+        LinearLayout sp = new LinearLayout(this); sp.setGravity(Gravity.CENTER_VERTICAL); sp.setPadding(dp(2), dp(6), 0, 0);
+        TextView lbl = text("Velocidad", 12, popup ? 0xffdde6ec : MUTED, false); if (popup) lbl.setShadowLayer(dp(3), 0, dp(1), 0x99000000);
+        sp.addView(lbl);
+        float[] speeds = {0.5f, 1f, 1.25f, 1.5f, 2f};
+        List<TextView> chips = new ArrayList<>();
+        for (float v : speeds) {
+            String lab = (v == (int) v ? String.valueOf((int) v) : String.valueOf(v)) + "×";
+            TextView chip = text(lab, 12, FG, true); chip.setPadding(dp(9), dp(4), dp(9), dp(4));
+            chips.add(chip);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2); lp.leftMargin = dp(6); sp.addView(chip, lp);
         }
+        Runnable paint = () -> {
+            Float m = chosenSpeed.get(pkg); float c = m != null ? m : real;
+            for (int i = 0; i < speeds.length; i++) {
+                boolean on = Math.abs(c - speeds[i]) < 0.01f;
+                chips.get(i).setTextColor(on ? onAcc : FG);
+                chips.get(i).setBackground(solid(on ? acc : popup ? 0x33ffffff : 0x1affffff, 12));
+            }
+        };
+        for (int i = 0; i < speeds.length; i++) {
+            float v = speeds[i];
+            chips.get(i).setOnClickListener(x -> {
+                x.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                chosenSpeed.put(pkg, v); paint.run();
+                try { mc.getTransportControls().setPlaybackSpeed(v); } catch (Exception ignored) {}
+                h.postDelayed(() -> {
+                    PlaybackState s2 = mc.getPlaybackState();
+                    if (s2 != null && Math.abs(s2.getPlaybackSpeed() - v) > 0.01f && Math.abs(v - 1f) > 0.01f)
+                        Toast.makeText(this, "YouTube no confirmó el cambio; si el video no se aceleró, esa app no lo permite desde fuera", Toast.LENGTH_LONG).show();
+                }, 900);
+            });
+        }
+        paint.run();
+        return sp;
     }
     private static String clock(int sec) { return (sec / 60) + ":" + String.format(Locale.US, "%02d", sec % 60); }
     private void updateSeek() {
@@ -2088,6 +2144,25 @@ public class PanelService extends AccessibilityService {
 
     interface Swipe { void done(int dir); }
 
+    /** After a card flies off: shrink its space smoothly so the cards below glide up, then run {@code end}. */
+    private void collapse(View v, Runnable end) {
+        int h0 = v.getHeight();
+        if (h0 <= 0) { end.run(); return; }
+        ViewGroup.LayoutParams lp = v.getLayoutParams();
+        int m0 = lp instanceof ViewGroup.MarginLayoutParams ? ((ViewGroup.MarginLayoutParams) lp).topMargin : 0;
+        android.animation.ValueAnimator va = android.animation.ValueAnimator.ofFloat(1f, 0f);
+        va.setDuration(220);
+        va.setInterpolator(new android.view.animation.DecelerateInterpolator());
+        va.addUpdateListener(an -> {
+            float f = (float) an.getAnimatedValue();
+            lp.height = Math.max(1, Math.round(h0 * f));
+            if (lp instanceof ViewGroup.MarginLayoutParams) ((ViewGroup.MarginLayoutParams) lp).topMargin = Math.round(m0 * f);
+            v.setLayoutParams(lp);
+        });
+        va.addListener(new android.animation.AnimatorListenerAdapter() { @Override public void onAnimationEnd(android.animation.Animator a) { end.run(); } });
+        va.start();
+    }
+
     /** Card that can be swiped away from anywhere on it (even over buttons), except over {@link #noSwipe}. */
     class SwipeCard extends LinearLayout {
         View noSwipe;
@@ -2120,7 +2195,8 @@ public class PanelService extends AccessibilityService {
                     return true;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
-                    if (drag && Math.abs(dx) > getWidth() * 0.3f) animate().translationX(Math.signum(dx) * getWidth()).alpha(0f).setDuration(150).withEndAction(gone).start();
+                    if (drag && Math.abs(dx) > getWidth() * 0.3f) animate().translationX(Math.signum(dx) * getWidth()).alpha(0f).rotation(Math.signum(dx) * 4f).setDuration(170)
+                        .withEndAction(() -> collapse(this, gone)).start();
                     else animate().translationX(0).alpha(1f).setDuration(150).start();
                     drag = false;
                     return true;
@@ -2158,7 +2234,8 @@ public class PanelService extends AccessibilityService {
                         if (drag) {
                             if (Math.abs(dx) > view.getWidth() * 0.35f) {
                                 int dir = dx > 0 ? 1 : -1;
-                                view.animate().translationX(dir * view.getWidth()).alpha(0f).setDuration(150).withEndAction(() -> swiped.done(dir)).start();
+                                view.animate().translationX(dir * view.getWidth()).alpha(0f).rotation(dir * 4f).setDuration(170)
+                                    .withEndAction(() -> collapse(view, () -> swiped.done(dir))).start();
                             } else view.animate().translationX(0).alpha(1f).setDuration(150).start();
                         } else if (!longFired && !moved) tap.run();
                         return true;
