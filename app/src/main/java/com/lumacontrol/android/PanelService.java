@@ -76,6 +76,13 @@ public class PanelService extends AccessibilityService {
     private final LinkedHashSet<String> pendingGone = new LinkedHashSet<>();
     private View snack;
     private final Runnable commit = this::commitPending;
+    /** One line from Luma Clima ("24° Nublado · Lluvia en ~15 min"), fetched when the panel opens. */
+    private volatile String weatherLine;
+    private final Set<String> revealed = new HashSet<>();
+    /** Swipe-up-to-close tracking. */
+    private float closeY; private boolean closing;
+    private static final java.util.regex.Pattern CODE = java.util.regex.Pattern.compile("(?<![\\d.,])(\\d{3}[- ]\\d{3}|\\d{4,8})(?![\\d.,])");
+    private static final java.util.regex.Pattern CODE_HINT = java.util.regex.Pattern.compile("(?i)c[oó]digo|code|otp|verific|clave|pin\\b|token|contraseña de un solo uso|one.time");
     private SharedPreferences prefs() { return getSharedPreferences(BrightnessService.PREF, MODE_PRIVATE); }
     private final Runnable seekTick = new Runnable() { public void run() { updateSeek(); if (panel != null) h.postDelayed(this, 1000); } };
 
@@ -185,7 +192,8 @@ public class PanelService extends AccessibilityService {
     void show() { show(false); }
     void show(boolean drag) {
         if (panel != null) { build(); return; }
-        openedWall = System.currentTimeMillis(); interacted = false; runningOpen = false; tilesOpen = false;
+        openedWall = System.currentTimeMillis(); interacted = false; runningOpen = false; tilesOpen = false; revealed.clear();
+        loadWeather();
         panel = new FrameLayout(this) {
             @Override public boolean dispatchKeyEvent(KeyEvent e) {
                 if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) {
@@ -195,7 +203,34 @@ public class PanelService extends AccessibilityService {
                 return super.dispatchKeyEvent(e);
             }
             @Override public boolean dispatchTouchEvent(MotionEvent e) {
-                if (e.getActionMasked() == MotionEvent.ACTION_DOWN) interacted = true;
+                if (preview != null || replyKey != null) return super.dispatchTouchEvent(e);
+                switch (e.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN: interacted = true; closeY = e.getRawY(); closing = false; break;
+                    case MotionEvent.ACTION_MOVE: {
+                        float dy = e.getRawY() - closeY;
+                        // Swipe up to close, once the list can't scroll further down (or is short).
+                        if (!closing && dy < -dp(28) && scroll != null && !scroll.canScrollVertically(1)) {
+                            closing = true;
+                            MotionEvent c = MotionEvent.obtain(e); c.setAction(MotionEvent.ACTION_CANCEL); super.dispatchTouchEvent(c); c.recycle();
+                        }
+                        if (closing && col != null) {
+                            float t = Math.min(0, dy + dp(28));
+                            col.setTranslationY(t);
+                            setAlpha(Math.max(0.2f, 1f + t / dp(420)));
+                            return true;
+                        }
+                        break;
+                    }
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        if (closing) {
+                            closing = false;
+                            if (e.getRawY() - closeY < -dp(110)) hide();
+                            else { animate().alpha(1f).setDuration(150).start(); if (col != null) col.animate().translationY(0).setDuration(180).start(); }
+                            return true;
+                        }
+                        break;
+                }
                 return super.dispatchTouchEvent(e);
             }
         };
@@ -229,6 +264,26 @@ public class PanelService extends AccessibilityService {
         }
         shownAt = SystemClock.uptimeMillis();
         h.postDelayed(seekTick, 1000);
+    }
+
+    /** Reads Luma Clima's shared weather (same signing key) off the main thread. */
+    private void loadWeather() {
+        if (!prefs().getBoolean("showWeather", true)) { weatherLine = null; return; }
+        new Thread(() -> {
+            String line = null;
+            try (android.database.Cursor c = getContentResolver().query(android.net.Uri.parse("content://com.lumacontrol.clima.weather/now"), null, null, null, null)) {
+                if (c != null && c.moveToFirst()) {
+                    StringBuilder b = new StringBuilder(c.getString(c.getColumnIndexOrThrow("icon"))).append(' ')
+                        .append(c.getLong(c.getColumnIndexOrThrow("temp"))).append("° ").append(c.getString(c.getColumnIndexOrThrow("text")));
+                    String now = c.getString(c.getColumnIndexOrThrow("nowcast")), tip = c.getString(c.getColumnIndexOrThrow("tip"));
+                    String extra = now != null && !now.startsWith("Sin lluvia") ? now : tip;
+                    if (extra != null) b.append("  ·  ").append(extra);
+                    line = b.toString();
+                }
+            } catch (Exception ignored) {}
+            String l = line;
+            h.post(() -> { boolean diff = !Objects.equals(l, weatherLine); weatherLine = l; if (diff) changed(); });
+        }).start();
     }
 
     void hide() {
@@ -348,6 +403,11 @@ public class PanelService extends AccessibilityService {
             if (b > 0) line.append("  ·  ").append(bm.isCharging() ? "⚡" : "").append(b).append('%');
         }
         t.addView(text(line, 14, MUTED, false));
+        if (weatherLine != null) {
+            TextView w = text(weatherLine, 14, FG, false); w.setSingleLine(true); w.setEllipsize(TextUtils.TruncateAt.END); w.setPadding(0, dp(3), 0, 0);
+            w.setOnClickListener(v -> { Intent li = getPackageManager().getLaunchIntentForPackage("com.lumacontrol.clima"); if (li != null) open(li); });
+            t.addView(w);
+        }
         r.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
         FrameLayout gear = new FrameLayout(this);
         gear.addView(icon(R.drawable.qs_settings, FG, 22), new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
@@ -927,6 +987,9 @@ public class PanelService extends AccessibilityService {
             actionChip(more, "⏰ 1 h", FG, () -> { closePreview(); snooze(s, 60 * 60_000L, "1 h"); });
             actionChip(more, "⏰ 3 h", FG, () -> { closePreview(); snooze(s, 3 * 60 * 60_000L, "3 h"); });
         }
+        String pcode = findCode(title, x.getCharSequence(Notification.EXTRA_BIG_TEXT) != null ? x.getCharSequence(Notification.EXTRA_BIG_TEXT) : x.getCharSequence(Notification.EXTRA_TEXT));
+        if (pcode != null) actionChip(more, "📋 Copiar " + pcode, acc, () -> copy(pcode));
+        actionChip(more, isPrivate(s.getPackageName()) ? "🔓 Quitar privado" : "🔒 Privado", FG, () -> { togglePrivate(s.getPackageName()); closePreview(); });
         actionChip(more, "🙈 Ocultar app", FG, () -> { muteApp(s.getPackageName()); closePreview(); });
         HorizontalScrollView hs2 = new HorizontalScrollView(this); hs2.setHorizontalScrollBarEnabled(false); hs2.addView(more); c.addView(hs2);
 
@@ -988,7 +1051,9 @@ public class PanelService extends AccessibilityService {
             top.addView(tt, new LinearLayout.LayoutParams(0, -2, 1));
             top.addView(text(hm.format(new Date(w)), 12, MUTED, false));
             b.addView(top);
-            TextView xx = text(appName(pkg) + (e.optString("x").isEmpty() ? "" : " · " + e.optString("x")), 12, MUTED, false); xx.setMaxLines(2); xx.setEllipsize(TextUtils.TruncateAt.END);
+            boolean priv = isPrivate(pkg);
+            if (priv) tt.setText(appName(pkg));
+            TextView xx = text(priv ? "🔒 Contenido oculto" : appName(pkg) + (e.optString("x").isEmpty() ? "" : " · " + e.optString("x")), 12, MUTED, false); xx.setMaxLines(2); xx.setEllipsize(TextUtils.TruncateAt.END);
             b.addView(xx);
             r.addView(b, new LinearLayout.LayoutParams(0, -2, 1));
             r.setOnClickListener(v -> { Intent li = getPackageManager().getLaunchIntentForPackage(pkg); if (li != null) open(li); });
@@ -1122,7 +1187,7 @@ public class PanelService extends AccessibilityService {
         LinearLayout r = new LinearLayout(this); r.setGravity(Gravity.CENTER_VERTICAL);
         card.addView(r);
 
-        r.addView(leading(s, hiddenInStack > 0 ? hiddenInStack + 1 : 0));
+        r.addView(hidden ? appBadge(s, 42) : leading(s, hiddenInStack > 0 ? hiddenInStack + 1 : 0));
 
         LinearLayout body = new LinearLayout(this); body.setOrientation(LinearLayout.VERTICAL); body.setPadding(dp(12), 0, 0, 0);
         CharSequence title = x.getCharSequence(Notification.EXTRA_TITLE);
@@ -1130,6 +1195,9 @@ public class PanelService extends AccessibilityService {
         CharSequence bigTxt = x.getCharSequence(Notification.EXTRA_BIG_TEXT);
         if (big && bigTxt != null) txt = bigTxt;
         if (title == null) { title = appName(s.getPackageName()); }
+        boolean hidden = isPrivate(s.getPackageName()) && !revealed.contains(s.getKey());
+        String code = hidden ? null : findCode(title, bigTxt != null ? bigTxt : txt);
+        if (hidden) { title = appName(s.getPackageName()); txt = "🔒 Contenido oculto · toca ⌄ para ver"; }
         LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
         TextView tt = text(title, dim ? 14 : 15, FG, true); tt.setSingleLine(!big); tt.setEllipsize(TextUtils.TruncateAt.END);
         top.addView(tt, new LinearLayout.LayoutParams(0, -2, 1));
@@ -1144,17 +1212,20 @@ public class PanelService extends AccessibilityService {
         r.addView(body, new LinearLayout.LayoutParams(0, -2, 1));
 
         Notification.Action reply = replyAction(n);
-        boolean canExpand = bigTxt != null || x.get(Notification.EXTRA_PICTURE) != null || (n.actions != null && n.actions.length > 0)
+        boolean canExpand = hidden || bigTxt != null || x.get(Notification.EXTRA_PICTURE) != null || (n.actions != null && n.actions.length > 0)
             || (txt != null && txt.length() > 40);
         if (canExpand) {
             FrameLayout chev = new FrameLayout(this);
             chev.addView(icon(big ? R.drawable.qs_collapse : R.drawable.qs_expand, MUTED, 20), new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
             chev.setBackground(solid(0x14ffffff, 14));
-            chev.setOnClickListener(v -> { if (big) expanded.remove(s.getKey()); else expanded.add(s.getKey()); build(); });
+            chev.setOnClickListener(v -> {
+                if (hidden) { revealed.add(s.getKey()); build(); return; }
+                if (big) expanded.remove(s.getKey()); else expanded.add(s.getKey()); build();
+            });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(28), dp(28)); lp.leftMargin = dp(6); r.addView(chev, lp);
         }
 
-        if (big) {
+        if (big && !hidden) {
             Object o = x.get(Notification.EXTRA_PICTURE);
             if (o instanceof Bitmap) {
                 ImageView iv = new ImageView(this); iv.setImageBitmap((Bitmap) o); iv.setAdjustViewBounds(true); iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -1164,8 +1235,9 @@ public class PanelService extends AccessibilityService {
             TextView an = text(appName(s.getPackageName()), 11, MUTED, false); an.setPadding(dp(58), dp(4), 0, 0); card.addView(an);
         }
         LinearLayout acts = new LinearLayout(this); acts.setPadding(dp(54), dp(2), 0, 0);
-        if (reply != null && !s.getKey().equals(replyKey) && (big || !dim)) actionChip(acts, "↩ Responder", acc, () -> { replyKey = s.getKey(); build(); });
-        if (big && n.actions != null) for (Notification.Action a : n.actions) {
+        if (code != null) actionChip(acts, "📋 Copiar " + code, acc, () -> copy(code));
+        if (reply != null && !hidden && !s.getKey().equals(replyKey) && (big || !dim)) actionChip(acts, "↩ Responder", acc, () -> { replyKey = s.getKey(); build(); });
+        if (big && !hidden && n.actions != null) for (Notification.Action a : n.actions) {
             if (a == reply || a.title == null) continue;
             actionChip(acts, a.title.toString(), acc, () -> { send(a.actionIntent); h.postDelayed(this::build, 300); });
         }
@@ -1186,6 +1258,33 @@ public class PanelService extends AccessibilityService {
             else dismiss(s);
         }, s.isClearable());
         return card;
+    }
+
+    private boolean isPrivate(String pkg) { return prefs().getStringSet("privateApps", Collections.emptySet()).contains(pkg); }
+    private void togglePrivate(String pkg) {
+        Set<String> m = new HashSet<>(prefs().getStringSet("privateApps", Collections.emptySet()));
+        boolean on = !m.remove(pkg); if (on) m.add(pkg);
+        prefs().edit().putStringSet("privateApps", m).apply();
+        Toast.makeText(this, on ? appName(pkg) + ": contenido oculto hasta tocar ⌄" : appName(pkg) + ": ya no es privada", Toast.LENGTH_SHORT).show();
+    }
+    /** A verification code (4–8 digits, or 123-456) when the text looks like a code message. */
+    static String findCode(CharSequence title, CharSequence body) {
+        String all = (title == null ? "" : title) + " " + (body == null ? "" : body);
+        if (!CODE_HINT.matcher(all).find()) return null;
+        java.util.regex.Matcher m = CODE.matcher(all);
+        while (m.find()) {
+            String c = m.group(1).replaceAll("[- ]", "");
+            if (c.length() == 4 && c.startsWith("20") && Integer.parseInt(c) >= 2000 && Integer.parseInt(c) <= 2099) continue; // a year
+            return c;
+        }
+        return null;
+    }
+    private void copy(String code) {
+        ClipboardManager cm = getSystemService(ClipboardManager.class);
+        ClipData d = ClipData.newPlainText("Código", code);
+        if (Build.VERSION.SDK_INT >= 33) { PersistableBundle e = new PersistableBundle(); e.putBoolean("android.content.extra.IS_SENSITIVE", true); d.getDescription().setExtras(e); }
+        cm.setPrimaryClip(d);
+        Toast.makeText(this, "Código " + code + " copiado", Toast.LENGTH_SHORT).show();
     }
 
     private void actionChip(LinearLayout row, String label, int color, Runnable r) {

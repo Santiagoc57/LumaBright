@@ -15,7 +15,7 @@ import java.util.*;
 public class PanelSettingsActivity extends Activity {
     private static final int BG = 0xff10151c, CARD = 0xff1b2530, FG = 0xfff1f5f6, MUTED = 0xffaab9c5;
     private SharedPreferences p;
-    private LinearLayout root, tileList, mutedList;
+    private LinearLayout root, tileList, mutedList, privateList;
 
     private int dp(float n) { return Math.round(n * getResources().getDisplayMetrics().density); }
     private int acc() { return p.getInt("accent", PanelService.ACCENTS[0]); }
@@ -113,6 +113,8 @@ public class PanelSettingsActivity extends Activity {
         add(a, text("«Negro» ahorra batería en pantallas AMOLED.", 12, MUTED, false), 4);
         toggle(a, "Desenfocar lo que hay detrás (vidrio)", "blur", true, null);
         toggle(a, "Mostrar hora, fecha y batería", "showHeader", true, null);
+        toggle(a, "Mostrar clima de Luma Clima en la cabecera", "showWeather", true, null);
+        add(a, text("Necesita Luma Clima instalada y con el clima cargado. Tócalo en el panel para abrirla.", 12, MUTED, false), 2);
         toggle(a, "Mostrar barra de brillo de Luma", "showBrightness", true, null);
         toggle(a, "Mostrar reproductor de música", "showMedia", true, null);
 
@@ -132,6 +134,10 @@ public class PanelSettingsActivity extends Activity {
         add(n, text("Oculta una app manteniendo pulsada su notificación › «Ocultar app».", 12, MUTED, false), 2);
         mutedList = new LinearLayout(this); mutedList.setOrientation(LinearLayout.VERTICAL); add(n, mutedList, 4);
         fillMuted();
+        add(n, text("Apps privadas", 14, FG, true), 16);
+        add(n, text("Su contenido se oculta («🔒 Contenido oculto») hasta que tocas ⌄. Actívalo manteniendo pulsada una notificación › «🔒 Privado».", 12, MUTED, false), 2);
+        privateList = new LinearLayout(this); privateList.setOrientation(LinearLayout.VERTICAL); add(n, privateList, 4);
+        fillList(privateList, "privateApps", "Quitar");
 
         // ----- opening -----
         LinearLayout o = panel("Apertura", "Desde qué parte del borde superior se abre Luma Panel.");
@@ -198,23 +204,24 @@ public class PanelSettingsActivity extends Activity {
         return t;
     }
 
-    private void fillMuted() {
-        mutedList.removeAllViews();
-        Set<String> m = p.getStringSet("mutedApps", Collections.emptySet());
-        if (m.isEmpty()) { add(mutedList, text("Ninguna", 13, MUTED, false), 4); return; }
+    private void fillMuted() { fillList(mutedList, "mutedApps", "Mostrar"); }
+    private void fillList(LinearLayout list, String key, String action) {
+        list.removeAllViews();
+        Set<String> m = p.getStringSet(key, Collections.emptySet());
+        if (m.isEmpty()) { add(list, text("Ninguna", 13, MUTED, false), 4); return; }
         PackageManager pm = getPackageManager();
         for (String pkg : new TreeSet<>(m)) {
             String name;
             try { name = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString(); } catch (Exception e) { name = pkg; }
             LinearLayout r = new LinearLayout(this); r.setGravity(Gravity.CENTER_VERTICAL);
             r.addView(text(name, 15, FG, false), new LinearLayout.LayoutParams(0, -2, 1));
-            TextView show = text("Mostrar", 14, acc(), true); show.setPadding(dp(12), dp(10), dp(4), dp(10));
+            TextView show = text(action, 14, acc(), true); show.setPadding(dp(12), dp(10), dp(4), dp(10));
             show.setOnClickListener(v -> {
-                Set<String> s = new HashSet<>(p.getStringSet("mutedApps", Collections.emptySet())); s.remove(pkg);
-                p.edit().putStringSet("mutedApps", s).apply(); fillMuted(); changed();
+                Set<String> s = new HashSet<>(p.getStringSet(key, Collections.emptySet())); s.remove(pkg);
+                p.edit().putStringSet(key, s).apply(); fillList(list, key, action); changed();
             });
             r.addView(show);
-            add(mutedList, r, 2);
+            add(list, r, 2);
         }
     }
 }

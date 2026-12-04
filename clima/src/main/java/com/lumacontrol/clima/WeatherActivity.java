@@ -45,8 +45,10 @@ public class WeatherActivity extends Activity {
         root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setPadding(dp(18), dp(24), dp(18), dp(30));
         scroll.addView(root); setContentView(scroll);
         render();
-        ClockWidget.schedule(this, true); ClockWidget.update(this);
+        ClockWidget.schedule(this, true); ClockWidget.update(this); RainAlert.schedule(this);
+        if (Weather.hasLocation(this)) new Thread(() -> RainAlert.check(getApplicationContext())).start();
         if (!Weather.hasPermission(this)) requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, 7);
+        else if (android.os.Build.VERSION.SDK_INT >= 33 && RainAlert.enabled(this) && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 8);
         else if (Weather.cached(this) == null || Weather.age(this) > 30 * 60_000L) refresh();
     }
 
@@ -90,6 +92,18 @@ public class WeatherActivity extends Activity {
             Button radar = new Button(this); radar.setText("📡  Radar de lluvia"); radar.setAllCaps(false); radar.setTextSize(15); radar.setTextColor(FG); radar.setBackground(glass(16));
             radar.setOnClickListener(v -> startActivity(new android.content.Intent(this, RadarActivity.class)));
             LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, dp(48)); rp.topMargin = dp(14); root.addView(radar, rp);
+            Button ra = new Button(this); ra.setAllCaps(false); ra.setTextSize(14); ra.setTextColor(FG); ra.setBackground(glass(16));
+            ra.setText(RainAlert.enabled(this) ? "🔔  Aviso de lluvia: activado" : "🔕  Aviso de lluvia: desactivado");
+            ra.setOnClickListener(v -> {
+                boolean on = !RainAlert.enabled(this);
+                Weather.prefs(this).edit().putBoolean("rainAlert", on).apply();
+                if (on && android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED)
+                    requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 8);
+                render();
+            });
+            LinearLayout.LayoutParams rap = new LinearLayout.LayoutParams(-1, dp(46)); rap.topMargin = dp(8); root.addView(ra, rap);
+            TextView rinfo = new TextView(this); rinfo.setText("Te avisa ~15–45 min antes de que empiece a llover donde estás (revisa cada media hora).");
+            rinfo.setTextColor(0xffaab9c5); rinfo.setTextSize(12); rinfo.setPadding(dp(4), dp(4), dp(4), 0); root.addView(rinfo);
         }
 
         if (!Weather.hasPermission(this)) {
