@@ -1027,8 +1027,10 @@ public class PanelService extends AccessibilityService {
         boolean playing = st != null && st.getState() == PlaybackState.STATE_PLAYING;
         String mediaId = mc.getPackageName() + "|" + md.getString(MediaMetadata.METADATA_KEY_TITLE);
         if (mediaId.equals(hiddenMedia)) return;
-        LinearLayout outer = card(); outer.setPadding(dp(12), dp(10), dp(8), dp(8));
-        swipeable(outer, () -> {}, () -> {}, dir -> { hiddenMedia = mediaId; build(); }, true);
+        SwipeCard outer = new SwipeCard(() -> { hiddenMedia = mediaId; build(); });
+        outer.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(-1, -2); olp.topMargin = dp(10); col.addView(outer, olp);
+        outer.setPadding(dp(12), dp(10), dp(8), dp(8));
         outer.setBackground(solid(cardBg, 22));
         LinearLayout c = new LinearLayout(this); c.setGravity(Gravity.CENTER_VERTICAL); outer.addView(c);
         Bitmap art = md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
@@ -1066,11 +1068,12 @@ public class PanelService extends AccessibilityService {
             sr.addView(sb, new LinearLayout.LayoutParams(0, dp(32), 1));
             sr.addView(tt);
             outer.addView(sr);
+            outer.noSwipe = sb; // dragging the progress bar must not swipe the card away
             seek = sb; seekTime = tt; seekMc = mc;
             updateSeek();
         }
         String pkg = mc.getPackageName();
-        if (Build.VERSION.SDK_INT >= 29 && (pkg.equals("com.google.android.youtube") || pkg.equals("com.google.android.apps.youtube.music"))) {
+        if (Build.VERSION.SDK_INT >= 29 && pkg.toLowerCase(Locale.ROOT).contains("youtube")) {
             // Playback speed (YouTube may ignore requests from other apps).
             float cur = st == null ? 1f : st.getPlaybackSpeed();
             LinearLayout sp = new LinearLayout(this); sp.setGravity(Gravity.CENTER_VERTICAL); sp.setPadding(dp(2), dp(2), 0, 0);
@@ -2084,6 +2087,47 @@ public class PanelService extends AccessibilityService {
     }
 
     interface Swipe { void done(int dir); }
+
+    /** Card that can be swiped away from anywhere on it (even over buttons), except over {@link #noSwipe}. */
+    class SwipeCard extends LinearLayout {
+        View noSwipe;
+        private final Runnable gone;
+        private float sx, sy; private boolean drag, blocked;
+        private final int slop = ViewConfiguration.get(PanelService.this).getScaledTouchSlop();
+        SwipeCard(Runnable gone) { super(PanelService.this); this.gone = gone; }
+        private boolean over(View v, MotionEvent e) {
+            if (v == null) return false;
+            Rect r = new Rect(); return v.getGlobalVisibleRect(r) && r.contains((int) e.getRawX(), (int) e.getRawY());
+        }
+        @Override public boolean onInterceptTouchEvent(MotionEvent e) {
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN: sx = e.getRawX(); sy = e.getRawY(); drag = false; blocked = over(noSwipe, e); break;
+                case MotionEvent.ACTION_MOVE: {
+                    float dx = e.getRawX() - sx, dy = e.getRawY() - sy;
+                    if (!blocked && Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy) * 1.2f) { drag = true; getParent().requestDisallowInterceptTouchEvent(true); return true; }
+                    break;
+                }
+            }
+            return false;
+        }
+        @Override public boolean onTouchEvent(MotionEvent e) {
+            float dx = e.getRawX() - sx;
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN: sx = e.getRawX(); sy = e.getRawY(); drag = false; return true;
+                case MotionEvent.ACTION_MOVE:
+                    if (!drag && Math.abs(dx) > slop && Math.abs(dx) > Math.abs(e.getRawY() - sy) * 1.2f) { drag = true; getParent().requestDisallowInterceptTouchEvent(true); }
+                    if (drag) { setTranslationX(dx); setAlpha(1f - Math.min(1f, Math.abs(dx) / getWidth())); }
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    if (drag && Math.abs(dx) > getWidth() * 0.3f) animate().translationX(Math.signum(dx) * getWidth()).alpha(0f).setDuration(150).withEndAction(gone).start();
+                    else animate().translationX(0).alpha(1f).setDuration(150).start();
+                    drag = false;
+                    return true;
+            }
+            return true;
+        }
+    }
 
     /** Tap = open, press and hold = preview, horizontal swipe past 35% = dismiss/snooze (springs back otherwise). */
     private void swipeable(View v, Runnable tap, Runnable hold, Swipe swiped, boolean clearable) {
