@@ -63,7 +63,10 @@ public class PanelService extends AccessibilityService {
     private String torchId;
     private boolean torchOn;
     private final java.util.LinkedHashSet<String> torchIds = new java.util.LinkedHashSet<>();
-    private final Runnable rebuild = this::build;
+    private final Runnable rebuild = () -> { if (fingerDown) { h.postDelayed(this.rebuild, 400); return; } build(); };
+    private volatile boolean fingerDown; private long lastTouchAt;
+    /** Notification cards already shown in this opening: new ones fade in; the rest stay put. */
+    private final Set<String> seenCards = new HashSet<>();
     /** Key of the notification being answered inline; rebuilds wait while typing. */
     private String replyKey;
     /** "Check" bookkeeping (Chronotif-style New/Earlier): a check = panel open ≥1.5 s or touched. */
@@ -302,9 +305,16 @@ public class PanelService extends AccessibilityService {
         }
         // Another app/launcher came to the front (e.g. Home pressed): close the panel.
         if (replyKey != null || dragging) return; // keyboard opening is not "another app"
+        // Not for System UI (a notification banner/heads-up, volume, toasts) nor the keyboard: those aren't "another app".
         if (panel != null && e.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
             && e.getPackageName() != null && !getPackageName().contentEquals(e.getPackageName())
+            && !"com.android.systemui".contentEquals(e.getPackageName()) && !isKeyboard(e.getPackageName())
+            && !String.valueOf(e.getClassName()).contains("Toast")
             && SystemClock.uptimeMillis() - shownAt > 600) hide();
+    }
+    private boolean isKeyboard(CharSequence pkg) {
+        String ime = Settings.Secure.getString(getContentResolver(), Settings.Secure.DEFAULT_INPUT_METHOD);
+        return ime != null && pkg != null && ime.startsWith(pkg + "/");
     }
     @Override public void onInterrupt() {}
     @Override public void onDestroy() {
@@ -869,7 +879,9 @@ public class PanelService extends AccessibilityService {
         PanelService s = instance;
         if (s == null || s.replyKey != null || s.preview != null) return;
         s.h.removeCallbacks(s.rebuild);
-        s.h.postDelayed(s.rebuild, 150);
+        // While you're touching/scrolling the panel, wait: updating under your finger feels jumpy.
+        long idle = SystemClock.uptimeMillis() - s.lastTouchAt;
+        s.h.postDelayed(s.rebuild, s.fingerDown ? 700 : Math.max(150, 900 - idle));
     }
 
     // ---------- top-edge trigger (follows the finger) ----------
@@ -977,6 +989,9 @@ public class PanelService extends AccessibilityService {
                 return super.dispatchKeyEvent(e);
             }
             @Override public boolean dispatchTouchEvent(MotionEvent e) {
+                int am = e.getActionMasked();
+                if (am == MotionEvent.ACTION_DOWN) fingerDown = true;
+                if (am == MotionEvent.ACTION_UP || am == MotionEvent.ACTION_CANCEL) { fingerDown = false; lastTouchAt = SystemClock.uptimeMillis(); }
                 if (preview != null || replyKey != null) return super.dispatchTouchEvent(e);
                 // Swipe down / up over the quick buttons: show / fold the extra rows.
                 if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
@@ -1106,6 +1121,7 @@ public class PanelService extends AccessibilityService {
         }
         h.removeCallbacks(seekTick);
         h.postDelayed(this::refreshIsland, 300);
+        seenCards.clear(); fingerDown = false;
         panel = null; col = null; scroll = null; replyKey = null; preview = null; seek = null; seekMc = null; snack = null;
     }
 
@@ -1215,6 +1231,13 @@ public class PanelService extends AccessibilityService {
         int bg = p.getInt("panelBg", 0);
         cardBg = bg == 2 ? 0xff151a1f : bg == 1 ? 0x1affffff : 0x24ffffff;
         int y = scroll == null ? 0 : scroll.getScrollY();
+        // Anchor: the first notification card you can see, and how far it is from the top of the screen.
+        String anchor = null; int anchorOff = 0;
+        if (scroll != null && y > 0) {
+            View a = firstVisibleCard(col, y);
+            if (a != null) { anchor = (String) a.getTag(); anchorOff = topIn(a) - y; }
+        }
+        boolean first = seenCards.isEmpty();
         col.removeAllViews();
         if (p.getBoolean("showHeader", true)) header();
         toggles();
@@ -1223,7 +1246,41 @@ public class PanelService extends AccessibilityService {
         TextView close = text("︿", 22, MUTED, false); close.setGravity(Gravity.CENTER); close.setPadding(0, dp(14), 0, dp(6));
         close.setOnClickListener(v -> hide());
         col.addView(close, new LinearLayout.LayoutParams(-1, -2));
-        if (scroll != null) scroll.post(() -> { if (scroll != null) scroll.scrollTo(0, y); });
+        String an = anchor; int ao = anchorOff;
+        if (scroll != null) scroll.post(() -> {
+            if (scroll == null || col == null) return;
+            View a = an == null ? null : findTag(col, an);
+            scroll.scrollTo(0, a != null ? Math.max(0, topIn(a) - ao) : y);
+        });
+        // New notifications slide in softly instead of popping.
+        List<View> cards = new ArrayList<>(); collectCards(col, cards);
+        for (View c : cards) {
+            String k = (String) c.getTag();
+            if (seenCards.add(k) && !first) {
+                c.setAlpha(0f); c.setTranslationY(-dp(14)); c.setScaleX(0.97f); c.setScaleY(0.97f);
+                c.animate().alpha(1f).translationY(0).scaleX(1f).scaleY(1f).setDuration(360).setInterpolator(EMPH_IN).start();
+            }
+        }
+    }
+    private void collectCards(View v, List<View> out) {
+        if (v.getTag() instanceof String && ((String) v.getTag()).startsWith("n:")) { out.add(v); return; }
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) collectCards(((ViewGroup) v).getChildAt(i), out);
+    }
+    private View firstVisibleCard(View root, int y) {
+        List<View> cards = new ArrayList<>(); collectCards(root, cards);
+        for (View c : cards) if (topIn(c) + c.getHeight() > y) return c;
+        return null;
+    }
+    private View findTag(View root, String tag) {
+        List<View> cards = new ArrayList<>(); collectCards(root, cards);
+        for (View c : cards) if (tag.equals(c.getTag())) return c;
+        return null;
+    }
+    /** Top of a view inside the panel column. */
+    private int topIn(View v) {
+        int t = 0;
+        for (View x = v; x != null && x != col; x = (View) x.getParent()) { t += x.getTop(); if (!(x.getParent() instanceof View)) break; }
+        return t;
     }
 
     private void header() {
@@ -2771,6 +2828,7 @@ public class PanelService extends AccessibilityService {
         Bundle x = n.extras;
         boolean big = expanded.contains(s.getKey());
         LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL);
+        card.setTag("n:" + s.getKey());
         GradientDrawable cbg = solid(cardBg, 20);
         if (isImportant(s.getPackageName())) cbg.setStroke(dp(1.5f), acc);
         card.setBackground(cbg);
