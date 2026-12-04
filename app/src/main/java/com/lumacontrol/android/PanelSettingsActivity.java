@@ -15,7 +15,8 @@ import java.util.*;
 public class PanelSettingsActivity extends Activity {
     private static final int BG = 0xff10151c, CARD = 0xff1b2530, FG = 0xfff1f5f6, MUTED = 0xffaab9c5;
     private SharedPreferences p;
-    private LinearLayout root, tileList, mutedList, privateList;
+    private LinearLayout root, tileList, mutedList, privateList, importantList;
+    private static final int REQ_EXPORT = 31, REQ_IMPORT = 32;
 
     private int dp(float n) { return Math.round(n * getResources().getDisplayMetrics().density); }
     private int acc() { return p.getInt("accent", PanelService.ACCENTS[0]); }
@@ -126,6 +127,21 @@ public class PanelSettingsActivity extends Activity {
         choice(n, "Descargas, GPS y servicios", "runningMode", 0, new String[]{"Píldora «en curso»", "Ocultar"}, new int[]{0, 1}, null);
         choice(n, "Deslizar a la derecha", "swipeRight", 0, new String[]{"Descartar", "Posponer 1 h"}, new int[]{0, 1}, null);
         add(n, text("Deslizar a la izquierda siempre descarta. Tras descartar tienes unos segundos para «Deshacer».", 12, MUTED, false), 4);
+        toggle(n, "Fila de iconos para filtrar por app", "appFilter", true, null);
+        add(n, text("Arriba de la lista: toca el icono de una app para ver solo las suyas.", 12, MUTED, false), 2);
+        add(n, text("Respuestas rápidas", 14, FG, true), 16);
+        add(n, text("Una por línea. Salen como botones al tocar «↩ Responder» y se envían al momento.", 12, MUTED, false), 2);
+        EditText qr = new EditText(this);
+        qr.setText(p.getString("quickReplies", PanelService.DEFAULT_REPLIES)); qr.setTextColor(FG); qr.setTextSize(15);
+        qr.setBackground(shape(0x1affffff, 12)); qr.setPadding(dp(12), dp(10), dp(12), dp(10)); qr.setMinLines(3);
+        add(n, qr, 6);
+        TextView saveQ = text("Guardar frases", 14, acc(), true); saveQ.setPadding(0, dp(8), 0, 0);
+        saveQ.setOnClickListener(v -> { p.edit().putString("quickReplies", qr.getText().toString().trim()).apply(); Toast.makeText(this, "Frases guardadas", Toast.LENGTH_SHORT).show(); });
+        n.addView(saveQ);
+        add(n, text("Apps importantes", 14, FG, true), 16);
+        add(n, text("Salen siempre arriba y con borde de color. Márcalas manteniendo pulsada una notificación › «⭐ Importante».", 12, MUTED, false), 2);
+        importantList = new LinearLayout(this); importantList.setOrientation(LinearLayout.VERTICAL); add(n, importantList, 4);
+        fillList(importantList, "importantApps", "Quitar");
         toggle(n, "Guardar historial (solo en el teléfono)", "history", true, null);
         TextView clearH = text("Vaciar historial", 14, acc(), true); clearH.setPadding(0, dp(8), 0, 0);
         clearH.setOnClickListener(v -> { NotifListener.hist(this).edit().remove("h").apply(); Toast.makeText(this, "Historial vacío", Toast.LENGTH_SHORT).show(); });
@@ -154,6 +170,70 @@ public class PanelSettingsActivity extends Activity {
         add(o, hb, 4);
         toggle(o, "Vibrar un poco al abrir", "openHaptic", true, null);
         add(o, text("El panel sigue tu dedo: suelta pronto para cancelar, o desliza rápido para abrirlo.", 12, MUTED, false), 4);
+
+        LinearLayout bk = panel("Copia de ajustes", "Guarda toda tu configuración de Luma (panel, brillo, horarios) en un archivo, para recuperarla si reinstalas o cambias de teléfono. No incluye el historial.");
+        LinearLayout br = new LinearLayout(this);
+        Button ex = new Button(this); ex.setText("Exportar"); ex.setAllCaps(false); ex.setTextColor(0xff0e1a14); ex.setBackground(shape(acc(), 14));
+        ex.setOnClickListener(v -> startActivityForResult(new android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(android.content.Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(android.content.Intent.EXTRA_TITLE, "luma-ajustes.json"), REQ_EXPORT));
+        Button im = new Button(this); im.setText("Importar"); im.setAllCaps(false); im.setTextColor(FG); im.setBackground(shape(0x1affffff, 14));
+        im.setOnClickListener(v -> startActivityForResult(new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(android.content.Intent.CATEGORY_OPENABLE).setType("*/*"), REQ_IMPORT));
+        LinearLayout.LayoutParams l1 = new LinearLayout.LayoutParams(0, dp(46), 1); br.addView(ex, l1);
+        LinearLayout.LayoutParams l2 = new LinearLayout.LayoutParams(0, dp(46), 1); l2.leftMargin = dp(10); br.addView(im, l2);
+        add(bk, br, 12);
+    }
+
+    @Override protected void onActivityResult(int req, int res, android.content.Intent data) {
+        super.onActivityResult(req, res, data);
+        if (res != RESULT_OK || data == null || data.getData() == null) return;
+        try {
+            if (req == REQ_EXPORT) {
+                org.json.JSONObject o = new org.json.JSONObject();
+                for (Map.Entry<String, ?> e : p.getAll().entrySet()) {
+                    Object v = e.getValue();
+                    if (e.getKey().equals("lastCheck") || e.getKey().startsWith("previous")) continue;
+                    org.json.JSONObject t = new org.json.JSONObject();
+                    if (v instanceof Boolean) t.put("b", v);
+                    else if (v instanceof Integer) t.put("i", v);
+                    else if (v instanceof Long) t.put("l", v);
+                    else if (v instanceof Float) t.put("f", ((Float) v).doubleValue());
+                    else if (v instanceof String) t.put("s", v);
+                    else if (v instanceof Set) { org.json.JSONArray a = new org.json.JSONArray(); for (Object x : (Set<?>) v) a.put(String.valueOf(x)); t.put("set", a); }
+                    else continue;
+                    o.put(e.getKey(), t);
+                }
+                org.json.JSONObject root = new org.json.JSONObject().put("luma", 1).put("prefs", o);
+                try (java.io.OutputStream out = getContentResolver().openOutputStream(data.getData(), "wt")) { out.write(root.toString(2).getBytes("UTF-8")); }
+                Toast.makeText(this, "Ajustes exportados", Toast.LENGTH_SHORT).show();
+            } else if (req == REQ_IMPORT) {
+                java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
+                try (java.io.InputStream in = getContentResolver().openInputStream(data.getData())) {
+                    byte[] b = new byte[8192]; int n; long total = 0;
+                    while ((n = in.read(b)) > 0) { buf.write(b, 0, n); total += n; if (total > 512 * 1024) throw new java.io.IOException("too big"); }
+                }
+                org.json.JSONObject root = new org.json.JSONObject(buf.toString("UTF-8"));
+                if (root.optInt("luma") != 1) throw new org.json.JSONException("not luma");
+                org.json.JSONObject o = root.getJSONObject("prefs");
+                SharedPreferences.Editor ed = p.edit();
+                for (Iterator<String> it = o.keys(); it.hasNext(); ) {
+                    String k = it.next(); org.json.JSONObject t = o.getJSONObject(k);
+                    if (t.has("b")) ed.putBoolean(k, t.getBoolean("b"));
+                    else if (t.has("i")) ed.putInt(k, t.getInt("i"));
+                    else if (t.has("l")) ed.putLong(k, t.getLong("l"));
+                    else if (t.has("f")) ed.putFloat(k, (float) t.getDouble("f"));
+                    else if (t.has("s")) ed.putString(k, t.getString("s"));
+                    else if (t.has("set")) { Set<String> set = new HashSet<>(); org.json.JSONArray a = t.getJSONArray("set"); for (int i = 0; i < a.length(); i++) set.add(a.getString(i)); ed.putStringSet(k, set); }
+                }
+                ed.apply();
+                if (PanelService.instance != null) PanelService.instance.refreshEdge();
+                changed();
+                Toast.makeText(this, "Ajustes importados", Toast.LENGTH_SHORT).show();
+                build();
+            }
+        } catch (Exception e) {
+            Toast.makeText(this, req == REQ_IMPORT ? "Ese archivo no es una copia de Luma" : "No se pudo exportar", Toast.LENGTH_LONG).show();
+        }
     }
 
     private void edgeChanged() {

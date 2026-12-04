@@ -79,6 +79,8 @@ public class PanelService extends AccessibilityService {
     /** One line from Luma Clima ("24° Nublado · Lluvia en ~15 min"), fetched when the panel opens. */
     private volatile String weatherLine;
     private final Set<String> revealed = new HashSet<>();
+    /** App filter chosen from the icon row above the list (null = all). */
+    private String filterPkg;
     /** Swipe-up-to-close tracking. */
     private float closeY; private boolean closing;
     private static final java.util.regex.Pattern CODE = java.util.regex.Pattern.compile("(?<![\\d.,])(\\d{3}[- ]\\d{3}|\\d{4,8})(?![\\d.,])");
@@ -192,7 +194,7 @@ public class PanelService extends AccessibilityService {
     void show() { show(false); }
     void show(boolean drag) {
         if (panel != null) { build(); return; }
-        openedWall = System.currentTimeMillis(); interacted = false; runningOpen = false; tilesOpen = false; revealed.clear();
+        openedWall = System.currentTimeMillis(); interacted = false; runningOpen = false; tilesOpen = false; revealed.clear(); filterPkg = null;
         loadWeather();
         panel = new FrameLayout(this) {
             @Override public boolean dispatchKeyEvent(KeyEvent e) {
@@ -723,7 +725,11 @@ public class PanelService extends AccessibilityService {
             (s.getPostTime() > last ? fresh : old).add(s);
         }
         Comparator<StatusBarNotification> newest = (x, y) -> Long.compare(y.getPostTime(), x.getPostTime());
-        calls.sort(newest); running.sort(newest); fresh.sort(newest); old.sort(newest);
+        calls.sort(newest); running.sort(newest);
+        // Important apps first, then newest.
+        Set<String> imp = p.getStringSet("importantApps", Collections.emptySet());
+        Comparator<StatusBarNotification> byImp = (x, y) -> Boolean.compare(imp.contains(y.getPackageName()), imp.contains(x.getPackageName()));
+        fresh.sort(byImp.thenComparing(newest)); old.sort(byImp.thenComparing(newest));
 
         for (StatusBarNotification c : calls) callCard(c);
         if (p.getBoolean("showMedia", true)) media();
@@ -735,6 +741,8 @@ public class PanelService extends AccessibilityService {
             TextView t = text("Todo al día", 15, FG, true); t.setGravity(Gravity.CENTER); empty.addView(t);
             col.addView(empty, new LinearLayout.LayoutParams(-1, -2));
         }
+        appFilter(fresh, old);
+        if (filterPkg != null) { fresh.removeIf(z -> !z.getPackageName().equals(filterPkg)); old.removeIf(z -> !z.getPackageName().equals(filterPkg)); }
         boolean split = p.getBoolean("newEarlier", true) && last > 0;
         if (!fresh.isEmpty()) { section(split ? "NUEVAS · " + fresh.size() : "NOTIFICACIONES", fresh, nl); stacks(fresh, nl, false); }
         if (!old.isEmpty()) { section(fresh.isEmpty() && !split ? "NOTIFICACIONES" : "ANTERIORES", old, nl); stacks(old, nl, split); }
@@ -752,6 +760,48 @@ public class PanelService extends AccessibilityService {
             foot.addView(clear);
         }
         col.addView(foot);
+    }
+
+    /** Row of app icons (with counts) to show only one app's notifications. */
+    private void appFilter(List<StatusBarNotification> a, List<StatusBarNotification> b) {
+        LinkedHashMap<String, Integer> apps = new LinkedHashMap<>();
+        for (StatusBarNotification s : a) apps.merge(s.getPackageName(), 1, Integer::sum);
+        for (StatusBarNotification s : b) apps.merge(s.getPackageName(), 1, Integer::sum);
+        if (filterPkg != null && !apps.containsKey(filterPkg)) filterPkg = null;
+        if (apps.size() < 2 || !prefs().getBoolean("appFilter", true)) return;
+        LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(dp(2), dp(12), dp(2), 0);
+        TextView all = text("Todas", 13, filterPkg == null ? onAcc : FG, true); all.setPadding(dp(14), dp(8), dp(14), dp(8));
+        all.setBackground(solid(filterPkg == null ? acc : 0x1fffffff, 18));
+        all.setOnClickListener(v -> { filterPkg = null; build(); });
+        row.addView(all);
+        PackageManager pm = getPackageManager();
+        for (Map.Entry<String, Integer> e : apps.entrySet()) {
+            String pkg = e.getKey();
+            boolean sel = pkg.equals(filterPkg);
+            FrameLayout f = new FrameLayout(this);
+            f.setBackground(solid(sel ? acc : 0x1fffffff, 18));
+            ImageView iv = new ImageView(this);
+            try { iv.setImageDrawable(pm.getApplicationIcon(pkg)); } catch (Exception ex) { iv.setImageResource(R.drawable.qs_bell); }
+            f.addView(iv, new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
+            if (e.getValue() > 1) {
+                TextView c = text(String.valueOf(e.getValue()), 9, 0xffffffff, true); c.setGravity(Gravity.CENTER); c.setMinWidth(dp(15)); c.setPadding(dp(3), 0, dp(3), 0);
+                c.setBackground(solid(0xff3b82f6, 8));
+                f.addView(c, new FrameLayout.LayoutParams(-2, dp(15), Gravity.TOP | Gravity.END));
+            }
+            f.setOnClickListener(v -> { filterPkg = sel ? null : pkg; build(); });
+            f.setOnLongClickListener(v -> { Toast.makeText(this, appName(pkg), Toast.LENGTH_SHORT).show(); return true; });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(44), dp(36)); lp.leftMargin = dp(6);
+            row.addView(f, lp);
+        }
+        HorizontalScrollView hs = new HorizontalScrollView(this); hs.setHorizontalScrollBarEnabled(false); hs.addView(row);
+        col.addView(hs);
+    }
+    private boolean isImportant(String pkg) { return prefs().getStringSet("importantApps", Collections.emptySet()).contains(pkg); }
+    private void toggleImportant(String pkg) {
+        Set<String> m = new HashSet<>(prefs().getStringSet("importantApps", Collections.emptySet()));
+        boolean on = !m.remove(pkg); if (on) m.add(pkg);
+        prefs().edit().putStringSet("importantApps", m).apply();
+        Toast.makeText(this, on ? "⭐ " + appName(pkg) + " saldrá siempre arriba" : appName(pkg) + " ya no es importante", Toast.LENGTH_SHORT).show();
     }
 
     private TextView pill(String label, int color) {
@@ -989,6 +1039,7 @@ public class PanelService extends AccessibilityService {
         }
         String pcode = findCode(title, x.getCharSequence(Notification.EXTRA_BIG_TEXT) != null ? x.getCharSequence(Notification.EXTRA_BIG_TEXT) : x.getCharSequence(Notification.EXTRA_TEXT));
         if (pcode != null) actionChip(more, "📋 Copiar " + pcode, acc, () -> copy(pcode));
+        actionChip(more, isImportant(s.getPackageName()) ? "☆ Quitar importante" : "⭐ Importante", FG, () -> { toggleImportant(s.getPackageName()); closePreview(); });
         actionChip(more, isPrivate(s.getPackageName()) ? "🔓 Quitar privado" : "🔒 Privado", FG, () -> { togglePrivate(s.getPackageName()); closePreview(); });
         actionChip(more, "🙈 Ocultar app", FG, () -> { muteApp(s.getPackageName()); closePreview(); });
         HorizontalScrollView hs2 = new HorizontalScrollView(this); hs2.setHorizontalScrollBarEnabled(false); hs2.addView(more); c.addView(hs2);
@@ -1081,8 +1132,29 @@ public class PanelService extends AccessibilityService {
         return null;
     }
 
+    static final String DEFAULT_REPLIES = "👍\nYa voy\nTe llamo luego\nGracias\nOk, perfecto";
+    private List<String> quickReplies() {
+        List<String> out = new ArrayList<>();
+        for (String r : prefs().getString("quickReplies", DEFAULT_REPLIES).split("\n")) if (!r.trim().isEmpty()) out.add(r.trim());
+        return out;
+    }
+    private void sendReply(Notification.Action a, String msg) {
+        Intent fill = new Intent();
+        Bundle res = new Bundle();
+        for (android.app.RemoteInput ri : a.getRemoteInputs()) res.putCharSequence(ri.getResultKey(), msg);
+        android.app.RemoteInput.addResultsToIntent(a.getRemoteInputs(), fill, res);
+        try { a.actionIntent.send(this, 0, fill); Toast.makeText(this, "Enviado: " + msg, Toast.LENGTH_SHORT).show(); }
+        catch (PendingIntent.CanceledException e) { Toast.makeText(this, "No se pudo enviar", Toast.LENGTH_SHORT).show(); }
+        replyKey = null;
+        h.postDelayed(this::build, 300);
+    }
     private View replyBox(Notification.Action a) {
+        LinearLayout outer = new LinearLayout(this); outer.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout chips = new LinearLayout(this);
+        for (String q : quickReplies()) actionChip(chips, q, acc, () -> sendReply(a, q));
+        if (chips.getChildCount() > 0) { HorizontalScrollView hs = new HorizontalScrollView(this); hs.setHorizontalScrollBarEnabled(false); hs.addView(chips); outer.addView(hs); }
         LinearLayout box = new LinearLayout(this); box.setGravity(Gravity.CENTER_VERTICAL); box.setPadding(0, dp(8), 0, dp(2));
+        outer.addView(box);
         EditText et = new EditText(this);
         et.setHint("Escribe una respuesta…"); et.setHintTextColor(MUTED); et.setTextColor(FG); et.setTextSize(14);
         et.setBackground(solid(0x1fffffff, 18)); et.setPadding(dp(12), dp(8), dp(12), dp(8)); et.setMaxLines(4);
@@ -1095,22 +1167,14 @@ public class PanelService extends AccessibilityService {
         box.addView(cancel, new LinearLayout.LayoutParams(dp(34), dp(40)));
         send.setOnClickListener(v -> {
             String msg = et.getText().toString().trim();
-            if (msg.isEmpty()) return;
-            Intent fill = new Intent();
-            Bundle res = new Bundle();
-            for (android.app.RemoteInput ri : a.getRemoteInputs()) res.putCharSequence(ri.getResultKey(), msg);
-            android.app.RemoteInput.addResultsToIntent(a.getRemoteInputs(), fill, res);
-            try { a.actionIntent.send(this, 0, fill); Toast.makeText(this, "Enviado", Toast.LENGTH_SHORT).show(); }
-            catch (PendingIntent.CanceledException e) { Toast.makeText(this, "No se pudo enviar", Toast.LENGTH_SHORT).show(); }
-            replyKey = null;
-            h.postDelayed(this::build, 300);
+            if (!msg.isEmpty()) sendReply(a, msg);
         });
         et.requestFocus();
         h.postDelayed(() -> {
             android.view.inputmethod.InputMethodManager im = getSystemService(android.view.inputmethod.InputMethodManager.class);
             if (im != null) im.showSoftInput(et, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
         }, 150);
-        return box;
+        return outer;
     }
 
     // ---------- card visuals ----------
@@ -1182,7 +1246,9 @@ public class PanelService extends AccessibilityService {
         Bundle x = n.extras;
         boolean big = expanded.contains(s.getKey());
         LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(solid(cardBg, 20));
+        GradientDrawable cbg = solid(cardBg, 20);
+        if (isImportant(s.getPackageName())) cbg.setStroke(dp(1.5f), acc);
+        card.setBackground(cbg);
         card.setPadding(dp(12), dp(11), dp(12), dp(11));
         LinearLayout r = new LinearLayout(this); r.setGravity(Gravity.CENTER_VERTICAL);
         card.addView(r);
