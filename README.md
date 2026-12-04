@@ -22,3 +22,8 @@ Crea un repositorio privado vacío y sube todos los archivos de esta carpeta, in
 ## Límites y verificación
 El control se refiere al brillo global de Android; una app con brillo de ventana propio, mejoras de video, HDR, o procesamiento de pantalla del fabricante puede ignorarlo. No hay garantía de que se elimine el aumento de brillo localizado en fotos y videos. No requiere root ni intenta alterar funciones privadas del fabricante.
 Se comprobará el algoritmo de curva con Java; no se dispone aquí de Android SDK/Gradle ni de teléfono para compilar e instalar. La compilación, permisos y funcionamiento real del servicio requieren verificación en Android. El APK no se incluye en este ZIP.
+
+## Luma Panel
+Panel de notificaciones propio (dentro de Luma Control): botones rápidos, brillo de Luma, llamadas y música, y notificaciones separadas en **Nuevas** (desde la última vez que miraste) y **Anteriores**, con pilas por ráfagas y una píldora «en curso».
+
+Agradecimientos: las ideas de Nuevas/Anteriores, pilas, «en curso» y vista previa están inspiradas en [Chronotif](https://github.com/nagarete/chronotif) de nagarete (GPL-3.0). No se copió su código; Luma las implementa desde cero.
