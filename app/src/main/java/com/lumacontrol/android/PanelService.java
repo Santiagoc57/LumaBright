@@ -20,28 +20,44 @@ import android.net.wifi.WifiManager;
 import android.os.*;
 import android.provider.Settings;
 import android.service.notification.StatusBarNotification;
-import android.text.format.DateUtils;
+import android.text.TextUtils;
 import android.view.*;
 import android.view.accessibility.AccessibilityEvent;
 import android.widget.*;
 import java.text.SimpleDateFormat;
 import java.util.*;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 /**
  * Luma Panel: an own notification shade drawn as an accessibility overlay.
- * A thin strip at the top edge catches the swipe-down; the panel shows quick toggles,
- * Luma's brightness, the active media session and a condensed notification list.
+ * A thin strip at the top edge catches the swipe-down (the panel follows the finger);
+ * the panel shows configurable quick toggles, Luma's brightness, media and a condensed notification list.
  */
 public class PanelService extends AccessibilityService {
     static volatile PanelService instance;
-    private static final int FG = 0xfff4f8fa, MUTED = 0xffb3c2ce, ACCENT = 0xffa9e7b5, ON_TEXT = 0xff0e2a1a;
+    private static final int FG = 0xfff4f8fa, MUTED = 0xffb3c2ce;
+
+    // ---------- quick toggle catalog (shared with PanelSettingsActivity) ----------
+    static final String[] TILE_IDS = {"wifi", "data", "bluetooth", "torch", "rotate", "sound", "dnd", "location", "screenshot", "settings",
+        "airplane", "hotspot", "battery", "lock", "power", "luma", "clima"};
+    static final String[] TILE_NAMES = {"Wi‑Fi", "Datos", "Bluetooth", "Linterna", "Rotación", "Sonido", "No molestar", "Ubicación", "Captura", "Ajustes",
+        "Modo avión", "Punto de acceso", "Ahorro batería", "Bloquear", "Apagar", "Luma", "Luma Clima"};
+    static final int[] TILE_ICONS = {R.drawable.qs_wifi, R.drawable.qs_data, R.drawable.qs_bluetooth, R.drawable.qs_flashlight, R.drawable.qs_rotate,
+        R.drawable.qs_bell, R.drawable.qs_dnd, R.drawable.qs_location, R.drawable.qs_screenshot, R.drawable.qs_settings,
+        R.drawable.qs_airplane, R.drawable.qs_hotspot, R.drawable.qs_battery, R.drawable.qs_lock, R.drawable.ic_power, R.drawable.qs_sun, R.drawable.qs_cloud};
+    static final String DEFAULT_TILES = "wifi,data,bluetooth,torch,rotate,sound,dnd,location,screenshot,settings";
+    static final int[] ACCENTS = {0xffa9e7b5, 0xff8ecbff, 0xffb9a6ff, 0xffffa8c5, 0xffffc27a, 0xfff6e27f, 0xff7fe0d6, 0xffffffff};
+
     private WindowManager wm;
     private View edge;
     private FrameLayout panel;
+    private ScrollView scroll;
     private LinearLayout col;
     private final Handler h = new Handler(Looper.getMainLooper());
-    private long shownAt;
+    private long shownAt, downT;
     private float downY;
+    private boolean dragging;
     private CameraManager cams;
     private String torchId;
     private boolean torchOn;
@@ -52,9 +68,14 @@ public class PanelService extends AccessibilityService {
     private long openedWall;
     private boolean interacted;
     private View preview;
-    private boolean runningOpen;
+    private boolean runningOpen, tilesOpen;
     private SeekBar seek; private TextView seekTime; private MediaController seekMc; private boolean seeking;
-    private static final long STACK_WINDOW = 30 * 60_000L;
+    /** Current look, read from prefs on every build. */
+    private int acc, onAcc, cardBg;
+    /** Dismissed but still undoable ("Deshacer"); really cancelled after a few seconds or when the panel closes. */
+    private final LinkedHashSet<String> pendingGone = new LinkedHashSet<>();
+    private View snack;
+    private final Runnable commit = this::commitPending;
     private SharedPreferences prefs() { return getSharedPreferences(BrightnessService.PREF, MODE_PRIVATE); }
     private final Runnable seekTick = new Runnable() { public void run() { updateSeek(); if (panel != null) h.postDelayed(this, 1000); } };
 
@@ -78,7 +99,7 @@ public class PanelService extends AccessibilityService {
     }
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
         // Another app/launcher came to the front (e.g. Home pressed): close the panel.
-        if (replyKey != null) return; // keyboard opening is not "another app"
+        if (replyKey != null || dragging) return; // keyboard opening is not "another app"
         if (panel != null && e.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
             && e.getPackageName() != null && !getPackageName().contentEquals(e.getPackageName())
             && SystemClock.uptimeMillis() - shownAt > 600) hide();
@@ -99,29 +120,56 @@ public class PanelService extends AccessibilityService {
         s.h.postDelayed(s.rebuild, 150);
     }
 
-    // ---------- top-edge trigger ----------
+    // ---------- top-edge trigger (follows the finger) ----------
     private void addEdge() {
         edge = new View(this);
-        boolean half = prefs().getBoolean("edgeLeftHalf", false);
-        int w = half ? getResources().getDisplayMetrics().widthPixels / 2 : ViewGroup.LayoutParams.MATCH_PARENT;
-        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(w, dp(26),
+        SharedPreferences p = prefs();
+        int zone = p.getInt("edgeZone", p.getBoolean("edgeLeftHalf", false) ? 1 : 0); // 0 all, 1 left half, 2 right half
+        int w = zone == 0 ? ViewGroup.LayoutParams.MATCH_PARENT : getResources().getDisplayMetrics().widthPixels / 2;
+        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(w, dp(p.getInt("edgeHeight", 26)),
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT);
-        lp.gravity = Gravity.TOP | Gravity.START;
+        lp.gravity = Gravity.TOP | (zone == 2 ? Gravity.END : Gravity.START);
         if (Build.VERSION.SDK_INT >= 28) lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         edge.setOnTouchListener((v, ev) -> {
+            float dy = ev.getRawY() - downY;
             switch (ev.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN: downY = ev.getRawY(); break;
-                case MotionEvent.ACTION_MOVE: if (ev.getRawY() - downY > dp(30) && panel == null) show(); break;
-                case MotionEvent.ACTION_UP: if (ev.getRawY() - downY > dp(12) && panel == null) show(); break;
+                case MotionEvent.ACTION_DOWN: downY = ev.getRawY(); downT = SystemClock.uptimeMillis(); dragging = false; break;
+                case MotionEvent.ACTION_MOVE:
+                    if (!dragging && panel == null && dy > dp(8)) {
+                        dragging = true;
+                        if (prefs().getBoolean("openHaptic", true)) v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+                        show(true);
+                    }
+                    if (dragging) dragTo(dy);
+                    break;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    if (dragging) {
+                        dragging = false;
+                        boolean flick = dy > dp(36) && SystemClock.uptimeMillis() - downT < 260;
+                        if (dy > dp(90) || flick) settle(); else hide();
+                    } else if (dy > dp(12) && panel == null) show(false);
+                    break;
             }
             return true;
         });
         wm.addView(edge, lp);
     }
+    private void dragTo(float dy) {
+        if (panel == null || col == null) return;
+        float p = Math.max(0f, Math.min(1f, dy / dp(200)));
+        panel.setAlpha(p);
+        col.setTranslationY(-(1f - p) * dp(160));
+    }
+    private void settle() {
+        if (panel == null) return;
+        panel.animate().alpha(1f).setDuration(160).start();
+        col.animate().translationY(0).setDuration(200).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+    }
 
-    /** Re-creates the top strip after the "left half only" setting changes. */
+    /** Re-creates the top strip after the opening-zone settings change. */
     void refreshEdge() {
         if (edge != null) { try { wm.removeView(edge); } catch (Exception ignored) {} edge = null; }
         addEdge();
@@ -130,13 +178,14 @@ public class PanelService extends AccessibilityService {
     /** Opened from the Quick Settings tile: close the system shade first. */
     void openFromTile() {
         if (Build.VERSION.SDK_INT >= 31) performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE);
-        h.postDelayed(this::show, 320);
+        h.postDelayed(() -> show(false), 320);
     }
 
     // ---------- panel window ----------
-    void show() {
+    void show() { show(false); }
+    void show(boolean drag) {
         if (panel != null) { build(); return; }
-        openedWall = System.currentTimeMillis(); interacted = false; runningOpen = false;
+        openedWall = System.currentTimeMillis(); interacted = false; runningOpen = false; tilesOpen = false;
         panel = new FrameLayout(this) {
             @Override public boolean dispatchKeyEvent(KeyEvent e) {
                 if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) {
@@ -150,10 +199,12 @@ public class PanelService extends AccessibilityService {
                 return super.dispatchTouchEvent(e);
             }
         };
-        panel.setBackgroundColor(0xcc0b1118);
+        int bg = prefs().getInt("panelBg", 0);
+        panel.setBackgroundColor(bg == 2 ? 0xff000000 : bg == 1 ? 0xf20d131a : 0xcc0b1118);
         panel.setOnClickListener(v -> hide());
-        ScrollView scroll = new ScrollView(this);
+        scroll = new ScrollView(this);
         scroll.setFillViewport(false);
+        scroll.setVerticalScrollBarEnabled(false);
         col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(14), dp(34), dp(14), dp(24));
@@ -164,15 +215,18 @@ public class PanelService extends AccessibilityService {
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_DIM_BEHIND,
             PixelFormat.TRANSLUCENT);
-        lp.dimAmount = 0.25f;
+        lp.dimAmount = bg == 0 ? 0.25f : 0.1f;
         lp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE;
         if (Build.VERSION.SDK_INT >= 28) lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
-        if (Build.VERSION.SDK_INT >= 31) { lp.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND; lp.setBlurBehindRadius(dp(28)); }
+        if (Build.VERSION.SDK_INT >= 31 && bg == 0 && prefs().getBoolean("blur", true)) { lp.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND; lp.setBlurBehindRadius(dp(28)); }
         build();
-        panel.setAlpha(0f); col.setTranslationY(-dp(60));
+        panel.setAlpha(0f);
+        col.setTranslationY(-dp(drag ? 160 : 60));
         wm.addView(panel, lp);
-        panel.animate().alpha(1f).setDuration(180).start();
-        col.animate().translationY(0).setDuration(220).start();
+        if (!drag) {
+            panel.animate().alpha(1f).setDuration(180).start();
+            col.animate().translationY(0).setDuration(220).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+        }
         shownAt = SystemClock.uptimeMillis();
         h.postDelayed(seekTick, 1000);
     }
@@ -184,13 +238,14 @@ public class PanelService extends AccessibilityService {
         p.animate().alpha(0f).setDuration(160).withEndAction(this::removePanel).start();
     }
     private void removePanel() {
+        commitPending();
         if (panel != null) {
             // Everything visible now counts as seen: it moves to "Anteriores" next time.
             if (interacted || System.currentTimeMillis() - openedWall >= 1500) prefs().edit().putLong("lastCheck", System.currentTimeMillis()).apply();
             try { wm.removeView(panel); } catch (Exception ignored) {}
         }
         h.removeCallbacks(seekTick);
-        panel = null; col = null; replyKey = null; preview = null; seek = null; seekMc = null;
+        panel = null; col = null; scroll = null; replyKey = null; preview = null; seek = null; seekMc = null; snack = null;
     }
 
     // ---------- helpers ----------
@@ -203,13 +258,13 @@ public class PanelService extends AccessibilityService {
         GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0x2bffffff, 0x14ffffff});
         d.setCornerRadius(dp(radius)); d.setStroke(dp(1), 0x33ffffff); return d;
     }
+    private GradientDrawable solid(int color, int radius) {
+        GradientDrawable d = new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(radius)); return d;
+    }
     private LinearLayout card() {
         LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setBackground(glass(24));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(10); col.addView(c, lp);
         return c;
-    }
-    private void section(String s) {
-        TextView t = text(s, 13, MUTED, true); t.setPadding(dp(8), dp(14), 0, 0); col.addView(t);
     }
     private void open(Intent i) {
         try { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) {}
@@ -225,18 +280,58 @@ public class PanelService extends AccessibilityService {
             } else pi.send();
         } catch (PendingIntent.CanceledException ignored) {}
     }
+    private ImageView icon(int res, int color, int size) {
+        ImageView iv = new ImageView(this); iv.setImageResource(res); iv.setColorFilter(color); iv.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        iv.setLayoutParams(new LinearLayout.LayoutParams(dp(size), dp(size)));
+        return iv;
+    }
+    private void round(View v, int radius) {
+        v.setClipToOutline(true);
+        v.setOutlineProvider(new ViewOutlineProvider() { @Override public void getOutline(View x, Outline o) {
+            if (radius < 0) o.setOval(0, 0, x.getWidth(), x.getHeight()); else o.setRoundRect(0, 0, x.getWidth(), x.getHeight(), dp(radius)); } });
+    }
+    private String appName(String pkg) {
+        try { PackageManager pm = getPackageManager(); return pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString(); }
+        catch (PackageManager.NameNotFoundException e) { return pkg; }
+    }
+    /** Short relative time like Chronotif: ahora, 5m, 2h, 3d. */
+    private static String ago(long t) {
+        long m = Math.max(0, (System.currentTimeMillis() - t) / 60000);
+        if (m < 1) return "ahora";
+        if (m < 60) return m + "m";
+        if (m < 60 * 24) return (m / 60) + "h";
+        return (m / 1440) + "d";
+    }
+    private static final int[] APP_COLORS = {0xff2e9e6a, 0xffe8833a, 0xff4a7bd8, 0xff8e5ad6, 0xffd5507a, 0xff2aa3b8, 0xffc9a227, 0xff5c8f3a};
+    /** The app's notification colour, or a stable pleasant colour per app. */
+    private static int appColor(Notification n, String pkg) {
+        int c = n == null ? 0 : n.color;
+        if (c != 0 && c != Notification.COLOR_DEFAULT) {
+            c |= 0xff000000;
+            float l = Color.luminance(c);
+            if (l > 0.06f && l < 0.75f) return c;
+        }
+        return APP_COLORS[Math.abs(pkg.hashCode()) % APP_COLORS.length];
+    }
 
     // ---------- content ----------
     private void build() {
         if (col == null) return;
+        SharedPreferences p = prefs();
+        acc = p.getInt("accent", ACCENTS[0]);
+        onAcc = Color.luminance(acc) > 0.45f ? 0xff0e1a14 : 0xffffffff;
+        int bg = p.getInt("panelBg", 0);
+        cardBg = bg == 2 ? 0xff151a1f : bg == 1 ? 0x1affffff : 0x24ffffff;
+        int y = scroll == null ? 0 : scroll.getScrollY();
         col.removeAllViews();
-        header();
+        if (p.getBoolean("showHeader", true)) header();
         toggles();
-        brightness();
+        if (p.getBoolean("showBrightness", true)) brightness();
         notifications();
         TextView close = text("︿", 22, MUTED, false); close.setGravity(Gravity.CENTER); close.setPadding(0, dp(14), 0, dp(6));
         close.setOnClickListener(v -> hide());
         col.addView(close, new LinearLayout.LayoutParams(-1, -2));
+        if (scroll != null) scroll.post(() -> { if (scroll != null) scroll.scrollTo(0, y); });
     }
 
     private void header() {
@@ -244,113 +339,201 @@ public class PanelService extends AccessibilityService {
         boolean h24 = android.text.format.DateFormat.is24HourFormat(this);
         Date now = new Date();
         LinearLayout t = new LinearLayout(this); t.setOrientation(LinearLayout.VERTICAL);
-        t.addView(text(new SimpleDateFormat(h24 ? "HH:mm" : "h:mm", Locale.getDefault()).format(now), 30, FG, false));
-        t.addView(text(new SimpleDateFormat("EEEE, d MMM", Locale.getDefault()).format(now), 14, MUTED, false));
+        t.addView(text(new SimpleDateFormat(h24 ? "HH:mm" : "h:mm", Locale.getDefault()).format(now), 32, FG, false));
+        String date = new SimpleDateFormat("EEEE, d 'de' MMMM", new Locale("es")).format(now);
+        StringBuilder line = new StringBuilder(date.substring(0, 1).toUpperCase(Locale.ROOT)).append(date.substring(1));
+        BatteryManager bm = getSystemService(BatteryManager.class);
+        if (bm != null) {
+            int b = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+            if (b > 0) line.append("  ·  ").append(bm.isCharging() ? "⚡" : "").append(b).append('%');
+        }
+        t.addView(text(line, 14, MUTED, false));
         r.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView gear = text("⚙", 22, FG, false); gear.setPadding(dp(12), dp(6), dp(12), dp(6));
-        gear.setOnClickListener(v -> open(new Intent(this, MainActivity.class)));
-        r.addView(gear);
+        FrameLayout gear = new FrameLayout(this);
+        gear.addView(icon(R.drawable.qs_settings, FG, 22), new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
+        gear.setBackground(solid(0x1affffff, 20));
+        gear.setOnClickListener(v -> open(new Intent(this, PanelSettingsActivity.class)));
+        gear.setOnLongClickListener(v -> { open(new Intent(this, MainActivity.class)); return true; });
+        r.addView(gear, new LinearLayout.LayoutParams(dp(40), dp(40)));
         col.addView(r);
     }
 
     // ---------- quick toggles ----------
     private void toggles() {
-        WifiManager wifi = getApplicationContext().getSystemService(WifiManager.class);
-        boolean wifiOn = wifi != null && wifi.isWifiEnabled();
-        BluetoothManager bm = getSystemService(BluetoothManager.class);
-        BluetoothAdapter ba = bm == null ? null : bm.getAdapter();
-        boolean btOn = false;
-        try { btOn = ba != null && ba.isEnabled(); } catch (SecurityException ignored) {}
-        boolean cell = false;
-        try {
-            android.net.ConnectivityManager cm = getSystemService(android.net.ConnectivityManager.class);
-            android.net.NetworkCapabilities nc = cm.getNetworkCapabilities(cm.getActiveNetwork());
-            cell = nc != null && nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR);
-        } catch (Exception ignored) {}
-        boolean rot = Settings.System.getInt(getContentResolver(), Settings.System.ACCELEROMETER_ROTATION, 0) == 1;
-        AudioManager am = getSystemService(AudioManager.class);
-        boolean ring = am.getRingerMode() == AudioManager.RINGER_MODE_NORMAL;
+        SharedPreferences p = prefs();
+        List<String> ids = new ArrayList<>();
+        for (String s : p.getString("tiles", DEFAULT_TILES).split(",")) if (indexOf(s) >= 0) ids.add(s);
+        if (ids.isEmpty()) return;
+        int cols = Math.max(3, Math.min(6, p.getInt("tileCols", 5)));
+        int rows = Math.max(1, Math.min(4, p.getInt("tileRows", 2)));
+        int visible = tilesOpen ? ids.size() : Math.min(ids.size(), rows * cols);
+        LinearLayout row = null;
+        for (int i = 0; i < visible; i++) {
+            if (i % cols == 0) { row = new LinearLayout(this); row.setPadding(0, dp(i == 0 ? 6 : 2), 0, 0); col.addView(row); }
+            addTile(row, ids.get(i), cols);
+        }
+        if (row != null) for (int k = visible % cols; k > 0 && k < cols; k++) row.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        if (ids.size() > rows * cols) {
+            FrameLayout more = new FrameLayout(this);
+            more.addView(icon(tilesOpen ? R.drawable.qs_collapse : R.drawable.qs_expand, MUTED, 22), new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
+            more.setOnClickListener(v -> { tilesOpen = !tilesOpen; build(); });
+            col.addView(more, new LinearLayout.LayoutParams(-1, dp(26)));
+        }
+    }
+    static int indexOf(String id) { for (int i = 0; i < TILE_IDS.length; i++) if (TILE_IDS[i].equals(id)) return i; return -1; }
+
+    private void addTile(LinearLayout row, String id, int cols) {
+        int i = indexOf(id);
+        String label = TILE_NAMES[i]; int res = TILE_ICONS[i];
+        boolean on = false; Runnable act; Intent settings = null;
         NotifListener nl = NotifListener.instance;
-        boolean dnd = nl != null && nl.getCurrentInterruptionFilter() > NotificationListener_ALL();
-        boolean loc = Build.VERSION.SDK_INT >= 28 && getSystemService(android.location.LocationManager.class).isLocationEnabled();
-
-        LinearLayout r1 = new LinearLayout(this), r2 = new LinearLayout(this);
-        r1.setPadding(0, dp(6), 0, 0); r2.setPadding(0, dp(2), 0, dp(4));
-        tile(r1, R.drawable.qs_wifi, "Wi‑Fi", wifiOn, () -> open(Build.VERSION.SDK_INT >= 29 ? new Intent(Settings.Panel.ACTION_WIFI) : new Intent(Settings.ACTION_WIFI_SETTINGS)),
-            new Intent(Settings.ACTION_WIFI_SETTINGS));
-        tile(r1, R.drawable.qs_data, "Datos", cell, () -> open(Build.VERSION.SDK_INT >= 29 ? new Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY) : new Intent(Settings.ACTION_DATA_ROAMING_SETTINGS)),
-            new Intent(Settings.ACTION_DATA_ROAMING_SETTINGS));
-        tile(r1, R.drawable.qs_bluetooth, "Bluetooth", btOn, () -> open(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)), new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
-        tile(r1, R.drawable.qs_flashlight, "Linterna", torchOn, () -> {
-            if (torchId == null) return;
-            try { cams.setTorchMode(torchId, !torchOn); } catch (Exception ignored) {}
-        }, null);
-        tile(r1, R.drawable.qs_rotate, "Rotación", rot, () -> {
-            if (!Settings.System.canWrite(this)) { open(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, android.net.Uri.parse("package:" + getPackageName()))); return; }
-            Settings.System.putInt(getContentResolver(), Settings.System.ACCELEROMETER_ROTATION, rot ? 0 : 1); build();
-        }, new Intent(Settings.ACTION_DISPLAY_SETTINGS));
-        tile(r2, ring ? R.drawable.qs_bell : R.drawable.qs_vibrate, ring ? "Sonido" : "Vibrar", ring, () -> {
-            try { am.setRingerMode(ring ? AudioManager.RINGER_MODE_VIBRATE : AudioManager.RINGER_MODE_NORMAL); } catch (SecurityException ignored) {}
-            build();
-        }, new Intent(Settings.ACTION_SOUND_SETTINGS));
-        tile(r2, R.drawable.qs_dnd, "No molestar", dnd, () -> {
-            if (nl == null) { open(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); return; }
-            nl.requestInterruptionFilter(dnd ? android.service.notification.NotificationListenerService.INTERRUPTION_FILTER_ALL
-                                             : android.service.notification.NotificationListenerService.INTERRUPTION_FILTER_PRIORITY);
-            h.postDelayed(this::build, 300);
-        }, new Intent("android.settings.ZEN_MODE_SETTINGS"));
-        tile(r2, R.drawable.qs_location, "Ubicación", loc, () -> open(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)), new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS));
-        tile(r2, R.drawable.qs_screenshot, "Captura", false, () -> {
-            hide();
-            h.postDelayed(() -> performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT), 450);
-        }, null);
-        tile(r2, R.drawable.qs_settings, "Ajustes", false, () -> open(new Intent(Settings.ACTION_SETTINGS)), null);
-        col.addView(r1); col.addView(r2);
+        switch (id) {
+            case "wifi": {
+                WifiManager wifi = getApplicationContext().getSystemService(WifiManager.class);
+                on = wifi != null && wifi.isWifiEnabled();
+                act = () -> open(Build.VERSION.SDK_INT >= 29 ? new Intent(Settings.Panel.ACTION_WIFI) : new Intent(Settings.ACTION_WIFI_SETTINGS));
+                settings = new Intent(Settings.ACTION_WIFI_SETTINGS); break;
+            }
+            case "data": {
+                try {
+                    android.net.ConnectivityManager cm = getSystemService(android.net.ConnectivityManager.class);
+                    android.net.NetworkCapabilities nc = cm.getNetworkCapabilities(cm.getActiveNetwork());
+                    on = nc != null && nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR);
+                } catch (Exception ignored) {}
+                act = () -> open(Build.VERSION.SDK_INT >= 29 ? new Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY) : new Intent(Settings.ACTION_DATA_ROAMING_SETTINGS));
+                settings = new Intent(Settings.ACTION_DATA_ROAMING_SETTINGS); break;
+            }
+            case "bluetooth": {
+                BluetoothManager bm = getSystemService(BluetoothManager.class);
+                BluetoothAdapter ba = bm == null ? null : bm.getAdapter();
+                try { on = ba != null && ba.isEnabled(); } catch (SecurityException ignored) {}
+                act = () -> open(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
+                settings = new Intent(Settings.ACTION_BLUETOOTH_SETTINGS); break;
+            }
+            case "torch":
+                on = torchOn;
+                act = () -> { if (torchId == null) return; try { cams.setTorchMode(torchId, !torchOn); } catch (Exception ignored) {} };
+                break;
+            case "rotate": {
+                boolean rot = Settings.System.getInt(getContentResolver(), Settings.System.ACCELEROMETER_ROTATION, 0) == 1;
+                on = rot;
+                act = () -> {
+                    if (!Settings.System.canWrite(this)) { open(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, android.net.Uri.parse("package:" + getPackageName()))); return; }
+                    Settings.System.putInt(getContentResolver(), Settings.System.ACCELEROMETER_ROTATION, rot ? 0 : 1); build();
+                };
+                settings = new Intent(Settings.ACTION_DISPLAY_SETTINGS); break;
+            }
+            case "sound": {
+                AudioManager am = getSystemService(AudioManager.class);
+                boolean ring = am.getRingerMode() == AudioManager.RINGER_MODE_NORMAL;
+                on = ring; label = ring ? "Sonido" : "Vibrar"; res = ring ? R.drawable.qs_bell : R.drawable.qs_vibrate;
+                act = () -> { try { am.setRingerMode(ring ? AudioManager.RINGER_MODE_VIBRATE : AudioManager.RINGER_MODE_NORMAL); } catch (SecurityException ignored) {} build(); };
+                settings = new Intent(Settings.ACTION_SOUND_SETTINGS); break;
+            }
+            case "dnd": {
+                boolean dnd = nl != null && nl.getCurrentInterruptionFilter() > android.service.notification.NotificationListenerService.INTERRUPTION_FILTER_ALL;
+                on = dnd;
+                act = () -> {
+                    if (nl == null) { open(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); return; }
+                    nl.requestInterruptionFilter(dnd ? android.service.notification.NotificationListenerService.INTERRUPTION_FILTER_ALL
+                                                     : android.service.notification.NotificationListenerService.INTERRUPTION_FILTER_PRIORITY);
+                    h.postDelayed(this::build, 300);
+                };
+                settings = new Intent("android.settings.ZEN_MODE_SETTINGS"); break;
+            }
+            case "location":
+                on = Build.VERSION.SDK_INT >= 28 && getSystemService(android.location.LocationManager.class).isLocationEnabled();
+                act = () -> open(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS));
+                settings = new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS); break;
+            case "screenshot":
+                act = () -> { hide(); h.postDelayed(() -> performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT), 450); };
+                break;
+            case "settings":
+                act = () -> open(new Intent(Settings.ACTION_SETTINGS)); break;
+            case "airplane":
+                on = Settings.Global.getInt(getContentResolver(), Settings.Global.AIRPLANE_MODE_ON, 0) == 1;
+                act = () -> open(new Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS));
+                break;
+            case "hotspot": {
+                Intent t = new Intent().setClassName("com.android.settings", "com.android.settings.TetherSettings");
+                act = () -> { try { startActivity(new Intent(t).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); hide(); } catch (Exception e) { open(new Intent(Settings.ACTION_WIRELESS_SETTINGS)); } };
+                break;
+            }
+            case "battery": {
+                PowerManager pm = getSystemService(PowerManager.class);
+                on = pm != null && pm.isPowerSaveMode();
+                act = () -> open(new Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS));
+                break;
+            }
+            case "lock":
+                act = () -> { hide(); h.postDelayed(() -> performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN), 300); };
+                break;
+            case "power":
+                act = () -> { hide(); h.postDelayed(() -> performGlobalAction(GLOBAL_ACTION_POWER_DIALOG), 300); };
+                break;
+            case "luma":
+                on = BrightnessService.running;
+                act = () -> {
+                    if (!Settings.System.canWrite(this)) { open(new Intent(this, MainActivity.class)); return; }
+                    try { BrightnessService.setEnabled(this, !BrightnessService.running); } catch (RuntimeException ignored) {}
+                    h.postDelayed(this::build, 400);
+                };
+                settings = new Intent(this, MainActivity.class); break;
+            case "clima":
+                act = () -> {
+                    Intent li = getPackageManager().getLaunchIntentForPackage("com.lumacontrol.clima");
+                    if (li == null) Toast.makeText(this, "Luma Clima no está instalada", Toast.LENGTH_SHORT).show(); else open(li);
+                };
+                break;
+            default: return;
+        }
+        tile(row, res, label, on, act, settings, cols);
     }
-    private static int NotificationListener_ALL() { return android.service.notification.NotificationListenerService.INTERRUPTION_FILTER_ALL; }
 
-    private ImageView icon(int res, int color, int size) {
-        ImageView iv = new ImageView(this); iv.setImageResource(res); iv.setColorFilter(color); iv.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        iv.setLayoutParams(new LinearLayout.LayoutParams(dp(size), dp(size)));
-        return iv;
-    }
-
-    /** Round Samsung-style tile with a label; long press opens the related settings. */
-    private void tile(LinearLayout row, int res, String label, boolean on, Runnable act, Intent settings) {
+    /** Round (or rounded-square) tile with a label; long press opens the related settings. */
+    private void tile(LinearLayout row, int res, String label, boolean on, Runnable act, Intent settings, int cols) {
+        boolean square = prefs().getInt("tileShape", 0) == 1;
+        boolean labels = prefs().getBoolean("tileLabels", true);
+        int size = cols >= 6 ? 46 : 52;
         LinearLayout cell = new LinearLayout(this); cell.setOrientation(LinearLayout.VERTICAL); cell.setGravity(Gravity.CENTER_HORIZONTAL);
         FrameLayout circle = new FrameLayout(this);
-        GradientDrawable d = new GradientDrawable(); d.setShape(GradientDrawable.OVAL);
-        if (on) d.setColors(new int[]{0xffc4f5cd, 0xffa9e7b5}); else { d.setColor(0x26ffffff); d.setStroke(dp(1), 0x33ffffff); }
+        GradientDrawable d = new GradientDrawable();
+        if (square) d.setCornerRadius(dp(16)); else d.setShape(GradientDrawable.OVAL);
+        if (on) d.setColor(acc); else { d.setColor(0x26ffffff); d.setStroke(dp(1), 0x33ffffff); }
         circle.setBackground(d);
-        ImageView iv = icon(res, on ? ON_TEXT : FG, 24);
-        circle.addView(iv, new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
-        circle.setOnClickListener(v -> act.run());
+        circle.addView(icon(res, on ? onAcc : FG, 24), new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
+        circle.setOnClickListener(v -> { v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); act.run(); });
         if (settings != null) circle.setOnLongClickListener(v -> { open(settings); return true; });
-        cell.addView(circle, new LinearLayout.LayoutParams(dp(52), dp(52)));
-        TextView t = text(label, 11, on ? FG : MUTED, false); t.setSingleLine(true); t.setGravity(Gravity.CENTER); t.setPadding(0, dp(4), 0, dp(6));
-        cell.addView(t, new LinearLayout.LayoutParams(-1, -2));
+        cell.addView(circle, new LinearLayout.LayoutParams(dp(size), dp(size)));
+        if (labels) {
+            TextView t = text(label, 11, on ? FG : MUTED, false); t.setSingleLine(true); t.setEllipsize(TextUtils.TruncateAt.END);
+            t.setGravity(Gravity.CENTER); t.setPadding(dp(2), dp(4), dp(2), dp(6));
+            cell.addView(t, new LinearLayout.LayoutParams(-1, -2));
+        } else cell.setPadding(0, 0, 0, dp(8));
         row.addView(cell, new LinearLayout.LayoutParams(0, -2, 1));
     }
 
     private void brightness() {
-        SharedPreferences p = getSharedPreferences(BrightnessService.PREF, MODE_PRIVATE);
+        SharedPreferences p = prefs();
         LinearLayout c = card(); c.setOrientation(LinearLayout.HORIZONTAL); c.setGravity(Gravity.CENTER_VERTICAL);
-        c.setPadding(dp(16), dp(6), dp(8), dp(6));
-        c.addView(text("☀", 18, FG, false));
+        c.setPadding(dp(14), dp(6), dp(8), dp(6));
+        c.addView(icon(R.drawable.qs_sun, acc, 22));
         SeekBar bar = new SeekBar(this); bar.setMax(100);
         int pct = Curve.toPercent(Settings.System.getInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 128));
         bar.setProgress(pct);
-        bar.setProgressTintList(android.content.res.ColorStateList.valueOf(ACCENT));
+        bar.setProgressTintList(android.content.res.ColorStateList.valueOf(acc));
         bar.setThumbTintList(android.content.res.ColorStateList.valueOf(0xffffffff));
         bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x55ffffff));
+        TextView pctT = text(pct + "%", 13, MUTED, false); pctT.setGravity(Gravity.CENTER);
         boolean auto = p.getInt("mode", 0) == 0 && BrightnessService.running;
-        TextView a = text("A", 15, auto ? ON_TEXT : FG, true); a.setGravity(Gravity.CENTER);
+        TextView a = text("A", 15, auto ? onAcc : FG, true); a.setGravity(Gravity.CENTER);
         GradientDrawable ad = new GradientDrawable(); ad.setShape(GradientDrawable.OVAL);
-        if (auto) ad.setColor(ACCENT); else { ad.setColor(0x26ffffff); ad.setStroke(dp(1), 0x33ffffff); }
+        if (auto) ad.setColor(acc); else { ad.setColor(0x26ffffff); ad.setStroke(dp(1), 0x33ffffff); }
         a.setBackground(ad);
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar s, int v, boolean user) {
                 if (!user) return;
+                pctT.setText(v + "%");
                 p.edit().putInt("mode", 1).putInt("fixed", v).apply();
                 BrightnessService.jump = v;
                 if (Settings.System.canWrite(PanelService.this)) {
@@ -364,6 +547,7 @@ public class PanelService extends AccessibilityService {
             @Override public void onStopTrackingTouch(SeekBar s) { build(); LumaWidget.update(PanelService.this); }
         });
         c.addView(bar, new LinearLayout.LayoutParams(0, dp(44), 1));
+        c.addView(pctT, new LinearLayout.LayoutParams(dp(40), -2));
         a.setOnClickListener(v -> {
             boolean nowAuto = !(p.getInt("mode", 0) == 0 && BrightnessService.running);
             p.edit().putInt("mode", nowAuto ? 0 : 1).putInt("fixed", Curve.toPercent(Settings.System.getInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 128))).apply();
@@ -388,19 +572,19 @@ public class PanelService extends AccessibilityService {
         PlaybackState st = mc.getPlaybackState();
         boolean playing = st != null && st.getState() == PlaybackState.STATE_PLAYING;
         LinearLayout outer = card(); outer.setPadding(dp(12), dp(10), dp(8), dp(8));
+        outer.setBackground(solid(cardBg, 22));
         LinearLayout c = new LinearLayout(this); c.setGravity(Gravity.CENTER_VERTICAL); outer.addView(c);
         Bitmap art = md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
         if (art == null) art = md.getBitmap(MediaMetadata.METADATA_KEY_ART);
         if (art != null) {
             ImageView iv = new ImageView(this); iv.setImageBitmap(art); iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            iv.setClipToOutline(true);
-            iv.setOutlineProvider(new ViewOutlineProvider() { @Override public void getOutline(View v, Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), dp(10)); } });
+            round(iv, 10);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(48), dp(48)); lp.rightMargin = dp(12); c.addView(iv, lp);
         }
         LinearLayout info = new LinearLayout(this); info.setOrientation(LinearLayout.VERTICAL);
-        TextView title = text(String.valueOf(md.getString(MediaMetadata.METADATA_KEY_TITLE)), 15, FG, true); title.setSingleLine(true); title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        TextView title = text(String.valueOf(md.getString(MediaMetadata.METADATA_KEY_TITLE)), 15, FG, true); title.setSingleLine(true); title.setEllipsize(TextUtils.TruncateAt.END);
         String artist = md.getString(MediaMetadata.METADATA_KEY_ARTIST);
-        TextView sub = text(artist == null ? appName(mc.getPackageName()) : artist, 13, MUTED, false); sub.setSingleLine(true); sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        TextView sub = text(artist == null ? appName(mc.getPackageName()) : artist, 13, MUTED, false); sub.setSingleLine(true); sub.setEllipsize(TextUtils.TruncateAt.END);
         info.addView(title); info.addView(sub);
         info.setOnClickListener(v -> { PendingIntent pi = mc.getSessionActivity(); if (pi != null) { send(pi); hide(); } });
         c.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
@@ -413,7 +597,7 @@ public class PanelService extends AccessibilityService {
         if (dur > 0) {
             LinearLayout sr = new LinearLayout(this); sr.setGravity(Gravity.CENTER_VERTICAL); sr.setPadding(0, dp(4), dp(6), 0);
             SeekBar sb = new SeekBar(this); sb.setMax((int) (dur / 1000));
-            sb.setProgressTintList(android.content.res.ColorStateList.valueOf(ACCENT));
+            sb.setProgressTintList(android.content.res.ColorStateList.valueOf(acc));
             sb.setThumbTintList(android.content.res.ColorStateList.valueOf(0xffffffff));
             sb.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x55ffffff));
             TextView tt = text("", 11, MUTED, false);
@@ -443,14 +627,9 @@ public class PanelService extends AccessibilityService {
     }
     private void mediaBtn(LinearLayout c, int res, Runnable r) {
         FrameLayout b = new FrameLayout(this);
-        b.addView(icon(res, ACCENT, 28), new FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER));
+        b.addView(icon(res, acc, 28), new FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER));
         b.setOnClickListener(v -> { r.run(); h.postDelayed(this::build, 400); });
         c.addView(b, new LinearLayout.LayoutParams(dp(44), dp(44)));
-    }
-
-    private String appName(String pkg) {
-        try { PackageManager pm = getPackageManager(); return pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString(); }
-        catch (PackageManager.NameNotFoundException e) { return pkg; }
     }
 
     // ---------- notifications ----------
@@ -458,6 +637,7 @@ public class PanelService extends AccessibilityService {
 
     private void notifications() {
         NotifListener nl = NotifListener.instance;
+        SharedPreferences p = prefs();
         if (nl == null) {
             LinearLayout c = card(); c.setPadding(dp(16), dp(14), dp(16), dp(14));
             c.addView(text("Activa el acceso a notificaciones de Luma para verlas aquí.", 14, FG, false));
@@ -466,14 +646,17 @@ public class PanelService extends AccessibilityService {
         }
         StatusBarNotification[] all;
         try { all = nl.getActiveNotifications(); } catch (Exception e) { all = null; }
-        long last = prefs().getLong("lastCheck", 0);
+        long last = p.getBoolean("newEarlier", true) ? p.getLong("lastCheck", 0) : 0;
+        Set<String> muted = p.getStringSet("mutedApps", Collections.emptySet());
         List<StatusBarNotification> calls = new ArrayList<>(), running = new ArrayList<>(), fresh = new ArrayList<>(), old = new ArrayList<>();
         if (all != null) for (StatusBarNotification s : all) {
+            if (pendingGone.contains(s.getKey())) continue;
             Notification n = s.getNotification();
             if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) continue;
             if (n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION)) continue; // shown by the media card
             boolean ongoing = (n.flags & (Notification.FLAG_ONGOING_EVENT | Notification.FLAG_FOREGROUND_SERVICE)) != 0 || !s.isClearable();
             if (Notification.CATEGORY_CALL.equals(n.category) && ongoing) { calls.add(s); continue; }
+            if (muted.contains(s.getPackageName())) continue;
             if (ongoing) { running.add(s); continue; }
             if (s.getPackageName().equals(getPackageName())) continue;
             if (n.extras.getCharSequence(Notification.EXTRA_TITLE) == null && n.extras.getCharSequence(Notification.EXTRA_TEXT) == null) continue;
@@ -483,52 +666,93 @@ public class PanelService extends AccessibilityService {
         calls.sort(newest); running.sort(newest); fresh.sort(newest); old.sort(newest);
 
         for (StatusBarNotification c : calls) callCard(c);
-        media();
+        if (p.getBoolean("showMedia", true)) media();
 
         if (fresh.isEmpty() && old.isEmpty()) {
-            TextView t = text(running.isEmpty() ? "Sin notificaciones" : "Nada nuevo", 14, MUTED, false); t.setGravity(Gravity.CENTER); t.setPadding(0, dp(24), 0, dp(8));
-            col.addView(t, new LinearLayout.LayoutParams(-1, -2));
+            LinearLayout empty = new LinearLayout(this); empty.setOrientation(LinearLayout.VERTICAL); empty.setGravity(Gravity.CENTER); empty.setPadding(0, dp(26), 0, dp(10));
+            TextView big = text("✓", 26, acc, false); big.setGravity(Gravity.CENTER);
+            empty.addView(big);
+            TextView t = text("Todo al día", 15, FG, true); t.setGravity(Gravity.CENTER); empty.addView(t);
+            col.addView(empty, new LinearLayout.LayoutParams(-1, -2));
         }
-        if (!fresh.isEmpty()) { section("Nuevas · " + fresh.size()); stacks(fresh, nl, false); }
-        if (!old.isEmpty()) { section("Anteriores"); stacks(old, nl, true); }
-        if (!running.isEmpty()) runningPill(running, nl);
+        boolean split = p.getBoolean("newEarlier", true) && last > 0;
+        if (!fresh.isEmpty()) { section(split ? "NUEVAS · " + fresh.size() : "NOTIFICACIONES", fresh, nl); stacks(fresh, nl, false); }
+        if (!old.isEmpty()) { section(fresh.isEmpty() && !split ? "NOTIFICACIONES" : "ANTERIORES", old, nl); stacks(old, nl, split); }
+        if (!running.isEmpty() && p.getInt("runningMode", 0) == 0) runningPill(running, nl);
+
+        LinearLayout foot = new LinearLayout(this); foot.setGravity(Gravity.CENTER_VERTICAL); foot.setPadding(dp(4), dp(10), dp(4), 0);
+        TextView hist = pill("Historial", FG);
+        hist.setOnClickListener(v -> history());
+        foot.addView(hist);
+        foot.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
         if (!fresh.isEmpty() || !old.isEmpty()) {
-            LinearLayout foot = new LinearLayout(this); foot.setGravity(Gravity.END); foot.setPadding(0, dp(8), dp(4), 0);
-            TextView settings = text("Ajustes de notificaciones", 14, FG, false); settings.setPadding(dp(12), dp(8), dp(12), dp(8));
-            settings.setOnClickListener(v -> open(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
-            TextView clear = text("Borrar todo", 14, ACCENT, true); clear.setPadding(dp(12), dp(8), dp(12), dp(8));
-            clear.setOnClickListener(v -> { try { nl.cancelAllNotifications(); } catch (Exception ignored) {} });
-            foot.addView(settings); foot.addView(clear);
-            col.addView(foot);
+            List<StatusBarNotification> everything = new ArrayList<>(fresh); everything.addAll(old);
+            TextView clear = pill("Borrar todo", acc);
+            clear.setOnClickListener(v -> dismissAll(everything));
+            foot.addView(clear);
         }
+        col.addView(foot);
+    }
+
+    private TextView pill(String label, int color) {
+        TextView t = text(label, 13, color, true); t.setPadding(dp(14), dp(7), dp(14), dp(7));
+        t.setBackground(solid(0x1fffffff, 16));
+        return t;
+    }
+
+    /** Uppercase section title with its own "Borrar" pill on the right (Chronotif style). */
+    private void section(String title, List<StatusBarNotification> items, NotifListener nl) {
+        LinearLayout r = new LinearLayout(this); r.setGravity(Gravity.CENTER_VERTICAL); r.setPadding(dp(6), dp(16), 0, dp(2));
+        TextView t = text(title, 12, MUTED, true); t.setLetterSpacing(0.08f);
+        r.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        boolean any = false; for (StatusBarNotification s : items) if (s.isClearable()) { any = true; break; }
+        if (any) {
+            TextView c = pill("Borrar", FG); c.setTextSize(12); c.setPadding(dp(12), dp(4), dp(12), dp(4));
+            c.setOnClickListener(v -> dismissAll(items));
+            r.addView(c);
+        }
+        col.addView(r);
     }
 
     /**
-     * Newest first. Neighbouring cards from one app within 30 min fold into a stack,
+     * Newest first. Neighbouring cards from one app within the grouping window fold into a stack,
      * so an older one never sits above a newer one from another app.
      */
     private void stacks(List<StatusBarNotification> items, NotifListener nl, boolean dim) {
-        LinearLayout c = card();
-        if (dim) c.setAlpha(0.8f);
-        boolean first = true;
+        long window = prefs().getInt("stackMin", 30) * 60_000L;
         for (int i = 0; i < items.size(); ) {
             StatusBarNotification top = items.get(i);
             int j = i + 1;
             while (j < items.size() && items.get(j).getPackageName().equals(top.getPackageName())
-                && top.getPostTime() - items.get(j).getPostTime() <= STACK_WINDOW) j++;
-            List<StatusBarNotification> stack = items.subList(i, j);
+                && top.getPostTime() - items.get(j).getPostTime() <= window) j++;
+            List<StatusBarNotification> stack = new ArrayList<>(items.subList(i, j));
             String key = top.getKey();
             boolean open = stack.size() == 1 || openGroups.contains(key);
+            LinearLayout group = new LinearLayout(this); group.setOrientation(LinearLayout.VERTICAL);
+            if (dim) group.setAlpha(0.72f);
+            LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(-1, -2); glp.topMargin = dp(8);
+            group.setTag(key);
+            col.addView(group, glp);
             for (int k = 0; k < (open ? stack.size() : 1); k++) {
-                if (!first) { View d = new View(this); d.setBackgroundColor(0x1fffffff); c.addView(d, new LinearLayout.LayoutParams(-1, 1)); }
-                first = false;
-                c.addView(item(stack.get(k), nl, dim));
+                View card = item(stack.get(k), nl, dim, open ? 0 : stack.size() - 1);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); if (k > 0) lp.topMargin = dp(4);
+                group.addView(card, lp);
             }
             if (stack.size() > 1) {
-                TextView more = text(open ? "Mostrar menos" : "+" + (stack.size() - 1) + " más de " + appName(top.getPackageName()), 13, ACCENT, true);
-                more.setPadding(dp(14), dp(2), dp(14), dp(10));
+                if (!open) {
+                    // Two thin "cards behind" so it reads as a pile.
+                    for (int g = 1; g <= Math.min(2, stack.size() - 1); g++) {
+                        View ghost = new View(this);
+                        GradientDrawable gd = new GradientDrawable(); gd.setColor(g == 1 ? 0x17ffffff : 0x0dffffff);
+                        float r = dp(14); gd.setCornerRadii(new float[]{0, 0, 0, 0, r, r, r, r}); ghost.setBackground(gd);
+                        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(6)); lp.leftMargin = lp.rightMargin = dp(10 * g);
+                        group.addView(ghost, lp);
+                    }
+                }
+                TextView more = text(open ? "Mostrar menos" : "+" + (stack.size() - 1) + " más de " + appName(top.getPackageName()), 12, acc, true);
+                more.setPadding(dp(14), dp(6), dp(14), dp(2));
                 more.setOnClickListener(v -> { if (openGroups.contains(key)) openGroups.remove(key); else openGroups.add(key); build(); });
-                c.addView(more);
+                group.addView(more);
             }
             i = j;
         }
@@ -537,16 +761,14 @@ public class PanelService extends AccessibilityService {
     /** Downloads, navigation, services, connected devices: folded behind an "N en curso" pill. */
     private void runningPill(List<StatusBarNotification> running, NotifListener nl) {
         TextView pill = text((runningOpen ? "▴  " : "▾  ") + running.size() + " en curso", 13, FG, true);
-        pill.setPadding(dp(16), dp(8), dp(16), dp(8)); pill.setBackground(glass(18));
+        pill.setPadding(dp(16), dp(8), dp(16), dp(8)); pill.setBackground(solid(0x1fffffff, 18));
         pill.setOnClickListener(v -> { runningOpen = !runningOpen; build(); });
         LinearLayout wrap = new LinearLayout(this); wrap.setGravity(Gravity.CENTER); wrap.setPadding(0, dp(14), 0, 0);
         wrap.addView(pill); col.addView(wrap, new LinearLayout.LayoutParams(-1, -2));
-        if (runningOpen) {
-            LinearLayout c = card(); c.setAlpha(0.85f);
-            for (int i = 0; i < running.size(); i++) {
-                if (i > 0) { View d = new View(this); d.setBackgroundColor(0x1fffffff); c.addView(d, new LinearLayout.LayoutParams(-1, 1)); }
-                c.addView(item(running.get(i), nl, true));
-            }
+        if (runningOpen) for (StatusBarNotification s : running) {
+            View v = item(s, nl, true, 0);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(6);
+            v.setAlpha(0.85f); col.addView(v, lp);
         }
     }
 
@@ -555,7 +777,7 @@ public class PanelService extends AccessibilityService {
         Notification n = s.getNotification();
         LinearLayout c = card(); c.setPadding(dp(16), dp(12), dp(12), dp(12));
         GradientDrawable g = glass(24); g.setColors(new int[]{0x4d4caf7a, 0x264caf7a}); c.setBackground(g);
-        c.addView(text("📞  " + appName(s.getPackageName()), 12, ACCENT, true));
+        c.addView(text("📞  " + appName(s.getPackageName()), 12, acc, true));
         CharSequence t = n.extras.getCharSequence(Notification.EXTRA_TITLE), x = n.extras.getCharSequence(Notification.EXTRA_TEXT);
         if (t != null) c.addView(text(t, 17, FG, true));
         if (x != null) c.addView(text(x, 13, MUTED, false));
@@ -567,19 +789,99 @@ public class PanelService extends AccessibilityService {
         c.setOnClickListener(v -> { send(n.contentIntent); hide(); });
     }
 
-    // ---------- press-and-hold preview ----------
-    private void preview(StatusBarNotification s, NotifListener nl) {
-        if (panel == null) return;
-        Notification n = s.getNotification(); Bundle x = n.extras;
+    // ---------- dismiss with undo ----------
+    private void dismiss(StatusBarNotification s) {
+        if (!s.isClearable()) { Toast.makeText(this, "Esta notificación no se puede descartar", Toast.LENGTH_SHORT).show(); return; }
+        pendingGone.add(s.getKey());
+        showUndo(pendingGone.size() == 1 ? "Notificación descartada" : pendingGone.size() + " descartadas");
+        build();
+    }
+    private void dismissAll(List<StatusBarNotification> items) {
+        int n = 0;
+        for (StatusBarNotification s : items) if (s.isClearable()) { pendingGone.add(s.getKey()); n++; }
+        if (n == 0) return;
+        // Cascade out the visible cards, then rebuild.
+        int delay = 0;
+        for (int i = 0; i < col.getChildCount(); i++) {
+            View v = col.getChildAt(i);
+            if (v.getTag() instanceof String && pendingGone.contains((String) v.getTag())) {
+                v.animate().translationX(v.getWidth()).alpha(0f).setStartDelay(delay).setDuration(160).start();
+                delay += 30;
+            }
+        }
+        showUndo(pendingGone.size() + (pendingGone.size() == 1 ? " descartada" : " descartadas"));
+        h.postDelayed(this::build, Math.min(500, delay + 180));
+    }
+    private void showUndo(String msg) {
+        if (panel == null) { commitPending(); return; }
+        if (snack != null) panel.removeView(snack);
+        LinearLayout bar = new LinearLayout(this); bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(18), dp(4), dp(6), dp(4)); bar.setBackground(solid(0xf2263241, 18)); bar.setClickable(true);
+        bar.addView(text(msg, 14, FG, false), new LinearLayout.LayoutParams(0, -2, 1));
+        TextView undo = text("Deshacer", 14, acc, true); undo.setPadding(dp(14), dp(12), dp(14), dp(12));
+        undo.setOnClickListener(v -> { h.removeCallbacks(commit); pendingGone.clear(); hideSnack(); build(); });
+        bar.addView(undo);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM); lp.leftMargin = lp.rightMargin = dp(16); lp.bottomMargin = dp(28);
+        panel.addView(bar, lp);
+        bar.setTranslationY(dp(80)); bar.animate().translationY(0).setDuration(180).start();
+        snack = bar;
+        h.removeCallbacks(commit); h.postDelayed(commit, 4000);
+    }
+    private void hideSnack() {
+        View s = snack; snack = null;
+        if (s != null && panel != null) { FrameLayout p = panel; s.animate().alpha(0f).setDuration(150).withEndAction(() -> p.removeView(s)).start(); }
+    }
+    private void commitPending() {
+        h.removeCallbacks(commit);
+        NotifListener nl = NotifListener.instance;
+        if (nl != null) for (String k : pendingGone) { try { nl.cancelNotification(k); } catch (Exception ignored) {} }
+        pendingGone.clear();
+        hideSnack();
+    }
+    private void snooze(StatusBarNotification s, long ms, String label) {
+        NotifListener nl = NotifListener.instance;
+        if (nl == null) return;
+        try { nl.snoozeNotification(s.getKey(), ms); Toast.makeText(this, "Pospuesta " + label, Toast.LENGTH_SHORT).show(); }
+        catch (Exception e) { Toast.makeText(this, "No se pudo posponer", Toast.LENGTH_SHORT).show(); }
+        h.postDelayed(this::build, 250);
+    }
+    private void muteApp(String pkg) {
+        Set<String> m = new HashSet<>(prefs().getStringSet("mutedApps", Collections.emptySet()));
+        m.add(pkg);
+        prefs().edit().putStringSet("mutedApps", m).apply();
+        Toast.makeText(this, appName(pkg) + " oculta del panel · puedes mostrarla en Personalizar", Toast.LENGTH_LONG).show();
+    }
+
+    // ---------- overlays (preview, history) ----------
+    private LinearLayout sheet() {
         FrameLayout ov = new FrameLayout(this); ov.setBackgroundColor(0xa6000000);
         ov.setOnClickListener(v -> closePreview());
         ScrollView sv = new ScrollView(this);
         LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setClickable(true);
-        GradientDrawable g = glass(26); g.setColors(new int[]{0xf01d2a37, 0xf0141d27}); c.setBackground(g);
+        GradientDrawable g = glass(26); g.setColors(new int[]{0xf51d2a37, 0xf5141d27}); c.setBackground(g);
         c.setPadding(dp(18), dp(16), dp(18), dp(14));
-        c.addView(text(appName(s.getPackageName()) + "  ·  " + DateUtils.getRelativeTimeSpanString(s.getPostTime(), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE), 12, ACCENT, true));
+        sv.addView(c);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER); lp.leftMargin = lp.rightMargin = dp(16); lp.topMargin = lp.bottomMargin = dp(40);
+        ov.addView(sv, lp);
+        panel.addView(ov, new FrameLayout.LayoutParams(-1, -1));
+        preview = ov;
+        ov.setAlpha(0f); sv.setScaleX(0.94f); sv.setScaleY(0.94f);
+        ov.animate().alpha(1f).setDuration(150).start();
+        sv.animate().scaleX(1f).scaleY(1f).setDuration(180).start();
+        return c;
+    }
+
+    private void preview(StatusBarNotification s, NotifListener nl) {
+        if (panel == null) return;
+        Notification n = s.getNotification(); Bundle x = n.extras;
+        LinearLayout c = sheet();
+        LinearLayout head = new LinearLayout(this); head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(appBadge(s, 28));
+        TextView an = text("  " + appName(s.getPackageName()) + "  ·  " + ago(s.getPostTime()), 13, acc, true);
+        head.addView(an);
+        c.addView(head);
         CharSequence title = x.getCharSequence(Notification.EXTRA_TITLE);
-        if (title != null) { TextView t = text(title, 19, FG, true); t.setPadding(0, dp(6), 0, dp(4)); c.addView(t); }
+        if (title != null) { TextView t = text(title, 19, FG, true); t.setPadding(0, dp(8), 0, dp(4)); c.addView(t); }
         android.os.Parcelable[] msgs = x.getParcelableArray(Notification.EXTRA_MESSAGES);
         if (msgs != null && msgs.length > 0) {
             for (int k = Math.max(0, msgs.length - 10); k < msgs.length; k++) {
@@ -592,8 +894,8 @@ public class PanelService extends AccessibilityService {
                 }
                 LinearLayout bubble = new LinearLayout(this); bubble.setOrientation(LinearLayout.VERTICAL);
                 bubble.setPadding(dp(12), dp(8), dp(12), dp(8));
-                GradientDrawable bd = new GradientDrawable(); bd.setCornerRadius(dp(14)); bd.setColor(0x1fffffff); bubble.setBackground(bd);
-                if (who != null) bubble.addView(text(who, 12, ACCENT, true));
+                bubble.setBackground(solid(0x1fffffff, 14));
+                if (who != null) bubble.addView(text(who, 12, acc, true));
                 CharSequence body = m.getCharSequence("text");
                 if (body != null) bubble.addView(text(body, 15, FG, false));
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2); lp.topMargin = dp(6); c.addView(bubble, lp);
@@ -603,31 +905,39 @@ public class PanelService extends AccessibilityService {
             if (body == null) body = x.getCharSequence(Notification.EXTRA_TEXT);
             if (body != null) c.addView(text(body, 15, 0xffdde6ec, false));
         }
-        Bitmap pic = null;
         Object o = x.get(Notification.EXTRA_PICTURE);
-        if (o instanceof Bitmap) pic = (Bitmap) o;
-        if (pic != null) {
-            ImageView iv = new ImageView(this); iv.setImageBitmap(pic); iv.setAdjustViewBounds(true);
-            iv.setClipToOutline(true);
-            iv.setOutlineProvider(new ViewOutlineProvider() { @Override public void getOutline(View v, Outline ol) { ol.setRoundRect(0, 0, v.getWidth(), v.getHeight(), dp(14)); } });
+        if (o instanceof Bitmap) {
+            ImageView iv = new ImageView(this); iv.setImageBitmap((Bitmap) o); iv.setAdjustViewBounds(true);
+            round(iv, 14);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(10); c.addView(iv, lp);
         }
         LinearLayout acts = new LinearLayout(this); acts.setPadding(0, dp(8), 0, 0);
         Notification.Action reply = replyAction(n);
-        if (reply != null) actionChip(acts, "↩ Responder", ACCENT, () -> { closePreview(); replyKey = s.getKey(); build(); });
+        if (reply != null) actionChip(acts, "↩ Responder", acc, () -> { closePreview(); replyKey = s.getKey(); build(); });
         if (n.actions != null) for (Notification.Action a : n.actions) {
             if (a == reply || a.title == null) continue;
-            actionChip(acts, a.title.toString(), ACCENT, () -> { send(a.actionIntent); closePreview(); });
+            actionChip(acts, a.title.toString(), acc, () -> { send(a.actionIntent); closePreview(); });
         }
         if (acts.getChildCount() > 0) { HorizontalScrollView hs = new HorizontalScrollView(this); hs.setHorizontalScrollBarEnabled(false); hs.addView(acts); c.addView(hs); }
+
+        // Snooze + hide app (Chronotif-style extras).
+        LinearLayout more = new LinearLayout(this); more.setPadding(0, dp(6), 0, 0);
+        if (s.isClearable()) {
+            actionChip(more, "⏰ 15 min", FG, () -> { closePreview(); snooze(s, 15 * 60_000L, "15 min"); });
+            actionChip(more, "⏰ 1 h", FG, () -> { closePreview(); snooze(s, 60 * 60_000L, "1 h"); });
+            actionChip(more, "⏰ 3 h", FG, () -> { closePreview(); snooze(s, 3 * 60 * 60_000L, "3 h"); });
+        }
+        actionChip(more, "🙈 Ocultar app", FG, () -> { muteApp(s.getPackageName()); closePreview(); });
+        HorizontalScrollView hs2 = new HorizontalScrollView(this); hs2.setHorizontalScrollBarEnabled(false); hs2.addView(more); c.addView(hs2);
+
         LinearLayout btns = new LinearLayout(this); btns.setGravity(Gravity.END); btns.setPadding(0, dp(12), 0, 0);
         if (s.isClearable()) {
             TextView d = text("Descartar", 15, FG, false); d.setPadding(dp(14), dp(8), dp(14), dp(8));
-            d.setOnClickListener(v -> { try { nl.cancelNotification(s.getKey()); } catch (Exception ignored) {} closePreview(); });
+            d.setOnClickListener(v -> { closePreviewNow(); dismiss(s); });
             btns.addView(d);
         }
-        TextView op = text("Abrir", 15, ON_TEXT, true); op.setPadding(dp(18), dp(8), dp(18), dp(8));
-        GradientDrawable od = new GradientDrawable(); od.setCornerRadius(dp(18)); od.setColor(ACCENT); op.setBackground(od);
+        TextView op = text("Abrir", 15, onAcc, true); op.setPadding(dp(18), dp(8), dp(18), dp(8));
+        op.setBackground(solid(acc, 18));
         op.setOnClickListener(v -> {
             send(n.contentIntent);
             if ((n.flags & Notification.FLAG_AUTO_CANCEL) != 0) { try { nl.cancelNotification(s.getKey()); } catch (Exception ignored) {} }
@@ -635,19 +945,65 @@ public class PanelService extends AccessibilityService {
         });
         btns.addView(op);
         c.addView(btns);
-        sv.addView(c);
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER); lp.leftMargin = lp.rightMargin = dp(16); lp.topMargin = lp.bottomMargin = dp(40);
-        ov.addView(sv, lp);
-        panel.addView(ov, new FrameLayout.LayoutParams(-1, -1));
-        preview = ov;
-        ov.setAlpha(0f); sv.setScaleX(0.94f); sv.setScaleY(0.94f);
-        ov.animate().alpha(1f).setDuration(150).start();
-        sv.animate().scaleX(1f).scaleY(1f).setDuration(180).start();
     }
+
+    /** Local history of what arrived, even if already cleared. */
+    private void history() {
+        if (panel == null) return;
+        LinearLayout c = sheet();
+        LinearLayout head = new LinearLayout(this); head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(icon(R.drawable.qs_history, acc, 22));
+        TextView t = text("  Historial", 19, FG, true); head.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView clear = pill("Vaciar", FG);
+        clear.setOnClickListener(v -> { NotifListener.hist(this).edit().remove("h").apply(); closePreview(); });
+        head.addView(clear);
+        c.addView(head);
+        JSONArray a;
+        try { a = new JSONArray(NotifListener.hist(this).getString("h", "[]")); } catch (Exception e) { a = new JSONArray(); }
+        if (!prefs().getBoolean("history", true)) {
+            TextView off = text("El historial está desactivado en Personalizar panel.", 14, MUTED, false); off.setPadding(0, dp(12), 0, 0); c.addView(off);
+        } else if (a.length() == 0) {
+            TextView none = text("Aún no hay nada. Aquí verás lo que llegue, aunque lo borres.", 14, MUTED, false); none.setPadding(0, dp(12), 0, 0); c.addView(none);
+        }
+        String lastDay = "";
+        SimpleDateFormat day = new SimpleDateFormat("EEEE d 'de' MMMM", new Locale("es"));
+        SimpleDateFormat hm = new SimpleDateFormat(android.text.format.DateFormat.is24HourFormat(this) ? "HH:mm" : "h:mm a", Locale.getDefault());
+        for (int i = 0; i < Math.min(a.length(), 120); i++) {
+            JSONObject e = a.optJSONObject(i);
+            if (e == null) continue;
+            long w = e.optLong("w");
+            String d = day.format(new Date(w));
+            if (!d.equals(lastDay)) {
+                lastDay = d;
+                TextView dt = text(d.toUpperCase(new Locale("es")), 11, MUTED, true); dt.setLetterSpacing(0.08f); dt.setPadding(dp(2), dp(14), 0, dp(4));
+                c.addView(dt);
+            }
+            String pkg = e.optString("p");
+            LinearLayout r = new LinearLayout(this); r.setGravity(Gravity.CENTER_VERTICAL); r.setPadding(dp(8), dp(8), dp(8), dp(8));
+            r.setBackground(solid(0x14ffffff, 14));
+            r.addView(letterBox(appName(pkg), appColor(null, pkg), 34));
+            LinearLayout b = new LinearLayout(this); b.setOrientation(LinearLayout.VERTICAL); b.setPadding(dp(10), 0, 0, 0);
+            LinearLayout top = new LinearLayout(this);
+            TextView tt = text(e.optString("t").isEmpty() ? appName(pkg) : e.optString("t"), 14, FG, true); tt.setSingleLine(true); tt.setEllipsize(TextUtils.TruncateAt.END);
+            top.addView(tt, new LinearLayout.LayoutParams(0, -2, 1));
+            top.addView(text(hm.format(new Date(w)), 12, MUTED, false));
+            b.addView(top);
+            TextView xx = text(appName(pkg) + (e.optString("x").isEmpty() ? "" : " · " + e.optString("x")), 12, MUTED, false); xx.setMaxLines(2); xx.setEllipsize(TextUtils.TruncateAt.END);
+            b.addView(xx);
+            r.addView(b, new LinearLayout.LayoutParams(0, -2, 1));
+            r.setOnClickListener(v -> { Intent li = getPackageManager().getLaunchIntentForPackage(pkg); if (li != null) open(li); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(4); c.addView(r, lp);
+        }
+    }
+
     private void closePreview() {
         if (preview == null || panel == null) { preview = null; return; }
         View v = preview; preview = null;
         v.animate().alpha(0f).setDuration(120).withEndAction(() -> { if (panel != null) panel.removeView(v); build(); }).start();
+    }
+    private void closePreviewNow() {
+        if (preview != null && panel != null) panel.removeView(preview);
+        preview = null;
     }
 
     private static Notification.Action replyAction(Notification n) {
@@ -664,10 +1020,10 @@ public class PanelService extends AccessibilityService {
         LinearLayout box = new LinearLayout(this); box.setGravity(Gravity.CENTER_VERTICAL); box.setPadding(0, dp(8), 0, dp(2));
         EditText et = new EditText(this);
         et.setHint("Escribe una respuesta…"); et.setHintTextColor(MUTED); et.setTextColor(FG); et.setTextSize(14);
-        et.setBackground(glass(18)); et.setPadding(dp(12), dp(8), dp(12), dp(8)); et.setMaxLines(4);
+        et.setBackground(solid(0x1fffffff, 18)); et.setPadding(dp(12), dp(8), dp(12), dp(8)); et.setMaxLines(4);
         box.addView(et, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView send = text("➤", 20, ON_TEXT, false); send.setGravity(Gravity.CENTER);
-        GradientDrawable d = new GradientDrawable(); d.setShape(GradientDrawable.OVAL); d.setColor(ACCENT); send.setBackground(d);
+        TextView send = text("➤", 20, onAcc, false); send.setGravity(Gravity.CENTER);
+        GradientDrawable d = new GradientDrawable(); d.setShape(GradientDrawable.OVAL); d.setColor(acc); send.setBackground(d);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(40), dp(40)); lp.leftMargin = dp(8); box.addView(send, lp);
         TextView cancel = text("✕", 16, MUTED, false); cancel.setGravity(Gravity.CENTER);
         cancel.setOnClickListener(v -> { replyKey = null; build(); });
@@ -692,105 +1048,157 @@ public class PanelService extends AccessibilityService {
         return box;
     }
 
-    private View item(StatusBarNotification s, NotifListener nl, boolean dim) {
+    // ---------- card visuals ----------
+    /** Rounded coloured square with a letter (history, apps without icon). */
+    private View letterBox(String name, int color, int size) {
+        TextView t = text(name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase(Locale.ROOT), size * 0.42f, 0xffffffff, true);
+        t.setGravity(Gravity.CENTER); t.setBackground(solid(color, Math.round(size * 0.3f)));
+        t.setLayoutParams(new LinearLayout.LayoutParams(dp(size), dp(size)));
+        return t;
+    }
+    /** App's small icon in white on a rounded square of the app's colour. */
+    private View appBadge(StatusBarNotification s, int size) {
+        Notification n = s.getNotification();
+        FrameLayout f = new FrameLayout(this);
+        f.setBackground(solid(appColor(n, s.getPackageName()), Math.round(size * 0.3f)));
+        Drawable d = n.getSmallIcon() == null ? null : n.getSmallIcon().loadDrawable(this);
+        if (d != null) {
+            d.mutate().setTint(0xffffffff);
+            ImageView iv = new ImageView(this); iv.setImageDrawable(d);
+            int in = Math.round(size * 0.55f);
+            f.addView(iv, new FrameLayout.LayoutParams(dp(in), dp(in), Gravity.CENTER));
+        } else {
+            TextView t = text(appName(s.getPackageName()).substring(0, 1), size * 0.42f, 0xffffffff, true); t.setGravity(Gravity.CENTER);
+            f.addView(t, new FrameLayout.LayoutParams(-1, -1));
+        }
+        f.setLayoutParams(new LinearLayout.LayoutParams(dp(size), dp(size)));
+        return f;
+    }
+    /**
+     * Leading visual: person avatar (large icon) with a small app badge, or the app's coloured square.
+     * A count bubble shows stacked/unread messages, like Chronotif's "2" on the avatar.
+     */
+    private View leading(StatusBarNotification s, int count) {
+        Notification n = s.getNotification();
+        int size = 42;
+        FrameLayout f = new FrameLayout(this);
+        Icon large = n.getLargeIcon();
+        Drawable ld = large == null ? null : large.loadDrawable(this);
+        if (ld != null) {
+            ImageView iv = new ImageView(this); iv.setImageDrawable(ld); iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            round(iv, -1);
+            f.addView(iv, new FrameLayout.LayoutParams(dp(size), dp(size)));
+            View badge = appBadge(s, 18);
+            FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(dp(18), dp(18), Gravity.BOTTOM | Gravity.END);
+            badge.setLayoutParams(blp);
+            f.addView(badge);
+        } else {
+            View b = appBadge(s, size);
+            f.addView(b, new FrameLayout.LayoutParams(dp(size), dp(size)));
+        }
+        if (count < 2) {
+            android.os.Parcelable[] msgs = n.extras.getParcelableArray(Notification.EXTRA_MESSAGES);
+            count = Math.max(n.number, msgs == null ? 0 : msgs.length);
+        }
+        if (count >= 2) {
+            TextView c = text(count > 99 ? "99+" : String.valueOf(count), 10, 0xffffffff, true);
+            c.setGravity(Gravity.CENTER); c.setPadding(dp(4), 0, dp(4), 0); c.setMinWidth(dp(18));
+            GradientDrawable cd = solid(0xff3b82f6, 9); cd.setStroke(dp(2), 0xff111820); c.setBackground(cd);
+            f.addView(c, new FrameLayout.LayoutParams(-2, dp(18), Gravity.TOP | Gravity.START));
+        }
+        f.setPadding(0, 0, 0, 0);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(size + 4), dp(size + 4));
+        f.setLayoutParams(lp);
+        return f;
+    }
+
+    private View item(StatusBarNotification s, NotifListener nl, boolean dim, int hiddenInStack) {
         Notification n = s.getNotification();
         Bundle x = n.extras;
         boolean big = expanded.contains(s.getKey());
-        LinearLayout r = new LinearLayout(this); r.setGravity(Gravity.TOP); r.setPadding(dp(14), dp(10), dp(8), dp(10));
-        LinearLayout body = new LinearLayout(this); body.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(solid(cardBg, 20));
+        card.setPadding(dp(12), dp(11), dp(12), dp(11));
+        LinearLayout r = new LinearLayout(this); r.setGravity(Gravity.CENTER_VERTICAL);
+        card.addView(r);
 
-        LinearLayout head = new LinearLayout(this); head.setGravity(Gravity.CENTER_VERTICAL);
-        int accent = n.color != 0 && n.color != Notification.COLOR_DEFAULT ? (n.color | 0xff000000) : ACCENT;
-        if (Color.luminance(accent) < 0.18f) accent = ACCENT;
-        if (n.getSmallIcon() != null) {
-            Drawable d = n.getSmallIcon().loadDrawable(this);
-            if (d != null) {
-                d.mutate().setTint(accent);
-                ImageView iv = new ImageView(this); iv.setImageDrawable(d);
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(14), dp(14)); lp.rightMargin = dp(6); head.addView(iv, lp);
-            }
-        }
-        head.addView(text(appName(s.getPackageName()), 12, accent, true));
-        head.addView(text("  " + DateUtils.getRelativeTimeSpanString(s.getPostTime(), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE), 12, MUTED, false));
-        body.addView(head);
+        r.addView(leading(s, hiddenInStack > 0 ? hiddenInStack + 1 : 0));
 
+        LinearLayout body = new LinearLayout(this); body.setOrientation(LinearLayout.VERTICAL); body.setPadding(dp(12), 0, 0, 0);
         CharSequence title = x.getCharSequence(Notification.EXTRA_TITLE);
         CharSequence txt = x.getCharSequence(Notification.EXTRA_TEXT);
         CharSequence bigTxt = x.getCharSequence(Notification.EXTRA_BIG_TEXT);
         if (big && bigTxt != null) txt = bigTxt;
-        if (title != null) { TextView t = text(title, dim ? 14 : 15, FG, true); t.setSingleLine(!big); t.setEllipsize(android.text.TextUtils.TruncateAt.END); t.setPadding(0, dp(3), 0, 0); body.addView(t); }
-        if (txt != null) { TextView t = text(txt, dim ? 12 : 13, 0xffdde6ec, false); t.setMaxLines(big ? 14 : dim ? 1 : 2); t.setEllipsize(android.text.TextUtils.TruncateAt.END); body.addView(t); }
-
-        if (big) {
-            Bitmap pic = null;
-            Object o = x.get(Notification.EXTRA_PICTURE);
-            if (o instanceof Bitmap) pic = (Bitmap) o;
-            if (pic != null) {
-                ImageView iv = new ImageView(this); iv.setImageBitmap(pic); iv.setAdjustViewBounds(true); iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                iv.setClipToOutline(true);
-                iv.setOutlineProvider(new ViewOutlineProvider() { @Override public void getOutline(View v, Outline ol) { ol.setRoundRect(0, 0, v.getWidth(), v.getHeight(), dp(12)); } });
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(8); body.addView(iv, lp);
-            }
+        if (title == null) { title = appName(s.getPackageName()); }
+        LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView tt = text(title, dim ? 14 : 15, FG, true); tt.setSingleLine(!big); tt.setEllipsize(TextUtils.TruncateAt.END);
+        top.addView(tt, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView when = text(ago(s.getPostTime()), 12, MUTED, false); when.setPadding(dp(8), 0, 0, 0);
+        top.addView(when);
+        body.addView(top);
+        if (txt != null) {
+            TextView t = text(txt, dim ? 12.5f : 13.5f, 0xffc9d5de, false);
+            t.setMaxLines(big ? 16 : 1); t.setEllipsize(TextUtils.TruncateAt.END); t.setPadding(0, dp(2), 0, 0);
+            body.addView(t);
         }
+        r.addView(body, new LinearLayout.LayoutParams(0, -2, 1));
 
         Notification.Action reply = replyAction(n);
-        LinearLayout acts = new LinearLayout(this); acts.setPadding(0, dp(4), 0, 0);
-        if (reply != null && !s.getKey().equals(replyKey)) actionChip(acts, "↩ Responder", accent, () -> { replyKey = s.getKey(); build(); });
+        boolean canExpand = bigTxt != null || x.get(Notification.EXTRA_PICTURE) != null || (n.actions != null && n.actions.length > 0)
+            || (txt != null && txt.length() > 40);
+        if (canExpand) {
+            FrameLayout chev = new FrameLayout(this);
+            chev.addView(icon(big ? R.drawable.qs_collapse : R.drawable.qs_expand, MUTED, 20), new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
+            chev.setBackground(solid(0x14ffffff, 14));
+            chev.setOnClickListener(v -> { if (big) expanded.remove(s.getKey()); else expanded.add(s.getKey()); build(); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(28), dp(28)); lp.leftMargin = dp(6); r.addView(chev, lp);
+        }
+
+        if (big) {
+            Object o = x.get(Notification.EXTRA_PICTURE);
+            if (o instanceof Bitmap) {
+                ImageView iv = new ImageView(this); iv.setImageBitmap((Bitmap) o); iv.setAdjustViewBounds(true); iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                round(iv, 12);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(8); card.addView(iv, lp);
+            }
+            TextView an = text(appName(s.getPackageName()), 11, MUTED, false); an.setPadding(dp(58), dp(4), 0, 0); card.addView(an);
+        }
+        LinearLayout acts = new LinearLayout(this); acts.setPadding(dp(54), dp(2), 0, 0);
+        if (reply != null && !s.getKey().equals(replyKey) && (big || !dim)) actionChip(acts, "↩ Responder", acc, () -> { replyKey = s.getKey(); build(); });
         if (big && n.actions != null) for (Notification.Action a : n.actions) {
             if (a == reply || a.title == null) continue;
-            actionChip(acts, a.title.toString(), accent, () -> { send(a.actionIntent); h.postDelayed(this::build, 300); });
+            actionChip(acts, a.title.toString(), acc, () -> { send(a.actionIntent); h.postDelayed(this::build, 300); });
         }
         if (acts.getChildCount() > 0) {
             HorizontalScrollView hs = new HorizontalScrollView(this); hs.setHorizontalScrollBarEnabled(false); hs.addView(acts);
-            body.addView(hs);
+            card.addView(hs);
         }
-        if (reply != null && s.getKey().equals(replyKey)) body.addView(replyBox(reply));
-        r.addView(body, new LinearLayout.LayoutParams(0, -2, 1));
-
-        LinearLayout side = new LinearLayout(this); side.setOrientation(LinearLayout.VERTICAL); side.setGravity(Gravity.CENTER_HORIZONTAL);
-        boolean canExpand = bigTxt != null || x.get(Notification.EXTRA_PICTURE) != null || (n.actions != null && n.actions.length > (reply != null ? 1 : 0))
-            || (txt != null && txt.length() > 60);
-        if (canExpand) {
-            FrameLayout chev = new FrameLayout(this);
-            chev.addView(icon(big ? R.drawable.qs_collapse : R.drawable.qs_expand, MUTED, 22), new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
-            GradientDrawable cd = new GradientDrawable(); cd.setShape(GradientDrawable.OVAL); cd.setColor(0x1affffff); chev.setBackground(cd);
-            chev.setOnClickListener(v -> { if (big) expanded.remove(s.getKey()); else expanded.add(s.getKey()); build(); });
-            side.addView(chev, new LinearLayout.LayoutParams(dp(30), dp(30)));
-        }
-        Icon large = n.getLargeIcon();
-        if (large != null) {
-            Drawable d = large.loadDrawable(this);
-            if (d != null) {
-                ImageView iv = new ImageView(this); iv.setImageDrawable(d); iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                iv.setClipToOutline(true);
-                iv.setOutlineProvider(new ViewOutlineProvider() { @Override public void getOutline(View v, Outline ol) { ol.setOval(0, 0, v.getWidth(), v.getHeight()); } });
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(dim ? 30 : 38), dp(dim ? 30 : 38)); lp.topMargin = dp(6); side.addView(iv, lp);
-            }
-        }
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-2, -2); sp.leftMargin = dp(8); r.addView(side, sp);
+        if (reply != null && s.getKey().equals(replyKey)) card.addView(replyBox(reply));
 
         Runnable openIt = () -> {
             send(n.contentIntent);
             if ((n.flags & Notification.FLAG_AUTO_CANCEL) != 0) { try { nl.cancelNotification(s.getKey()); } catch (Exception ignored) {} }
             hide();
         };
-        Runnable dismiss = () -> {
-            if (s.isClearable()) { try { nl.cancelNotification(s.getKey()); } catch (Exception ignored) {} }
-            else Toast.makeText(this, "Esta notificación no se puede descartar", Toast.LENGTH_SHORT).show();
-        };
-        swipeable(r, openIt, () -> preview(s, nl), dismiss, s.isClearable());
-        return r;
+        int swipeRight = prefs().getInt("swipeRight", 0);
+        swipeable(card, openIt, () -> preview(s, nl), dir -> {
+            if (dir > 0 && swipeRight == 1 && s.isClearable()) snooze(s, 60 * 60_000L, "1 h");
+            else dismiss(s);
+        }, s.isClearable());
+        return card;
     }
 
     private void actionChip(LinearLayout row, String label, int color, Runnable r) {
-        TextView t = text(label, 13, color, true); t.setPadding(dp(10), dp(6), dp(10), dp(6)); t.setSingleLine(true);
-        GradientDrawable d = new GradientDrawable(); d.setCornerRadius(dp(14)); d.setColor(0x1affffff); t.setBackground(d);
+        TextView t = text(label, 13, color, true); t.setPadding(dp(11), dp(6), dp(11), dp(6)); t.setSingleLine(true);
+        t.setBackground(solid(0x1affffff, 14));
         t.setOnClickListener(v -> r.run());
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2); lp.rightMargin = dp(6); lp.topMargin = dp(4); row.addView(t, lp);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2); lp.rightMargin = dp(6); lp.topMargin = dp(6); row.addView(t, lp);
     }
 
-    /** Tap = open, press and hold = preview, horizontal swipe past 35% = dismiss (springs back otherwise). */
-    private void swipeable(View v, Runnable tap, Runnable hold, Runnable dismiss, boolean clearable) {
+    interface Swipe { void done(int dir); }
+
+    /** Tap = open, press and hold = preview, horizontal swipe past 35% = dismiss/snooze (springs back otherwise). */
+    private void swipeable(View v, Runnable tap, Runnable hold, Swipe swiped, boolean clearable) {
         final int slop = ViewConfiguration.get(this).getScaledTouchSlop();
         v.setOnTouchListener(new View.OnTouchListener() {
             float sx, sy; boolean drag, longFired, moved;
@@ -799,11 +1207,12 @@ public class PanelService extends AccessibilityService {
                 switch (e.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
                         sx = e.getRawX(); sy = e.getRawY(); drag = longFired = moved = false;
+                        view.animate().scaleX(0.985f).scaleY(0.985f).setDuration(90).start();
                         h.postDelayed(longPress, ViewConfiguration.getLongPressTimeout());
                         return true;
                     case MotionEvent.ACTION_MOVE: {
                         float dx = e.getRawX() - sx, dy = e.getRawY() - sy;
-                        if (!drag && (Math.abs(dx) > slop || Math.abs(dy) > slop)) { moved = true; h.removeCallbacks(longPress); }
+                        if (!drag && (Math.abs(dx) > slop || Math.abs(dy) > slop)) { moved = true; h.removeCallbacks(longPress); view.animate().scaleX(1f).scaleY(1f).setDuration(90).start(); }
                         if (!drag && clearable && Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy) * 1.2f) {
                             drag = true; view.getParent().requestDisallowInterceptTouchEvent(true);
                         }
@@ -812,17 +1221,19 @@ public class PanelService extends AccessibilityService {
                     }
                     case MotionEvent.ACTION_UP: {
                         h.removeCallbacks(longPress);
+                        view.animate().scaleX(1f).scaleY(1f).setDuration(90).start();
                         float dx = e.getRawX() - sx;
                         if (drag) {
                             if (Math.abs(dx) > view.getWidth() * 0.35f) {
-                                view.animate().translationX(Math.signum(dx) * view.getWidth()).alpha(0f).setDuration(150).withEndAction(dismiss).start();
+                                int dir = dx > 0 ? 1 : -1;
+                                view.animate().translationX(dir * view.getWidth()).alpha(0f).setDuration(150).withEndAction(() -> swiped.done(dir)).start();
                             } else view.animate().translationX(0).alpha(1f).setDuration(150).start();
                         } else if (!longFired && !moved) tap.run();
                         return true;
                     }
                     case MotionEvent.ACTION_CANCEL:
                         h.removeCallbacks(longPress);
-                        view.animate().translationX(0).alpha(1f).setDuration(150).start();
+                        view.animate().translationX(0).alpha(1f).scaleX(1f).scaleY(1f).setDuration(150).start();
                         return true;
                 }
                 return false;

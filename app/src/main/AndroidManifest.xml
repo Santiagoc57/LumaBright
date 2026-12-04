@@ -12,6 +12,7 @@
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
+        <activity android:name=".PanelSettingsActivity" android:exported="false" android:label="Personalizar panel"/>
         <service android:name=".BrightnessService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-initiated adaptive display brightness using ambient light sensor while screen is on" />
         </service>
