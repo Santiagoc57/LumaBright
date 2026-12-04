@@ -16,7 +16,15 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '8.7'
+      - name: Restaurar clave de firma
+        env:
+          LUMA_KEYSTORE_B64: ${{ secrets.LUMA_KEYSTORE_B64 }}
+        run: |
+          echo "$LUMA_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/luma.p12"
+          echo "LUMA_KEYSTORE_FILE=$RUNNER_TEMP/luma.p12" >> "$GITHUB_ENV"
       - run: gradle :app:assembleDebug :clima:assembleDebug
+        env:
+          LUMA_KEYSTORE_PASSWORD: ${{ secrets.LUMA_KEYSTORE_PASSWORD }}
       - uses: actions/upload-artifact@v7
         with:
           name: Luma-Control-APK

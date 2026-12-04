@@ -3,5 +3,13 @@ android {
     namespace 'com.lumacontrol.android'
     compileSdk 34
     defaultConfig { applicationId 'com.lumacontrol.android'; minSdk 26; targetSdk 34; versionCode 1; versionName '1.0' }
+    signingConfigs {
+        luma {
+            // Fixed key from GitHub secrets (see workflow); falls back to the default debug key locally.
+            def ks = System.getenv("LUMA_KEYSTORE_FILE")
+            if (ks) { storeFile file(ks); storeType 'pkcs12'; storePassword System.getenv("LUMA_KEYSTORE_PASSWORD"); keyAlias 'luma'; keyPassword System.getenv("LUMA_KEYSTORE_PASSWORD") }
+        }
+    }
+    buildTypes { debug { if (System.getenv("LUMA_KEYSTORE_FILE")) signingConfig signingConfigs.luma } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
