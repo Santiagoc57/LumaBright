@@ -1,4 +1,4 @@
-package com.lumacontrol.android;
+package com.lumacontrol.clima;
 
 import android.app.AlarmManager;
 import android.app.PendingIntent;
@@ -15,7 +15,7 @@ import java.util.*;
 
 /** Clock + next alarm + weather widget. Weather refreshes every 4 h or on tap. */
 public class ClockWidget extends AppWidgetProvider {
-    static final String REFRESH = "com.lumacontrol.android.C_REFRESH";
+    static final String REFRESH = "com.lumacontrol.clima.REFRESH", REDRAW = "com.lumacontrol.clima.REDRAW";
     private static volatile boolean loading = false;
 
     @Override public void onEnabled(Context c) { schedule(c, true); }
@@ -29,7 +29,7 @@ public class ClockWidget extends AppWidgetProvider {
         super.onReceive(c, i);
         String a = i.getAction();
         if (REFRESH.equals(a)) refreshAsync(c);
-        else if (AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED.equals(a) || Intent.ACTION_LOCALE_CHANGED.equals(a)) update(c);
+        else if (REDRAW.equals(a) || AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED.equals(a) || Intent.ACTION_LOCALE_CHANGED.equals(a)) update(c);
     }
 
     private void refreshAsync(Context c) {
@@ -46,8 +46,12 @@ public class ClockWidget extends AppWidgetProvider {
     static void schedule(Context c, boolean on) {
         AlarmManager am = c.getSystemService(AlarmManager.class);
         PendingIntent pi = PendingIntent.getBroadcast(c, 40, new Intent(REFRESH).setClass(c, ClockWidget.class), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        am.cancel(pi);
-        if (on) am.setInexactRepeating(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + Weather.PERIOD, Weather.PERIOD, pi);
+        PendingIntent tick = PendingIntent.getBroadcast(c, 44, new Intent(REDRAW).setClass(c, ClockWidget.class), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        am.cancel(pi); am.cancel(tick);
+        if (on) {
+            am.setInexactRepeating(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + Weather.PERIOD, Weather.PERIOD, pi);
+            am.setInexactRepeating(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + AlarmManager.INTERVAL_HALF_HOUR, AlarmManager.INTERVAL_HALF_HOUR, tick);
+        }
     }
 
     private static PendingIntent activity(Context c, int code, Intent i) {

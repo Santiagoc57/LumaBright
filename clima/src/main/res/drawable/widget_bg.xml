@@ -1,0 +1,10 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- frosted glass body -->
+    <item><shape><gradient android:angle="315" android:startColor="#4DFFFFFF" android:centerColor="#26FFFFFF" android:endColor="#14FFFFFF"/><corners android:radius="22dp"/></shape></item>
+    <!-- subtle dark tint for contrast on bright wallpapers -->
+    <item><shape><solid android:color="#1A0A1018"/><corners android:radius="22dp"/></shape></item>
+    <!-- glossy top highlight -->
+    <item android:bottom="30dp"><shape><gradient android:angle="270" android:startColor="#1FFFFFFF" android:endColor="#00FFFFFF"/><corners android:topLeftRadius="22dp" android:topRightRadius="22dp"/></shape></item>
+    <!-- glass edge -->
+    <item><shape><solid android:color="#00000000"/><stroke android:width="1dp" android:color="#66FFFFFF"/><corners android:radius="22dp"/></shape></item>
+</layer-list>

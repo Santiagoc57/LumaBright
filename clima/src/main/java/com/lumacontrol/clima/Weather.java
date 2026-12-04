@@ -1,4 +1,4 @@
-package com.lumacontrol.android;
+package com.lumacontrol.clima;
 
 import android.Manifest;
 import android.content.*;

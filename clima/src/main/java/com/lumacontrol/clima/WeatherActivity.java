@@ -1,4 +1,4 @@
-package com.lumacontrol.android;
+package com.lumacontrol.clima;
 
 import android.Manifest;
 import android.app.Activity;
@@ -45,6 +45,7 @@ public class WeatherActivity extends Activity {
         root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setPadding(dp(18), dp(24), dp(18), dp(30));
         scroll.addView(root); setContentView(scroll);
         render();
+        ClockWidget.schedule(this, true); ClockWidget.update(this);
         if (!Weather.hasPermission(this)) requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, 7);
         else if (Weather.cached(this) == null || Weather.age(this) > 30 * 60_000L) refresh();
     }
@@ -88,7 +89,7 @@ public class WeatherActivity extends Activity {
 
         if (!Weather.hasPermission(this)) {
             LinearLayout c = card(null);
-            c.addView(text("Luma necesita tu ubicación aproximada (~1 km) para mostrar el clima. Solo se envían coordenadas redondeadas a Open-Meteo, sin cuenta ni datos personales.", 15, FG, false));
+            c.addView(text("Luma Clima necesita tu ubicación aproximada (~1 km) para mostrar el clima. Solo se envían coordenadas redondeadas a Open-Meteo, sin cuenta ni datos personales.", 15, FG, false));
             Button g = new Button(this); g.setText("Permitir ubicación aproximada"); g.setAllCaps(false); g.setTextColor(0xff0e2a1a); g.setBackground(glass(14));
             ((GradientDrawable) g.getBackground()).setColors(new int[]{0xffc4f5cd, 0xffa9e7b5});
             g.setOnClickListener(v -> requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, 7));
