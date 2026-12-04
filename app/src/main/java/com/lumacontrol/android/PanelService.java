@@ -148,7 +148,7 @@ public class PanelService extends AccessibilityService {
     private void autoToggleVia(Intent i, String[] nav, String... words) {
         ownActionAt = SystemClock.uptimeMillis();
         if (panel != null) removePanel();
-        try { startActivity(new Intent(i).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception e) { Toast.makeText(this, "No se pudo abrir el ajuste", Toast.LENGTH_SHORT).show(); return; }
+        try { startActivity(settingsFlags(new Intent(i))); } catch (Exception e) { Toast.makeText(this, "No se pudo abrir el ajuste", Toast.LENGTH_SHORT).show(); return; }
         toggleTries = 0; navSteps = 0; toggleNav = nav;
         h.postDelayed(() -> toggleTick(words), 350);
     }
@@ -485,6 +485,14 @@ public class PanelService extends AccessibilityService {
         islandShown.addAll(nowIds);
     }
     /** Fills the fixed "Luma Eventos" home-screen widget (if placed). */
+    /** ✕ on a home-widget card: hide that event until it ends. */
+    static void hideWidgetEvent(Context c, String key) {
+        if (key == null) return;
+        SharedPreferences p = c.getSharedPreferences(BrightnessService.PREF, MODE_PRIVATE);
+        Set<String> m = new HashSet<>(p.getStringSet("widgetHidden", Collections.emptySet()));
+        m.add(key); p.edit().putStringSet("widgetHidden", m).apply();
+        islandChanged();
+    }
     private void pushEventsWidget() {
         if (!EventsWidget.placed(this)) return;
         NotifListener nl = NotifListener.instance;
@@ -492,6 +500,8 @@ public class PanelService extends AccessibilityService {
         float speed = 1f;
         if (nl != null) {
             Set<String> hiddenN = prefs().getStringSet("hiddenNotifs", Collections.emptySet());
+            Set<String> wHidden = prefs().getStringSet("widgetHidden", Collections.emptySet());
+            Set<String> seen = new HashSet<>();
             MediaController mc = null;
             try {
                 for (MediaController m : getSystemService(MediaSessionManager.class).getActiveSessions(new ComponentName(this, NotifListener.class))) {
@@ -502,9 +512,11 @@ public class PanelService extends AccessibilityService {
                     }
                 }
             } catch (Exception ignored) {}
-            if (mc != null) {
+            String mKey = mc == null ? null : "m:" + mc.getPackageName() + "|" + mc.getMetadata().getString(MediaMetadata.METADATA_KEY_TITLE);
+            if (mKey != null) seen.add(mKey);
+            if (mc != null && !wHidden.contains(mKey)) {
                 MediaMetadata md = mc.getMetadata(); PlaybackState st = mc.getPlaybackState();
-                EventsWidget.Ev e = new EventsWidget.Ev();
+                EventsWidget.Ev e = new EventsWidget.Ev(); e.key = mKey;
                 e.media = true; e.playing = st != null && st.getState() == PlaybackState.STATE_PLAYING;
                 e.title = md.getString(MediaMetadata.METADATA_KEY_TITLE);
                 String ar = md.getString(MediaMetadata.METADATA_KEY_ARTIST);
@@ -525,11 +537,13 @@ public class PanelService extends AccessibilityService {
                 for (StatusBarNotification sb : list) {
                     if (evs.size() >= 3) break;
                     if (hiddenN.contains(sb.getKey()) || sb.getPackageName().equals(getPackageName())) continue;
+                    seen.add("n:" + sb.getKey());
+                    if (wHidden.contains("n:" + sb.getKey())) continue;
                     Notification n = sb.getNotification();
                     boolean ongoing = (n.flags & (Notification.FLAG_ONGOING_EVENT | Notification.FLAG_FOREGROUND_SERVICE)) != 0;
                     boolean isCall = Notification.CATEGORY_CALL.equals(n.category) && ongoing;
                     if (!isCall && (!isLive(n) || n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION))) continue;
-                    EventsWidget.Ev e = new EventsWidget.Ev();
+                    EventsWidget.Ev e = new EventsWidget.Ev(); e.key = "n:" + sb.getKey();
                     e.title = n.extras.getCharSequence(Notification.EXTRA_TITLE);
                     if (e.title == null) e.title = appName(sb.getPackageName());
                     e.text = n.extras.getCharSequence(Notification.EXTRA_TEXT);
@@ -543,6 +557,11 @@ public class PanelService extends AccessibilityService {
                     if (isCall) evs.add(evs.isEmpty() || !evs.get(0).media ? 0 : 1, e); else evs.add(e);
                 }
             } catch (Exception ignored) {}
+            // Forget hidden cards that ended (song changed, notification gone), so they can come back next time.
+            if (!wHidden.isEmpty() && !seen.containsAll(wHidden)) {
+                Set<String> keep = new HashSet<>(wHidden); keep.retainAll(seen);
+                prefs().edit().putStringSet("widgetHidden", keep).apply();
+            }
         }
         EventsWidget.push(this, evs, speed);
     }
@@ -573,13 +592,13 @@ public class PanelService extends AccessibilityService {
         android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
         if (dm.heightPixels > dm.widthPixels) {
             // Portrait: YouTube hides its player controls from accessibility, so use Morphe's own speed button.
-            mbTaps = 0; mbSeen.clear(); mbLast = -1f;
+            mbTaps = 0; mbSeen.clear(); mbLast = -1f; mbWasFront = ytFront;
             h.postDelayed(() -> morpheTick(mc, v), ytFront ? 400 : 1600);
         } else h.postDelayed(() -> ytTick(pkg, v), ytFront ? 350 : 1500);
     }
 
     // ---------- Morphe speed button (portrait only) ----------
-    private int mbTaps; private float mbLast;
+    private int mbTaps; private float mbLast; private boolean mbWasFront;
     private final List<Float> mbSeen = new ArrayList<>();
     /** The portrait player (full width, upper part of the screen), or null if YouTube isn't showing it. */
     private Rect morphePlayer(String pkg) {
@@ -602,6 +621,8 @@ public class PanelService extends AccessibilityService {
         if (now > 0 && Math.abs(now - v) < 0.01f) {
             // No ytDone(): there is no sheet to close, and its Back check would match the video's time bar.
             Toast.makeText(this, "Velocidad " + speedLabels(v)[0] + " en YouTube", Toast.LENGTH_SHORT).show();
+            // Luma brought YouTube to the front only to tap its button: go back to the home screen (playback goes on).
+            if (!mbWasFront) h.postDelayed(() -> { ownActionAt = SystemClock.uptimeMillis(); performGlobalAction(GLOBAL_ACTION_HOME); }, 350);
             h.postDelayed(PanelService::islandChanged, 500);
             return;
         }
@@ -1039,8 +1060,16 @@ public class PanelService extends AccessibilityService {
         return c;
     }
     private void open(Intent i) {
-        try { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) {}
+        try { startActivity(settingsFlags(i)); } catch (Exception ignored) {}
         hide();
+    }
+    /** System settings screens start in a fresh task: one Back goes home instead of through old Settings pages. */
+    private static Intent settingsFlags(Intent i) {
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        String a = i.getAction();
+        boolean sys = (a != null && a.startsWith("android.settings.")) || (i.getComponent() != null && "com.android.settings".equals(i.getComponent().getPackageName()));
+        if (sys) i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        return i;
     }
     private void send(PendingIntent pi) {
         if (pi == null) return;
@@ -1329,7 +1358,7 @@ public class PanelService extends AccessibilityService {
                 settings = new Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS); break;
             case "hotspot": {
                 Intent t = new Intent().setClassName("com.android.settings", "com.android.settings.TetherSettings");
-                act = () -> { try { startActivity(new Intent(t).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); hide(); } catch (Exception e) { open(new Intent(Settings.ACTION_WIRELESS_SETTINGS)); } };
+                act = () -> { try { startActivity(settingsFlags(new Intent(t))); hide(); } catch (Exception e) { open(new Intent(Settings.ACTION_WIRELESS_SETTINGS)); } };
                 break;
             }
             case "battery": {
@@ -1474,10 +1503,13 @@ public class PanelService extends AccessibilityService {
         if (auto) ad.setColor(acc); else { ad.setColor(0x26ffffff); ad.setStroke(dp(1), 0x33ffffff); }
         a.setBackground(ad);
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            int startPct, startBias;
             @Override public void onProgressChanged(SeekBar s, int v, boolean user) {
                 if (!user) return;
                 pctT.setText(v + "%");
-                p.edit().putInt("mode", 1).putInt("fixed", v).apply();
+                // Auto stays on (like Android/iPhone): the bar only makes the automatic level brighter/darker.
+                if (auto) p.edit().putInt("bias", Math.max(-40, Math.min(40, startBias + (v - startPct)))).apply();
+                else p.edit().putInt("mode", 1).putInt("fixed", v).apply();
                 BrightnessService.jump = v;
                 if (Settings.System.canWrite(PanelService.this)) {
                     try {
@@ -1486,7 +1518,7 @@ public class PanelService extends AccessibilityService {
                     } catch (SecurityException ignored) {}
                 }
             }
-            @Override public void onStartTrackingTouch(SeekBar s) {}
+            @Override public void onStartTrackingTouch(SeekBar s) { startPct = s.getProgress(); startBias = p.getInt("bias", 0); }
             @Override public void onStopTrackingTouch(SeekBar s) { build(); LumaWidget.update(PanelService.this); }
         });
         c.addView(bar, new LinearLayout.LayoutParams(0, dp(41), 1));
@@ -1533,25 +1565,26 @@ public class PanelService extends AccessibilityService {
             frame.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
         }
         LinearLayout outer = new LinearLayout(this); outer.setOrientation(LinearLayout.VERTICAL);
-        outer.setPadding(dp(14), dp(14), dp(12), dp(10));
+        outer.setPadding(dp(12), dp(10), dp(10), dp(6));
         frame.addView(outer, new FrameLayout.LayoutParams(-1, -2));
         LinearLayout c = new LinearLayout(this); c.setGravity(Gravity.CENTER_VERTICAL); outer.addView(c);
         if (art != null) {
             ImageView iv = new ImageView(this); iv.setImageBitmap(art); iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
             round(iv, 12); iv.setElevation(dp(3));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(64), dp(64)); lp.rightMargin = dp(14); c.addView(iv, lp);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(46), dp(46)); lp.rightMargin = dp(12); c.addView(iv, lp);
         }
         LinearLayout info = new LinearLayout(this); info.setOrientation(LinearLayout.VERTICAL);
-        TextView title = text(String.valueOf(md.getString(MediaMetadata.METADATA_KEY_TITLE)), 17, FG, true); title.setSingleLine(true); title.setEllipsize(TextUtils.TruncateAt.END);
+        TextView title = text(String.valueOf(md.getString(MediaMetadata.METADATA_KEY_TITLE)), 15, FG, true); title.setSingleLine(true); title.setEllipsize(TextUtils.TruncateAt.END);
         String artist = md.getString(MediaMetadata.METADATA_KEY_ARTIST);
-        TextView sub = text(artist == null ? appName(mc.getPackageName()) : artist, 14, 0xffd5dee5, false); sub.setSingleLine(true); sub.setEllipsize(TextUtils.TruncateAt.END);
-        TextView src = text(appName(mc.getPackageName()), 11, 0xb3ffffff, false); src.setPadding(0, dp(2), 0, 0);
-        info.addView(title); info.addView(sub); if (artist != null) info.addView(src);
+        TextView sub = text(artist == null ? appName(mc.getPackageName()) : artist, 13, 0xffd5dee5, false); sub.setSingleLine(true); sub.setEllipsize(TextUtils.TruncateAt.END);
+        // Compact: the source app goes after the artist on the same line.
+        if (artist != null) sub.setText(artist + " · " + appName(mc.getPackageName()));
+        info.addView(title); info.addView(sub);
         info.setOnClickListener(v -> { PendingIntent pi = mc.getSessionActivity(); if (pi != null) { send(pi); hide(); } });
         c.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
         MediaController.TransportControls tc = mc.getTransportControls();
         // Big controls row, centred, play in a filled circle.
-        LinearLayout ctl = new LinearLayout(this); ctl.setGravity(Gravity.CENTER); ctl.setPadding(0, dp(10), 0, 0);
+        LinearLayout ctl = new LinearLayout(this); ctl.setGravity(Gravity.CENTER); ctl.setPadding(0, dp(2), 0, 0);
         bigMediaBtn(ctl, R.drawable.qs_prev, false, tc::skipToPrevious);
         bigMediaBtn(ctl, playing ? R.drawable.qs_pause : R.drawable.qs_play, true, playing ? tc::pause : tc::play);
         bigMediaBtn(ctl, R.drawable.qs_next, false, tc::skipToNext);
@@ -1559,7 +1592,7 @@ public class PanelService extends AccessibilityService {
         long dur = md.getLong(MediaMetadata.METADATA_KEY_DURATION);
         seek = null; seekMc = null;
         if (dur > 0) {
-            LinearLayout sr = new LinearLayout(this); sr.setGravity(Gravity.CENTER_VERTICAL); sr.setPadding(0, dp(4), dp(6), 0);
+            LinearLayout sr = new LinearLayout(this); sr.setGravity(Gravity.CENTER_VERTICAL); sr.setPadding(0, dp(2), dp(6), 0);
             SeekBar sb = new SeekBar(this); sb.setMax((int) (dur / 1000));
             sb.setProgressTintList(android.content.res.ColorStateList.valueOf(acc));
             sb.setThumbTintList(android.content.res.ColorStateList.valueOf(0xffffffff));
@@ -1570,7 +1603,7 @@ public class PanelService extends AccessibilityService {
                 @Override public void onStartTrackingTouch(SeekBar b) { seeking = true; }
                 @Override public void onStopTrackingTouch(SeekBar b) { seeking = false; tc.seekTo(b.getProgress() * 1000L); }
             });
-            sr.addView(sb, new LinearLayout.LayoutParams(0, dp(32), 1));
+            sr.addView(sb, new LinearLayout.LayoutParams(0, dp(26), 1));
             sr.addView(tt);
             outer.addView(sr, outer.getChildCount() - 1); // progress above the buttons
             swipe.noSwipe = sb; // dragging the progress bar must not swipe the card away
@@ -1590,7 +1623,7 @@ public class PanelService extends AccessibilityService {
         float real = st == null ? 1f : st.getPlaybackSpeed();
         Float mine = chosenSpeed.get(pkg);
         float cur = mine != null ? mine : real;
-        LinearLayout sp = new LinearLayout(this); sp.setGravity(Gravity.CENTER_VERTICAL); sp.setPadding(dp(2), dp(6), 0, 0);
+        LinearLayout sp = new LinearLayout(this); sp.setGravity(Gravity.CENTER_VERTICAL); sp.setPadding(dp(2), popup ? dp(6) : dp(4), 0, 0);
         TextView lbl = text("Velocidad", 12, popup ? 0xffdde6ec : MUTED, false); if (popup) lbl.setShadowLayer(dp(3), 0, dp(1), 0x99000000);
         sp.addView(lbl);
         float[] speeds = {0.5f, 1f, 1.25f, 1.5f, 2f};
@@ -1645,9 +1678,9 @@ public class PanelService extends AccessibilityService {
     private void bigMediaBtn(LinearLayout row, int res, boolean main, Runnable r) {
         FrameLayout b = new FrameLayout(this);
         if (main) { GradientDrawable d = new GradientDrawable(); d.setShape(GradientDrawable.OVAL); d.setColor(0xffffffff); b.setBackground(d); }
-        b.addView(icon(res, main ? 0xff111111 : 0xffffffff, main ? 30 : 32), new FrameLayout.LayoutParams(dp(main ? 30 : 32), dp(main ? 30 : 32), Gravity.CENTER));
+        b.addView(icon(res, main ? 0xff111111 : 0xffffffff, main ? 24 : 26), new FrameLayout.LayoutParams(dp(main ? 24 : 26), dp(main ? 24 : 26), Gravity.CENTER));
         b.setOnClickListener(v -> { v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); r.run(); h.postDelayed(this::build, 400); });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(56), dp(56)); lp.leftMargin = lp.rightMargin = dp(14);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(main ? 44 : 40), dp(main ? 44 : 40)); lp.leftMargin = lp.rightMargin = dp(16);
         row.addView(b, lp);
     }
     private void mediaBtn(LinearLayout c, int res, Runnable r) {

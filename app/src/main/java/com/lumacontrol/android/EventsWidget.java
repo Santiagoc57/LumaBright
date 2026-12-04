@@ -26,9 +26,11 @@ public class EventsWidget extends AppWidgetProvider {
     private static final int[] S = {R.id.ev_s0, R.id.ev_s1, R.id.ev_s2}, I = {R.id.ev_i0, R.id.ev_i1, R.id.ev_i2},
         T = {R.id.ev_t0, R.id.ev_t1, R.id.ev_t2}, X = {R.id.ev_x0, R.id.ev_x1, R.id.ev_x2}, P = {R.id.ev_p0, R.id.ev_p1, R.id.ev_p2};
     private static final int[] SP = {R.id.ev_sp0, R.id.ev_sp1, R.id.ev_sp2, R.id.ev_sp3, R.id.ev_sp4};
+    private static final int[] C = {R.id.ev_c0, R.id.ev_c1, R.id.ev_c2};
 
     static class Ev {
         CharSequence title, text; Bitmap img; int max, prog; boolean ind, media, playing, youtube; PendingIntent open;
+        String key; // what the ✕ hides
     }
     private static String lastSig;
 
@@ -55,7 +57,7 @@ public class EventsWidget extends AppWidgetProvider {
     static void push(Context c, List<Ev> evs, float speed) {
         if (!placed(c)) return;
         StringBuilder sig = new StringBuilder();
-        for (Ev e : evs) sig.append(e.title).append('|').append(e.text).append('|').append(e.prog).append('|').append(e.playing).append('|').append(e.img == null ? 0 : e.img.getGenerationId()).append(';');
+        for (Ev e : evs) sig.append(e.key).append('|').append(e.title).append('|').append(e.text).append('|').append(e.prog).append('|').append(e.playing).append('|').append(e.img == null ? 0 : e.img.getGenerationId()).append(';');
         sig.append(speed);
         String sg = sig.toString();
         if (sg.equals(lastSig)) return;
@@ -72,6 +74,8 @@ public class EventsWidget extends AppWidgetProvider {
             if (e.max > 0 || e.ind) { v.setViewVisibility(P[i], View.VISIBLE); v.setProgressBar(P[i], Math.max(1, e.max), e.prog, e.ind); }
             else v.setViewVisibility(P[i], View.GONE);
             if (e.open != null) v.setOnClickPendingIntent(S[i], e.open);
+            Intent ci = new Intent(MEDIA).setClass(c, EventsWidget.class).putExtra("cmd", "close").putExtra("key", e.key);
+            v.setOnClickPendingIntent(C[i], PendingIntent.getBroadcast(c, 70 + i, ci, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
             if (i == 0) {
                 int vis = e.media ? View.VISIBLE : View.GONE;
                 v.setViewVisibility(R.id.ev_prev, vis); v.setViewVisibility(R.id.ev_play, vis); v.setViewVisibility(R.id.ev_next, vis);
@@ -103,6 +107,7 @@ public class EventsWidget extends AppWidgetProvider {
     @Override public void onReceive(Context c, Intent i) {
         super.onReceive(c, i);
         if (!MEDIA.equals(i.getAction())) return;
+        if ("close".equals(i.getStringExtra("cmd"))) { PanelService.hideWidgetEvent(c, i.getStringExtra("key")); return; }
         MediaController mc = null;
         try {
             List<MediaController> list = c.getSystemService(MediaSessionManager.class).getActiveSessions(new ComponentName(c, NotifListener.class));
