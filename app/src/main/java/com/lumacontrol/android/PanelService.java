@@ -1127,8 +1127,8 @@ public class PanelService extends AccessibilityService {
                     List<String> ids = flashCams();
                     if (torchId != null && ids.remove(torchId)) ids.add(0, torchId);
                     Exception last = null; boolean ok = false;
-                    for (String id : ids) {
-                        try { cams.setTorchMode(id, !torchOn); torchId = id; torchOn = !torchOn; ok = true; break; }
+                    for (String cid : ids) {
+                        try { cams.setTorchMode(cid, !torchOn); torchId = cid; torchOn = !torchOn; ok = true; break; }
                         catch (Exception e) { last = e; }
                     }
                     if (ok) h.postDelayed(this::build, 200);
