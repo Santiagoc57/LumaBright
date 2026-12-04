@@ -62,6 +62,7 @@ public class PanelService extends AccessibilityService {
     private CameraManager cams;
     private String torchId;
     private boolean torchOn;
+    private final java.util.LinkedHashSet<String> torchIds = new java.util.LinkedHashSet<>();
     private final Runnable rebuild = this::build;
     /** Key of the notification being answered inline; rebuilds wait while typing. */
     private String replyKey;
@@ -113,8 +114,12 @@ public class PanelService extends AccessibilityService {
                 } catch (Exception ignored) {}
             }
             cams.registerTorchCallback(new CameraManager.TorchCallback() {
-                @Override public void onTorchModeChanged(String id, boolean on) { if (id.equals(torchId) || (torchId == null && flashCams().contains(id))) { torchId = id; torchOn = on; changed(); } }
-                @Override public void onTorchModeUnavailable(String id) { if (id.equals(torchId)) torchOn = false; }
+                // Android only calls back for cameras that really drive a flash unit (Motorola marks others as "flash" too).
+                @Override public void onTorchModeChanged(String id, boolean on) {
+                    torchIds.add(id);
+                    if (on || id.equals(torchId) || torchId == null || !torchIds.contains(torchId)) { torchId = id; torchOn = on; changed(); }
+                }
+                @Override public void onTorchModeUnavailable(String id) { torchIds.add(id); if (id.equals(torchId)) torchOn = false; }
             }, h);
         } catch (Exception ignored) {}
         addEdge();
@@ -136,41 +141,66 @@ public class PanelService extends AccessibilityService {
      * Android 10+ won't let apps flip Wi‑Fi, Bluetooth, data or location. So: open that setting, flip its switch
      * through accessibility, close it and bring Luma Panel back — feels like a normal toggle.
      */
-    private int toggleTries;
-    private void autoToggle(Intent i, String... words) {
+    private int toggleTries, navSteps;
+    private String[] toggleNav;
+    private void autoToggle(Intent i, String... words) { autoToggleVia(i, null, words); }
+    /** Like autoToggle, but when the switch isn't on the first screen, taps through {@code nav} (exact row titles, "a|b" = alternatives). */
+    private void autoToggleVia(Intent i, String[] nav, String... words) {
         ownActionAt = SystemClock.uptimeMillis();
         if (panel != null) removePanel();
         try { startActivity(new Intent(i).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception e) { Toast.makeText(this, "No se pudo abrir el ajuste", Toast.LENGTH_SHORT).show(); return; }
-        toggleTries = 0;
+        toggleTries = 0; navSteps = 0; toggleNav = nav;
         h.postDelayed(() -> toggleTick(words), 350);
     }
     private void toggleTick(String[] words) {
         ownActionAt = SystemClock.uptimeMillis();
         if (++toggleTries > 14) { Toast.makeText(this, "No encontré el interruptor; cámbialo aquí", Toast.LENGTH_SHORT).show(); return; }
-        List<AccessibilityNodeInfo> sw = new ArrayList<>();
+        List<AccessibilityNodeInfo> sw = new ArrayList<>(), roots = new ArrayList<>();
         try {
             for (android.view.accessibility.AccessibilityWindowInfo w : getWindows()) {
                 AccessibilityNodeInfo r = w.getRoot();
                 if (r == null || r.getPackageName() == null || getPackageName().contentEquals(r.getPackageName())) continue;
+                roots.add(r);
                 collectSwitches(r, sw, 0);
             }
         } catch (Exception ignored) {}
         AccessibilityNodeInfo pick = null;
+        // The row title can sit a few levels above the switch (Wi‑Fi panel with Wi‑Fi off): widen step by step
+        // so the nearest row wins over a neighbour's text.
         outer:
-        for (String wd : words) for (AccessibilityNodeInfo n : sw) {
-            String ctx = label(n) + " " + (n.getParent() == null ? "" : rowText(n.getParent(), 0));
+        for (int up = 1; up <= 3; up++) for (String wd : words) for (AccessibilityNodeInfo n : sw) {
+            AccessibilityNodeInfo a = n;
+            for (int k = 0; k < up && a != null; k++) a = a.getParent();
+            String ctx = label(n) + " " + (a == null ? "" : rowText(a, 0));
             if (ctx.contains(wd)) { pick = n; break outer; }
         }
-        if (pick == null && sw.size() == 1) pick = sw.get(0);
+        if (pick == null && sw.size() == 1 && toggleNav == null) pick = sw.get(0);
+        if (pick == null && toggleNav != null && navSteps < toggleNav.length) {
+            String[] alts = toggleNav[navSteps].split("\\|");
+            AccessibilityNodeInfo row = findIn(roots, x -> {
+                CharSequence t = x.getText(); if (t == null) return false;
+                String s = t.toString().trim();
+                for (String a : alts) if (a.equalsIgnoreCase(s)) return true;
+                return false;
+            });
+            if (row != null) { click(row); navSteps++; toggleTries = 0; h.postDelayed(() -> toggleTick(words), 600); return; }
+            AccessibilityNodeInfo sc = findIn(roots, AccessibilityNodeInfo::isScrollable);
+            if (sc != null) sc.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
+        }
         if (pick == null) { h.postDelayed(() -> toggleTick(words), 250); return; }
         boolean was = pick.isChecked();
         click(pick);
         performHapticFeedbackSafe();
-        h.postDelayed(() -> {
-            performGlobalAction(GLOBAL_ACTION_BACK);
-            h.postDelayed(() -> { ownActionAt = SystemClock.uptimeMillis(); show(false); }, 450);
-        }, 350);
+        final int backs = navSteps + 1;
+        h.postDelayed(() -> backThenShow(backs), 350);
         Toast.makeText(this, was ? "Apagado" : "Encendido", Toast.LENGTH_SHORT).show();
+    }
+    /** Leaves the settings screens we walked into, one Back each, then reopens Luma Panel. */
+    private void backThenShow(int left) {
+        ownActionAt = SystemClock.uptimeMillis();
+        if (left <= 0) { show(false); return; }
+        performGlobalAction(GLOBAL_ACTION_BACK);
+        h.postDelayed(() -> backThenShow(left - 1), left == 1 ? 450 : 280);
     }
     private void collectSwitches(AccessibilityNodeInfo n, List<AccessibilityNodeInfo> out, int d) {
         if (n == null || d > 30) return;
@@ -199,7 +229,10 @@ public class PanelService extends AccessibilityService {
             }
         } catch (Exception ignored) {}
         back.addAll(other);
-        return back;
+        // Cameras confirmed by the torch callback go first.
+        List<String> res = new ArrayList<>(torchIds);
+        for (String id : back) if (!res.contains(id)) res.add(id);
+        return res;
     }
     /** True only when System UI really shows its full notification shade (not a heads-up, toast or volume bar). */
     private boolean systemShadeOpen() {
@@ -537,7 +570,64 @@ public class PanelService extends AccessibilityService {
         if (!ytFront) { PendingIntent pi = mc.getSessionActivity(); if (pi != null) send(pi); }
         ytStep = 0; ytTries = 0; ytLog.setLength(0);
         ytLog.append("Luma · velocidad ").append(v).append(" en ").append(pkg).append(" (al frente: ").append(ytFront).append(")\n");
-        h.postDelayed(() -> ytTick(pkg, v), ytFront ? 350 : 1500);
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        if (dm.heightPixels > dm.widthPixels) {
+            // Portrait: YouTube hides its player controls from accessibility, so use Morphe's own speed button.
+            mbTaps = 0; mbSeen.clear(); mbLast = -1f;
+            h.postDelayed(() -> morpheTick(mc, v), ytFront ? 400 : 1600);
+        } else h.postDelayed(() -> ytTick(pkg, v), ytFront ? 350 : 1500);
+    }
+
+    // ---------- Morphe speed button (portrait only) ----------
+    private int mbTaps; private float mbLast;
+    private final List<Float> mbSeen = new ArrayList<>();
+    /** The portrait player (full width, upper part of the screen), or null if YouTube isn't showing it. */
+    private Rect morphePlayer(String pkg) {
+        AccessibilityNodeInfo act = getRootInActiveWindow();
+        if (act == null || !pkg.contentEquals(String.valueOf(act.getPackageName()))) return null;
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        if (dm.heightPixels <= dm.widthPixels) return null;
+        AccessibilityNodeInfo pl = findIn(ytRoots(pkg), n -> String.valueOf(n.getViewIdResourceName()).endsWith("/watch_player") && n.isVisibleToUser());
+        if (pl == null) return null;
+        Rect r = new Rect(); pl.getBoundsInScreen(r);
+        boolean ok = r.width() >= dm.widthPixels * 0.95f && r.height() > dp(120) && r.bottom < dm.heightPixels * 0.5f;
+        return ok ? r : null;
+    }
+    /** Tap Morphe's speed button (bottom-right of the player), read the real speed, repeat until it matches. */
+    private void morpheTick(MediaController mc, float v) {
+        String pkg = mc.getPackageName();
+        ownActionAt = SystemClock.uptimeMillis();
+        PlaybackState st = mc.getPlaybackState();
+        float now = st == null ? -1f : st.getPlaybackSpeed();
+        if (now > 0 && Math.abs(now - v) < 0.01f) {
+            // No ytDone(): there is no sheet to close, and its Back check would match the video's time bar.
+            Toast.makeText(this, "Velocidad " + speedLabels(v)[0] + " en YouTube", Toast.LENGTH_SHORT).show();
+            h.postDelayed(PanelService::islandChanged, 500);
+            return;
+        }
+        boolean changed = mbLast > 0 && now > 0 && Math.abs(now - mbLast) > 0.01f;
+        if (changed) {
+            for (float f : mbSeen) if (Math.abs(f - now) < 0.01f) {
+                ytLog.append("Morphe: la lista volvió a ").append(now).append('\n');
+                Toast.makeText(this, "El botón de Morphe no tiene " + speedLabels(v)[0] + "; quedó en " + now + "×", Toast.LENGTH_LONG).show();
+                saveDiag(ytLog.toString(), false);
+                h.postDelayed(PanelService::islandChanged, 500);
+                return;
+            }
+        }
+        if (now > 0 && (mbSeen.isEmpty() || changed)) mbSeen.add(now);
+        Rect r = morphePlayer(pkg);
+        if (r == null || ++mbTaps > 14) {
+            ytLog.append("Morphe: ").append(r == null ? "reproductor vertical no visible" : "demasiados toques").append(" (velocidad ").append(now).append(")\n");
+            Toast.makeText(this, r == null ? "Abre el video en vertical para cambiar la velocidad" : "No pude cambiar la velocidad en YouTube", Toast.LENGTH_LONG).show();
+            saveDiag(ytLog.toString(), false);
+            return;
+        }
+        mbLast = now;
+        float x = r.left + r.width() * 0.794f, y = r.top + r.height() * 0.868f;
+        ytLog.append("Morphe ").append(mbTaps).append(": toco (").append((int) x).append(',').append((int) y).append(") a ").append(now).append("×\n");
+        tapAt(x, y);
+        h.postDelayed(() -> morpheTick(mc, v), 800);
     }
     /** Every on-screen window of that app (player + any bottom sheet/dialog), topmost first. */
     private List<AccessibilityNodeInfo> ytRoots(String pkg) {
@@ -1175,7 +1265,10 @@ public class PanelService extends AccessibilityService {
                 BluetoothManager bm = getSystemService(BluetoothManager.class);
                 BluetoothAdapter ba = bm == null ? null : bm.getAdapter();
                 try { on = ba != null && ba.isEnabled(); } catch (SecurityException ignored) {}
-                act = () -> autoToggle(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS), "bluetooth");
+                // Android 14 (Motorola): Bluetooth settings open «Dispositivos conectados», which has no switch;
+                // the real one is under Preferencias de conexión › Bluetooth.
+                act = () -> autoToggleVia(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS),
+                    new String[]{"Preferencias de conexión|Connection preferences", "Bluetooth"}, "usar bluetooth", "use bluetooth", "bluetooth");
                 settings = new Intent(Settings.ACTION_BLUETOOTH_SETTINGS); break;
             }
             case "torch":
@@ -2548,13 +2641,20 @@ public class PanelService extends AccessibilityService {
         };
         if (s.getKey().equals(optsKey)) card.addView(optionsRow(s));
         int swipeRight = prefs().getInt("swipeRight", 0);
-        swipeable(card, openIt, () -> preview(s, nl), dir -> {
+        swipeable(card, openIt, () -> notifSettings(s), dir -> {
             if (dir > 0 && swipeRight == 1 && s.isClearable()) snooze(s, 60 * 60_000L, "1 h");
             else dismiss(s);
         }, true, () -> { optsKey = s.getKey().equals(optsKey) ? null : s.getKey(); build(); });
         return card;
     }
 
+    /** System screen for this notification's channel (or the app), where it can be turned on/off — like holding one in the system shade. */
+    private void notifSettings(StatusBarNotification s) {
+        Intent i = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, s.getPackageName());
+        if (Build.VERSION.SDK_INT >= 26 && s.getNotification().getChannelId() != null) i = new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, s.getPackageName()).putExtra(Settings.EXTRA_CHANNEL_ID, s.getNotification().getChannelId());
+        open(i);
+    }
     private String optsKey;
     /** Tray shown after a short swipe to the right: snooze, mute, hide, app settings. */
     private View optionsRow(StatusBarNotification s) {
@@ -2571,13 +2671,8 @@ public class PanelService extends AccessibilityService {
             Set<String> m = new HashSet<>(prefs().getStringSet("hiddenNotifs", Collections.emptySet()));
             m.add(s.getKey()); prefs().edit().putStringSet("hiddenNotifs", m).apply(); build();
         });
-        actionChip(row, "⚙ Ajustes", FG, () -> {
-            close.run();
-            Intent i = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, s.getPackageName());
-            if (Build.VERSION.SDK_INT >= 26 && s.getNotification().getChannelId() != null) i = new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
-                .putExtra(Settings.EXTRA_APP_PACKAGE, s.getPackageName()).putExtra(Settings.EXTRA_CHANNEL_ID, s.getNotification().getChannelId());
-            open(i);
-        });
+        actionChip(row, "👁 Vista previa", FG, () -> { close.run(); preview(s, NotifListener.instance); });
+        actionChip(row, "⚙ Ajustes", FG, () -> { close.run(); notifSettings(s); });
         actionChip(row, "✕", MUTED, () -> { close.run(); build(); });
         HorizontalScrollView hs = new HorizontalScrollView(this); hs.setHorizontalScrollBarEnabled(false); hs.addView(row);
         hs.setAlpha(0f); hs.setTranslationX(-dp(24)); hs.animate().alpha(1f).translationX(0).setDuration(180).start();
