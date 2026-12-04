@@ -121,11 +121,17 @@ public class PanelSettingsActivity extends Activity {
         sw(c, "Últimas 3 líneas del chat", "Varios mensajes en una sola tarjeta", "convoLines", true);
         sec = "Respuestas rápidas";
         page(c, "Editar frases", "Botones al tocar «↩ Responder»", this::repliesPage);
+        sec = "YouTube";
+        sw(c, "Cambiar velocidad tocando los menús de YouTube", "YouTube ignora la velocidad desde fuera; Luma abre su menú y toca la opción por ti (experimental)", "ytTap", true);
+        act(c, "Diagnóstico YouTube", "Tras 5 s guarda en Descargas lo que hay en pantalla; abre el menú de velocidad y mándame el archivo", () -> {
+            if (PanelService.instance != null) PanelService.instance.dumpScreenSoon(); else toast("Activa Luma Panel en Accesibilidad"); });
         sec = "Notas";
         act(c, "Borrar todas las notas", "Las notas 📌 fijadas en el panel", () -> { p.edit().putString("notes", "[]").apply(); changed(); toast("Notas borradas"); });
 
         Cat l = cat("Widgets emergentes", "Tarjetas de vidrio bajo el reloj mientras pasa algo", R.drawable.qs_play);
         sec = "Pantalla de inicio";
+        info(l, "Recomendado: añade el widget «Luma Eventos» (Widgets › Luma Control) debajo de tu reloj. Queda fijo y se llena solo con música, llamadas, pedidos, viajes y descargas.");
+        ch(l, "Estilo", "Fijo = widget de Android; Flotante = capa encima de la pantalla", "popupStyle", 0, new String[]{"Fijo (widget «Luma Eventos»)", "Flotante"}, new int[]{0, 1}).after = PanelService::islandChanged;
         sw(l, "Widgets emergentes", "Música, llamadas, pedidos (Rappi…), viajes, descargas y temporizadores aparecen bajo el reloj y se van al terminar. Varios se apilan", "island", true).after = PanelService::islandChanged;
         ch(l, "Altura", "Ajústala para que quede justo debajo de tu reloj", "islandY", 30,
             new String[]{"Muy arriba · 18 %", "Arriba · 24 %", "Media · 30 %", "Media baja · 36 %", "Baja · 42 %", "Más baja · 50 %"}, new int[]{18, 24, 30, 36, 42, 50}).after = this::previewIsland;

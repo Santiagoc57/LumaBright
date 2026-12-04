@@ -23,6 +23,7 @@ import android.service.notification.StatusBarNotification;
 import android.text.TextUtils;
 import android.view.*;
 import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.*;
 import java.text.SimpleDateFormat;
 import java.util.*;
@@ -111,7 +112,8 @@ public class PanelService extends AccessibilityService {
                 } catch (Exception ignored) {}
             }
             cams.registerTorchCallback(new CameraManager.TorchCallback() {
-                @Override public void onTorchModeChanged(String id, boolean on) { if (id.equals(torchId)) { torchOn = on; changed(); } }
+                @Override public void onTorchModeChanged(String id, boolean on) { if (torchId == null) torchId = id; if (id.equals(torchId)) { torchOn = on; changed(); } }
+                @Override public void onTorchModeUnavailable(String id) { if (id.equals(torchId)) torchOn = false; }
             }, h);
         } catch (Exception ignored) {}
         addEdge();
@@ -202,6 +204,7 @@ public class PanelService extends AccessibilityService {
      * glass cards appear on the home screen under the clock, stacked; each one leaves when its event ends.
      */
     private void refreshIsland() {
+        try { pushEventsWidget(); } catch (Exception ignored) {}
         if (wm == null || instance != this || panel != null || !prefs().getBoolean("island", true)) { removeIsland(); return; }
         NotifListener nl = NotifListener.instance;
         boolean preview = SystemClock.uptimeMillis() < previewUntil;
@@ -227,7 +230,8 @@ public class PanelService extends AccessibilityService {
             }
         } catch (Exception ignored) {}
         boolean any = call != null || mc != null || !lives.isEmpty() || preview;
-        int mode = preview || onHome ? 0 : prefs().getInt("islandElsewhere", 0) == 1 ? 1 : -1;
+        boolean floating = prefs().getInt("popupStyle", 0) == 1;
+        int mode = preview || (onHome && floating) ? 0 : !onHome && prefs().getInt("islandElsewhere", 0) == 1 ? 1 : -1;
         if (!any || mode < 0) { removeIsland(); islandShown.clear(); return; }
         acc = accent(this);
         onAcc = Color.luminance(acc) > 0.45f ? 0xff0e1a14 : 0xffffffff;
@@ -353,6 +357,170 @@ public class PanelService extends AccessibilityService {
         islandShown.retainAll(nowIds);
         islandShown.addAll(nowIds);
     }
+    /** Fills the fixed "Luma Eventos" home-screen widget (if placed). */
+    private void pushEventsWidget() {
+        if (!EventsWidget.placed(this)) return;
+        NotifListener nl = NotifListener.instance;
+        List<EventsWidget.Ev> evs = new ArrayList<>();
+        float speed = 1f;
+        if (nl != null) {
+            Set<String> hiddenN = prefs().getStringSet("hiddenNotifs", Collections.emptySet());
+            MediaController mc = null;
+            try {
+                for (MediaController m : getSystemService(MediaSessionManager.class).getActiveSessions(new ComponentName(this, NotifListener.class))) {
+                    PlaybackState st = m.getPlaybackState();
+                    if (st != null && m.getMetadata() != null && (st.getState() == PlaybackState.STATE_PLAYING || st.getState() == PlaybackState.STATE_PAUSED)) {
+                        if (mc == null || st.getState() == PlaybackState.STATE_PLAYING) mc = m;
+                        if (st.getState() == PlaybackState.STATE_PLAYING) break;
+                    }
+                }
+            } catch (Exception ignored) {}
+            if (mc != null) {
+                MediaMetadata md = mc.getMetadata(); PlaybackState st = mc.getPlaybackState();
+                EventsWidget.Ev e = new EventsWidget.Ev();
+                e.media = true; e.playing = st != null && st.getState() == PlaybackState.STATE_PLAYING;
+                e.title = md.getString(MediaMetadata.METADATA_KEY_TITLE);
+                String ar = md.getString(MediaMetadata.METADATA_KEY_ARTIST);
+                e.text = ar == null ? appName(mc.getPackageName()) : ar;
+                e.img = EventsWidget.scale(artOf(md), 160);
+                if (e.img == null) e.img = EventsWidget.bitmap(appIcon(mc.getPackageName()), 96);
+                e.open = mc.getSessionActivity();
+                e.youtube = mc.getPackageName().toLowerCase(Locale.ROOT).contains("youtube");
+                Float ch = chosenSpeed.get(mc.getPackageName());
+                speed = ch != null ? ch : st == null ? 1f : st.getPlaybackSpeed();
+                long dur = md.getLong(MediaMetadata.METADATA_KEY_DURATION);
+                if (dur > 0 && st != null) { e.max = (int) (dur / 1000); e.prog = (int) (st.getPosition() / 1000); }
+                evs.add(e);
+            }
+            try {
+                List<StatusBarNotification> list = new ArrayList<>(Arrays.asList(nl.getActiveNotifications()));
+                list.sort((x, y) -> Long.compare(y.getPostTime(), x.getPostTime()));
+                for (StatusBarNotification sb : list) {
+                    if (evs.size() >= 3) break;
+                    if (hiddenN.contains(sb.getKey()) || sb.getPackageName().equals(getPackageName())) continue;
+                    Notification n = sb.getNotification();
+                    boolean ongoing = (n.flags & (Notification.FLAG_ONGOING_EVENT | Notification.FLAG_FOREGROUND_SERVICE)) != 0;
+                    boolean isCall = Notification.CATEGORY_CALL.equals(n.category) && ongoing;
+                    if (!isCall && (!isLive(n) || n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION))) continue;
+                    EventsWidget.Ev e = new EventsWidget.Ev();
+                    e.title = n.extras.getCharSequence(Notification.EXTRA_TITLE);
+                    if (e.title == null) e.title = appName(sb.getPackageName());
+                    e.text = n.extras.getCharSequence(Notification.EXTRA_TEXT);
+                    if (isCall) e.text = "📞 " + (e.text == null ? "Llamada en curso" : e.text);
+                    Icon li = n.getLargeIcon();
+                    Drawable d = li == null ? null : cachedIcon("l:" + sb.getKey() + "#" + sb.getPostTime(), li);
+                    e.img = EventsWidget.bitmap(d != null ? d : appIcon(sb.getPackageName()), 96);
+                    e.max = n.extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0); e.prog = n.extras.getInt(Notification.EXTRA_PROGRESS, 0);
+                    e.ind = n.extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false);
+                    e.open = n.contentIntent;
+                    if (isCall) evs.add(evs.isEmpty() || !evs.get(0).media ? 0 : 1, e); else evs.add(e);
+                }
+            } catch (Exception ignored) {}
+        }
+        EventsWidget.push(this, evs, speed);
+    }
+
+    // ---------- YouTube speed through its own menus (it ignores external speed requests) ----------
+    /** Sets speed: first the normal way; if YouTube ignores it, Luma opens YouTube's speed menu and taps the option. */
+    void setSpeed(MediaController mc, float v) {
+        String pkg = mc.getPackageName();
+        chosenSpeed.put(pkg, v);
+        try { if (Build.VERSION.SDK_INT >= 29) mc.getTransportControls().setPlaybackSpeed(v); } catch (Exception ignored) {}
+        h.postDelayed(() -> {
+            PlaybackState st = mc.getPlaybackState();
+            boolean worked = st != null && Math.abs(st.getPlaybackSpeed() - v) < 0.01f;
+            if (!worked && pkg.toLowerCase(Locale.ROOT).contains("youtube") && prefs().getBoolean("ytTap", true)) ytSpeedUI(mc, v);
+            islandChanged();
+        }, 600);
+    }
+    private int ytStep, ytTries;
+    private void ytSpeedUI(MediaController mc, float v) {
+        String pkg = mc.getPackageName();
+        ownActionAt = SystemClock.uptimeMillis();
+        if (panel != null) hide();
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        boolean ytFront = root != null && root.getPackageName() != null && pkg.contentEquals(root.getPackageName());
+        if (!ytFront) { PendingIntent pi = mc.getSessionActivity(); if (pi != null) send(pi); }
+        ytStep = 0; ytTries = 0;
+        h.postDelayed(() -> ytTick(pkg, v), ytFront ? 300 : 1300);
+    }
+    private static String[] speedLabels(float v) {
+        if (Math.abs(v - 1f) < 0.01f) return new String[]{"normal", "1x", "1.0x", "1,0x", "1×", "1.0×", "1,0×"};
+        String a = v == (int) v ? String.valueOf((int) v) : String.valueOf(v);
+        String b = String.format(Locale.US, "%.1f", v), c = String.format(Locale.US, "%.2f", v);
+        java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+        for (String x : new String[]{a, b, c}) { out.add(x + "x"); out.add(x + "×"); out.add(x.replace('.', ',') + "x"); out.add(x.replace('.', ',') + "×"); }
+        return out.toArray(new String[0]);
+    }
+    private static String label(AccessibilityNodeInfo n) {
+        CharSequence t = n.getText(), d = n.getContentDescription();
+        return ((t == null ? "" : t) + " " + (d == null ? "" : d)).trim().toLowerCase(Locale.ROOT);
+    }
+    private AccessibilityNodeInfo find(AccessibilityNodeInfo n, java.util.function.Predicate<AccessibilityNodeInfo> p, int depth) {
+        if (n == null || depth > 40) return null;
+        if (p.test(n)) return n;
+        for (int i = 0; i < n.getChildCount(); i++) { AccessibilityNodeInfo r = find(n.getChild(i), p, depth + 1); if (r != null) return r; }
+        return null;
+    }
+    private boolean click(AccessibilityNodeInfo n) {
+        for (AccessibilityNodeInfo x = n; x != null; x = x.getParent()) if (x.isClickable()) return x.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        return false;
+    }
+    private void tapPlayer() {
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        Path path = new Path(); path.moveTo(dm.widthPixels / 2f, dm.heightPixels * 0.16f);
+        try { dispatchGesture(new android.accessibilityservice.GestureDescription.Builder().addStroke(new android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 60)).build(), null, null); } catch (Exception ignored) {}
+    }
+    /** Small state machine: speed button/menu → "Velocidad de reproducción" → the value. Gives up after ~6 s. */
+    private void ytTick(String pkg, float v) {
+        if (++ytTries > 16) { Toast.makeText(this, "No encontré el menú de velocidad de YouTube. En Ajustes › Chats… usa «Diagnóstico YouTube» y mándame el archivo", Toast.LENGTH_LONG).show(); return; }
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root == null || root.getPackageName() == null || !pkg.contentEquals(root.getPackageName())) { h.postDelayed(() -> ytTick(pkg, v), 400); return; }
+        String[] want = speedLabels(v);
+        // Value visible? (speed sheet open) → tap it.
+        AccessibilityNodeInfo val = find(root, n -> { String l = label(n).replace(" ", ""); for (String w : want) if (l.equals(w) || l.startsWith(w + ",") || l.equals(w + "(normal)")) return true; return false; }, 0);
+        if (val != null && ytStep >= 1) {
+            click(val);
+            h.postDelayed(() -> { performGlobalAction(GLOBAL_ACTION_BACK); }, 500);
+            Toast.makeText(this, "Velocidad " + want[0] + " en YouTube", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        AccessibilityNodeInfo speedItem = find(root, n -> { String l = label(n); return (l.contains("velocidad") || l.contains("playback speed") || l.equals("speed")) && n.isVisibleToUser(); }, 0);
+        if (speedItem != null && ytStep < 2) { click(speedItem); ytStep = 2; h.postDelayed(() -> ytTick(pkg, v), 700); return; }
+        if (ytStep == 0) {
+            AccessibilityNodeInfo gear = find(root, n -> { String l = label(n); return (l.contains("configuración") || l.contains("settings") || l.contains("más opciones") || l.contains("more options") || l.contains("ajustes")) && n.isVisibleToUser(); }, 0);
+            if (gear != null) { click(gear); ytStep = 1; h.postDelayed(() -> ytTick(pkg, v), 700); return; }
+            tapPlayer(); // reveal the player controls
+        }
+        h.postDelayed(() -> ytTick(pkg, v), 450);
+    }
+
+    /** Diagnostic: in 5 s, saves the visible screen structure (texts/labels only) to Downloads so it can be shared. */
+    void dumpScreenSoon() {
+        Toast.makeText(this, "Abre YouTube con el menú de velocidad en 5 segundos…", Toast.LENGTH_LONG).show();
+        h.postDelayed(() -> {
+            AccessibilityNodeInfo root = getRootInActiveWindow();
+            StringBuilder b = new StringBuilder("Luma · diagnóstico de pantalla\n");
+            dump(root, 0, b);
+            try {
+                ContentValues cv = new ContentValues();
+                cv.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, "luma-diagnostico.txt");
+                cv.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/plain");
+                android.net.Uri u = getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                try (java.io.OutputStream o = getContentResolver().openOutputStream(u)) { o.write(b.toString().getBytes("UTF-8")); }
+                Toast.makeText(this, "Guardado en Descargas: luma-diagnostico.txt", Toast.LENGTH_LONG).show();
+            } catch (Exception e) { Toast.makeText(this, "No se pudo guardar: " + e.getMessage(), Toast.LENGTH_LONG).show(); }
+        }, 5000);
+    }
+    private void dump(AccessibilityNodeInfo n, int d, StringBuilder b) {
+        if (n == null || d > 40 || b.length() > 200_000) return;
+        for (int i = 0; i < d; i++) b.append("  ");
+        b.append(n.getClassName()).append(" id=").append(n.getViewIdResourceName())
+         .append(" text=").append(n.getText()).append(" desc=").append(n.getContentDescription())
+         .append(n.isClickable() ? " [click]" : "").append(n.isVisibleToUser() ? "" : " [oculto]").append('\n');
+        for (int i = 0; i < n.getChildCount(); i++) dump(n.getChild(i), d + 1, b);
+    }
+
     private Bitmap artOf(MediaMetadata md) {
         Bitmap art = md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
         return art != null ? art : md.getBitmap(MediaMetadata.METADATA_KEY_ART);
@@ -830,7 +998,7 @@ public class PanelService extends AccessibilityService {
                     String id0 = torchId != null ? torchId : "0";
                     try { cams.setTorchMode(id0, !torchOn); torchOn = !torchOn; h.postDelayed(this::build, 200); }
                     catch (CameraAccessException e) { Toast.makeText(this, "La cámara está en uso; cierra la app de cámara", Toast.LENGTH_SHORT).show(); }
-                    catch (Exception e) { Toast.makeText(this, "No se pudo encender la linterna", Toast.LENGTH_SHORT).show(); }
+                    catch (Exception e) { Toast.makeText(this, "Linterna: " + e.getClass().getSimpleName() + (e.getMessage() == null ? "" : " · " + e.getMessage()), Toast.LENGTH_LONG).show(); }
                 };
                 break;
             case "rotate": {
@@ -1135,12 +1303,7 @@ public class PanelService extends AccessibilityService {
             chips.get(i).setOnClickListener(x -> {
                 x.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
                 chosenSpeed.put(pkg, v); paint.run();
-                try { mc.getTransportControls().setPlaybackSpeed(v); } catch (Exception ignored) {}
-                h.postDelayed(() -> {
-                    PlaybackState s2 = mc.getPlaybackState();
-                    if (s2 != null && Math.abs(s2.getPlaybackSpeed() - v) > 0.01f && Math.abs(v - 1f) > 0.01f)
-                        Toast.makeText(this, "YouTube no confirmó el cambio; si el video no se aceleró, esa app no lo permite desde fuera", Toast.LENGTH_LONG).show();
-                }, 900);
+                setSpeed(mc, v);
             });
         }
         paint.run();
