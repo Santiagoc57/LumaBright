@@ -10,7 +10,7 @@ import android.provider.MediaStore;
 import android.widget.Toast;
 import java.util.Collections;
 
-/** Sends a screenshot to the gallery trash (recoverable for 30 days), then reopens Luma Panel. */
+/** Sends a screenshot to the gallery trash (recoverable for 30 days). Invisible: Luma Panel stays open on top. */
 public class ShotTrashActivity extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -27,8 +27,8 @@ public class ShotTrashActivity extends Activity {
     }
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
-        if (res == RESULT_OK) Toast.makeText(this, "🗑 Captura en la papelera (30 días)", Toast.LENGTH_SHORT).show();
-        PanelService.reopenSoon();
+        Toast.makeText(this, res == RESULT_OK ? "🗑 Captura borrada (está 30 días en la papelera)" : "No se borró la captura", Toast.LENGTH_SHORT).show();
+        PanelService.changed();
         finish();
     }
 }

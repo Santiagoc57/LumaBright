@@ -64,6 +64,8 @@ public class PanelService extends AccessibilityService {
     private boolean torchOn;
     private final java.util.LinkedHashSet<String> torchIds = new java.util.LinkedHashSet<>();
     private volatile boolean fingerDown; private long lastTouchAt;
+    private boolean closeAllowed;
+    private long quietUntil; // our own invisible helper screens (trash) don't close the panel
     private final Runnable rebuild = new Runnable() { public void run() { if (fingerDown) { h.postDelayed(this, 400); return; } build(); } };
     /** Notification cards already shown in this opening: new ones fade in; the rest stay put. */
     private final Set<String> seenCards = new HashSet<>();
@@ -314,7 +316,7 @@ public class PanelService extends AccessibilityService {
         if (panel != null && e.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
             && e.getPackageName() != null && !getPackageName().contentEquals(e.getPackageName())
             && !"com.android.systemui".contentEquals(e.getPackageName()) && !isKeyboard(e.getPackageName())
-            && !String.valueOf(e.getClassName()).contains("Toast")
+            && !String.valueOf(e.getClassName()).contains("Toast") && SystemClock.uptimeMillis() > quietUntil
             && SystemClock.uptimeMillis() - shownAt > 600) hide();
     }
     private boolean isKeyboard(CharSequence pkg) {
@@ -1021,16 +1023,20 @@ public class PanelService extends AccessibilityService {
                 }
                 if (tileGesture) { if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) tileGesture = false; return super.dispatchTouchEvent(e); }
                 switch (e.getActionMasked()) {
-                    case MotionEvent.ACTION_DOWN: interacted = true; closeY = e.getRawY(); closing = false; break;
+                    case MotionEvent.ACTION_DOWN:
+                        interacted = true; closeY = e.getRawY(); closing = false; childGesture = false;
+                        // Only a swipe that *starts* with the list already at the end may close the panel.
+                        closeAllowed = scroll == null || !scroll.canScrollVertically(1);
+                        break;
                     case MotionEvent.ACTION_MOVE: {
                         float dy = e.getRawY() - closeY;
                         // Swipe up to close, once the list can't scroll further down (or is short).
-                        if (!closing && dy < -dp(28) && scroll != null && !scroll.canScrollVertically(1)) {
+                        if (!closing && closeAllowed && !childGesture && dy < -dp(60) && scroll != null && !scroll.canScrollVertically(1)) {
                             closing = true;
                             MotionEvent c = MotionEvent.obtain(e); c.setAction(MotionEvent.ACTION_CANCEL); super.dispatchTouchEvent(c); c.recycle();
                         }
                         if (closing && col != null) {
-                            float t = Math.min(0, dy + dp(28));
+                            float t = Math.min(0, dy + dp(60));
                             col.setTranslationY(t);
                             setAlpha(Math.max(0.2f, 1f + t / dp(420)));
                             return true;
@@ -1041,7 +1047,7 @@ public class PanelService extends AccessibilityService {
                     case MotionEvent.ACTION_CANCEL:
                         if (closing) {
                             closing = false;
-                            if (e.getRawY() - closeY < -dp(110)) hide();
+                            if (e.getRawY() - closeY < -dp(170)) hide();
                             else { animate().alpha(1f).setDuration(150).start(); if (col != null) col.animate().translationY(0).setDuration(180).start(); }
                             return true;
                         }
@@ -2218,6 +2224,65 @@ public class PanelService extends AccessibilityService {
     // ---------- screenshot drawer ----------
     private final HashMap<Long, Bitmap> shotThumbs = new HashMap<>();
     private final Set<Long> shotLoading = new HashSet<>();
+    /** Swiped down (on its way to the trash): hidden at once, before MediaStore catches up. */
+    private final Set<Long> shotGone = new HashSet<>();
+    /** A thumbnail is being dragged: the panel must not treat it as "swipe up to close". */
+    private boolean childGesture;
+    /** Drag a screenshot down = trash (recoverable 30 days), up = keep it (leaves the drawer), tap = view. */
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private void shotGesture(View item, View iv, long id, android.net.Uri u) {
+        final int slop = ViewConfiguration.get(this).getScaledTouchSlop();
+        iv.setOnTouchListener(new View.OnTouchListener() {
+            float sx, sy; boolean drag, moved;
+            @Override public boolean onTouch(View v, MotionEvent e) {
+                float dx = e.getRawX() - sx, dy = e.getRawY() - sy;
+                switch (e.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        sx = e.getRawX(); sy = e.getRawY(); drag = moved = false; childGesture = true;
+                        item.animate().scaleX(0.95f).scaleY(0.95f).setDuration(90).setInterpolator(EMPH_IN).start();
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        if (!drag && (Math.abs(dx) > slop || Math.abs(dy) > slop)) moved = true;
+                        if (!drag && Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx)) { drag = true; v.getParent().requestDisallowInterceptTouchEvent(true); }
+                        if (!drag && moved) { item.animate().scaleX(1f).scaleY(1f).setDuration(120).start(); return false; } // sideways: let the row scroll
+                        if (drag) {
+                            item.setTranslationY(dy);
+                            item.setAlpha(1f - Math.min(0.7f, Math.abs(dy) / dp(220)));
+                            float k = 1f - Math.min(0.15f, Math.abs(dy) / dp(900)); item.setScaleX(k); item.setScaleY(k);
+                        }
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        if (drag && dy > dp(70)) { // ↓ borrar
+                            performHapticFeedbackSafe();
+                            shotGone.add(id); shotThumbs.remove(id);
+                            item.animate().translationY(dp(260)).alpha(0f).scaleX(0.6f).scaleY(0.6f).setDuration(260).setInterpolator(EMPH_OUT)
+                                .withEndAction(() -> {
+                                    // With «manage media» Android trashes it without asking, so the panel can stay open;
+                                    // otherwise its confirmation would be hidden under the panel.
+                                    boolean silent = Build.VERSION.SDK_INT >= 31 && android.provider.MediaStore.canManageMedia(PanelService.this);
+                                    quietUntil = SystemClock.uptimeMillis() + 2500;
+                                    if (!silent) hide();
+                                    startActivity(new Intent(PanelService.this, ShotTrashActivity.class).setData(u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                                    if (silent) build();
+                                }).start();
+                        } else if (drag && dy < -dp(70)) { // ↑ guardar
+                            performHapticFeedbackSafe();
+                            Set<String> k = new HashSet<>(prefs().getStringSet("shotsKept", Collections.emptySet())); k.add(String.valueOf(id));
+                            prefs().edit().putStringSet("shotsKept", k).apply();
+                            item.animate().translationY(-dp(220)).alpha(0f).setDuration(240).setInterpolator(EMPH_OUT).withEndAction(PanelService.this::build).start();
+                            Toast.makeText(PanelService.this, "Guardada", Toast.LENGTH_SHORT).show();
+                        } else {
+                            item.animate().translationY(0).alpha(1f).scaleX(1f).scaleY(1f).setDuration(320).setInterpolator(new android.view.animation.OvershootInterpolator(2f)).start();
+                            if (!moved && e.getActionMasked() == MotionEvent.ACTION_UP)
+                                open(new Intent(Intent.ACTION_VIEW).setDataAndType(u, "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+                        }
+                        return true;
+                }
+                return false;
+            }
+        });
+    }
     private android.database.ContentObserver shotObs;
     static boolean canReadImages(Context c) {
         return c.checkSelfPermission(Build.VERSION.SDK_INT >= 33 ? "android.permission.READ_MEDIA_IMAGES" : "android.permission.READ_EXTERNAL_STORAGE") == PackageManager.PERMISSION_GRANTED;
@@ -2232,7 +2297,8 @@ public class PanelService extends AccessibilityService {
         try (android.database.Cursor c = getContentResolver().query(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
                 new String[]{android.provider.MediaStore.Images.Media._ID}, sel, new String[]{String.valueOf(since), "%Screenshot%", "Screenshot%"},
                 android.provider.MediaStore.Images.Media.DATE_ADDED + " DESC")) {
-            while (c != null && c.moveToNext() && out.size() < 6) out.add(c.getLong(0));
+            Set<String> kept = prefs().getStringSet("shotsKept", Collections.emptySet());
+            while (c != null && c.moveToNext() && out.size() < 6) { long id = c.getLong(0); if (!shotGone.contains(id) && !kept.contains(String.valueOf(id))) out.add(id); }
         } catch (Exception ignored) {}
         return out;
     }
@@ -2244,7 +2310,10 @@ public class PanelService extends AccessibilityService {
         if (ids.isEmpty()) return;
         LinearLayout c = card(); c.setPadding(dp(12), dp(8), dp(6), dp(10));
         LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
-        top.addView(text("📸  Capturas", 14, FG, true), new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout tt = new LinearLayout(this); tt.setOrientation(LinearLayout.VERTICAL);
+        tt.addView(text("📸  Capturas", 14, FG, true));
+        tt.addView(text("Arrastra ↓ para borrar · ↑ para guardar", 11.5f, MUTED, false));
+        top.addView(tt, new LinearLayout.LayoutParams(0, -2, 1));
         TextView x = text("✕", 15, MUTED, false); x.setGravity(Gravity.CENTER);
         x.setOnClickListener(v -> { prefs().edit().putLong("shotsClearedAt", System.currentTimeMillis() / 1000).apply(); build(); });
         top.addView(x, new LinearLayout.LayoutParams(dp(36), dp(32)));
@@ -2263,22 +2332,16 @@ public class PanelService extends AccessibilityService {
                 Bitmap tt = t;
                 h.post(() -> { shotLoading.remove(id); if (tt != null) { shotThumbs.put(id, tt); changed(); } });
             }).start();
-            iv.setOnClickListener(v -> open(new Intent(Intent.ACTION_VIEW).setDataAndType(u, "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)));
-            pressable(iv, 0.94f);
+            shotGesture(it, iv, id, u);
             it.addView(iv, new LinearLayout.LayoutParams(dp(78), dp(150)));
             LinearLayout acts = new LinearLayout(this); acts.setGravity(Gravity.CENTER); acts.setPadding(0, dp(6), 0, 0);
-            TextView sh = text("↗", 16, FG, true); sh.setGravity(Gravity.CENTER); sh.setBackground(solid(0x1fffffff, 14));
+            TextView sh = text("↗ Compartir", 11.5f, FG, true); sh.setGravity(Gravity.CENTER); sh.setBackground(solid(0x1fffffff, 14));
             sh.setOnClickListener(v -> {
                 Intent send = new Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 open(Intent.createChooser(send, "Compartir captura").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
             });
             pressable(sh, 0.9f);
-            acts.addView(sh, new LinearLayout.LayoutParams(dp(34), dp(30)));
-            TextView del = text("🗑", 14, FG, false); del.setGravity(Gravity.CENTER); del.setBackground(solid(0x1fffffff, 14));
-            del.setOnClickListener(v -> { shotThumbs.remove(id); hide(); open(new Intent(this, ShotTrashActivity.class).setData(u)); });
-            pressable(del, 0.9f);
-            LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(dp(34), dp(30)); dl.leftMargin = dp(6);
-            acts.addView(del, dl);
+            acts.addView(sh, new LinearLayout.LayoutParams(dp(78), dp(30)));
             it.addView(acts);
             LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(-2, -2); il.rightMargin = dp(10);
             row.addView(it, il);
