@@ -63,6 +63,13 @@ APK instalado: commit `e1d8085`. Probado en el teléfono por adb:
 - Sin probar aún (e1d8085): Atrás desde ajustes abiertos por Luma vuelve al inicio (FLAG_ACTIVITY_CLEAR_TASK), volver al inicio tras poner la velocidad, tarjeta de música 30 % más baja, widget Luma Eventos 30 % más alto con ✕, barra de brillo que en automático solo cambia el sesgo (el usuario quiere el automático siempre activo), reinicio del servicio de brillo tras actualizar (este sí comprobado).
 - Al probar por adb: nunca tocar a ciegas por coordenadas sin comprobar antes qué app está al frente (una vez acabó en el Reloj); y no probar mientras el usuario usa el teléfono.
 
+## Novedades (4 dic, tarde)
+- Alarma con YouTube (`LumaAlarm`, `AlarmSetupActivity`, `AlarmRingActivity`): reproductor oficial incrustado sobre el bloqueo, volumen que sube poco a poco; respaldo si no hay internet. Falta confirmar que se abre sola con el teléfono bloqueado.
+- «📌 Fijar» (`PinActivity`, PROCESS_TEXT y SEND): notas en el panel y en el widget de inicio.
+- Botón «Extra oscuro» y re-enlace automático de Luma Panel tras actualizar: usan WRITE_SECURE_SETTINGS, concedido por adb (`pm grant com.lumacontrol.android android.permission.WRITE_SECURE_SETTINGS`; se pierde si se desinstala). OJO: `reduce_bright_colors_activated` NO se puede leer desde apps (Android 12+, cierra Luma): el estado se guarda en la pref `dimOn`.
+- Editar botones en el panel (✏️). Shizuku (`Sh.java`): conmutadores instantáneos si está activo y permitido. Arrancar Shizuku por adb: `adb shell <ruta de pm path moe.shizuku.privileged.api>/lib/arm64/libshizuku.so`.
+- Música fuera del panel por defecto (pref `showMedia`); Inicio/Recientes cierran el panel.
+
 ## Próximo
 1. Probar lo de e1d8085 y las respuestas inteligentes / «Borrar todo» (con permiso del usuario: usan sus notificaciones reales).
 2. Propuesto y pendiente de que diga sí: **integrar Shizuku** (`svc wifi/bluetooth/data`, `cmd connectivity airplane-mode`, ubicación, cancelar de verdad los avisos fijos).
