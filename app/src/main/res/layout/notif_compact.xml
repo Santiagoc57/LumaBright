@@ -1,0 +1,7 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+    <TextView android:id="@+id/n_text" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:singleLine="true" android:ellipsize="end"
+        android:textAppearance="@android:style/TextAppearance.Material.Notification.Title"/>
+    <ImageButton android:id="@+id/n_down" android:layout_width="40dp" android:layout_height="40dp" android:layout_marginStart="4dp" android:src="@drawable/ic_minus" android:tint="?android:attr/textColorPrimary" android:scaleType="center" android:background="?android:attr/selectableItemBackgroundBorderless" android:contentDescription="Más oscuro"/>
+    <ImageButton android:id="@+id/n_up" android:layout_width="40dp" android:layout_height="40dp" android:layout_marginStart="4dp" android:src="@drawable/ic_plus" android:tint="?android:attr/textColorPrimary" android:scaleType="center" android:background="?android:attr/selectableItemBackgroundBorderless" android:contentDescription="Más claro"/>
+    <ImageButton android:id="@+id/n_stop" android:layout_width="40dp" android:layout_height="40dp" android:layout_marginStart="4dp" android:src="@drawable/ic_power" android:tint="?android:attr/textColorPrimary" android:scaleType="center" android:background="?android:attr/selectableItemBackgroundBorderless" android:contentDescription="Detener"/>
+</LinearLayout>

@@ -107,11 +107,15 @@ public class BrightnessService extends Service implements SensorEventListener {
     private Notification buildNotification(){
         lastText=statusText();
         PendingIntent show=PendingIntent.getActivity(this,1,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-        return new Notification.Builder(this,CHANNEL).setSmallIcon(com.lumacontrol.android.R.drawable.ic_sun)
+        // One compact row, like a media player: status + darker / brighter / stop.
+        android.widget.RemoteViews row=new android.widget.RemoteViews(getPackageName(),R.layout.notif_compact);
+        row.setTextViewText(R.id.n_text,lastText);
+        row.setOnClickPendingIntent(R.id.n_down,action(4,DARKER));
+        row.setOnClickPendingIntent(R.id.n_up,action(5,BRIGHTER));
+        row.setOnClickPendingIntent(R.id.n_stop,action(2,STOP));
+        return new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.ic_sun)
             .setContentTitle("Luma Control").setContentText(lastText).setContentIntent(show).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
-            .addAction(new Notification.Action.Builder(null,"☀− Más oscuro",action(4,DARKER)).build())
-            .addAction(new Notification.Action.Builder(null,"☀+ Más claro",action(5,BRIGHTER)).build())
-            .addAction(new Notification.Action.Builder(null,"Detener",action(2,STOP)).build()).build();
+            .setStyle(new Notification.DecoratedCustomViewStyle()).setCustomContentView(row).setCustomBigContentView(row).build();
     }
     private void refreshNotification(){
         if(!running || statusText().equals(lastText)) return;
