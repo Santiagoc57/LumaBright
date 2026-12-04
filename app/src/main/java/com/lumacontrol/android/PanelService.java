@@ -997,12 +997,11 @@ public class PanelService extends AccessibilityService {
         if (!digest.isEmpty()) summaryCard(digest, nl, slot);
         if (!held.isEmpty()) heldPill(held, nl, slot);
 
-        if (fresh.isEmpty() && old.isEmpty() && digest.isEmpty()) {
-            LinearLayout empty = new LinearLayout(this); empty.setOrientation(LinearLayout.VERTICAL); empty.setGravity(Gravity.CENTER); empty.setPadding(0, dp(26), 0, dp(10));
-            TextView big = text("✓", 26, acc, false); big.setGravity(Gravity.CENTER);
-            empty.addView(big);
-            TextView t = text("Todo al día", 15, FG, true); t.setGravity(Gravity.CENTER); empty.addView(t);
-            col.addView(empty, new LinearLayout.LayoutParams(-1, -2));
+        // Empty: say nothing if the panel already shows something (music, notes, calls…); otherwise one quiet line.
+        if (fresh.isEmpty() && old.isEmpty() && digest.isEmpty() && held.isEmpty() && live.isEmpty() && calls.isEmpty()
+            && running.isEmpty() && notesList().length() == 0 && seek == null) {
+            TextView t = text("Sin notificaciones", 13, 0x99b3c2ce, false); t.setGravity(Gravity.CENTER); t.setPadding(0, dp(18), 0, dp(4));
+            col.addView(t, new LinearLayout.LayoutParams(-1, -2));
         }
         appFilter(fresh, old);
         if (filterPkg != null) { fresh.removeIf(z -> !z.getPackageName().equals(filterPkg)); old.removeIf(z -> !z.getPackageName().equals(filterPkg)); }
