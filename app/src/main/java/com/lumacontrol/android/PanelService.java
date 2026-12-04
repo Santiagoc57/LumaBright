@@ -101,9 +101,21 @@ public class PanelService extends AccessibilityService {
     private int dp(float n) { return Math.round(n * getResources().getDisplayMetrics().density); }
 
     // ---------- lifecycle ----------
+    /** Home / Recents pressed (even when already on the home screen, where no app comes to the front): close the panel. */
+    private final BroadcastReceiver navKeys = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            String r = String.valueOf(i.getStringExtra("reason"));
+            if (panel != null && (r.equals("homekey") || r.equals("recentapps") || r.equals("assist"))
+                && SystemClock.uptimeMillis() - shownAt > 300) hide();
+        }
+    };
     @Override protected void onServiceConnected() {
         instance = this;
         wm = getSystemService(WindowManager.class);
+        try {
+            IntentFilter nf = new IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS);
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(navKeys, nf, Context.RECEIVER_EXPORTED); else registerReceiver(navKeys, nf);
+        } catch (Exception ignored) {}
         cams = getSystemService(CameraManager.class);
         try {
             for (String id : cams.getCameraIdList()) {
@@ -280,6 +292,7 @@ public class PanelService extends AccessibilityService {
     }
     @Override public void onInterrupt() {}
     @Override public void onDestroy() {
+        try { unregisterReceiver(navKeys); } catch (Exception ignored) {}
         removePanel();
         removeIsland();
         if (edge != null) { try { wm.removeView(edge); } catch (Exception ignored) {} edge = null; }
@@ -1743,7 +1756,7 @@ public class PanelService extends AccessibilityService {
 
         for (StatusBarNotification c : calls) callCard(c);
         for (StatusBarNotification l : live) liveCard(l, nl);
-        if (p.getBoolean("showMedia", true)) media();
+        if (p.getBoolean("showMedia", false)) media(); // off by default: music lives in the home widget
         notes();
         if (!digest.isEmpty()) summaryCard(digest, nl, slot);
         if (!held.isEmpty()) heldPill(held, nl, slot);
