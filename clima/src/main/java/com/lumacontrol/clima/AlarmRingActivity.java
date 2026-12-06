@@ -41,6 +41,7 @@ public class AlarmRingActivity extends Activity {
     private long start, fadeMs;
     private volatile boolean playing;
     private TextView status;
+    private android.content.BroadcastReceiver powerOff, endRx;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -100,6 +101,15 @@ public class AlarmRingActivity extends Activity {
         root.addView(btns);
         setContentView(root);
 
+        // Power button = stop, like Android's own alarm (armed after 2 s, so the screen turning on doesn't count).
+        h.postDelayed(() -> {
+            if (isFinishing()) return;
+            powerOff = new android.content.BroadcastReceiver() { @Override public void onReceive(android.content.Context c, android.content.Intent i) { finish(); } };
+            registerReceiver(powerOff, new android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF));
+        }, 2000);
+        endRx = new android.content.BroadcastReceiver() { @Override public void onReceive(android.content.Context c, android.content.Intent i) { finish(); } };
+        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(endRx, new android.content.IntentFilter("com.lumacontrol.clima.ALARM_END"), android.content.Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(endRx, new android.content.IntentFilter("com.lumacontrol.clima.ALARM_END"));
         start = SystemClock.elapsedRealtime();
         h.post(ramp);
         // Nothing playing after 30 s (no internet, blocked video…): backup sound so you don't oversleep.
@@ -156,6 +166,9 @@ public class AlarmRingActivity extends Activity {
 
     @Override protected void onDestroy() {
         h.removeCallbacksAndMessages(null);
+        if (powerOff != null) try { unregisterReceiver(powerOff); } catch (Exception ignored) {}
+        if (endRx != null) try { unregisterReceiver(endRx); } catch (Exception ignored) {}
+        getSystemService(android.app.NotificationManager.class).cancel(AlarmFire.NOTIF);
         if (web != null) { web.loadUrl("about:blank"); web.destroy(); web = null; }
         if (backup != null) { try { backup.stop(); backup.release(); } catch (Exception ignored) {} backup = null; }
         if (prevVol >= 0) try { am.setStreamVolume(AudioManager.STREAM_MUSIC, prevVol, 0); } catch (Exception ignored) {}
