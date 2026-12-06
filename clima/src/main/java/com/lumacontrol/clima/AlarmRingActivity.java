@@ -41,6 +41,7 @@ public class AlarmRingActivity extends Activity {
     private long start, fadeMs;
     private volatile boolean playing;
     private TextView status;
+    private LinearLayout info;
     private android.content.BroadcastReceiver powerOff, endRx;
 
     @Override protected void onCreate(Bundle b) {
@@ -61,14 +62,26 @@ public class AlarmRingActivity extends Activity {
         prevVol = am.getStreamVolume(AudioManager.STREAM_MUSIC);
 
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xff0b1015); root.setGravity(Gravity.CENTER_HORIZONTAL);
-        root.setPadding(dp(20), dp(48), dp(20), dp(28));
+        root.setBackgroundColor(0xff000000); root.setGravity(Gravity.CENTER_HORIZONTAL);
+        root.setPadding(dp(22), dp(54), dp(22), dp(30));
         Calendar k = Calendar.getInstance();
+        TextView lab = new TextView(this); lab.setText("⏰  Alarma"); lab.setTextColor(0xffb8c2cc); lab.setTextSize(16); lab.setGravity(Gravity.CENTER);
+        root.addView(lab);
         TextView clock = new TextView(this); clock.setText(String.format(Locale.US, "%d:%02d", k.get(Calendar.HOUR_OF_DAY), k.get(Calendar.MINUTE)));
-        clock.setTextSize(64); clock.setTextColor(0xfff1f5f6); clock.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL)); clock.setGravity(Gravity.CENTER);
+        clock.setTextSize(92); clock.setTextColor(0xfff5f7f8); clock.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL)); clock.setGravity(Gravity.CENTER);
+        clock.setIncludeFontPadding(false);
         root.addView(clock);
-        status = new TextView(this); status.setText("Buenos días ☀️"); status.setTextColor(0xff9fb0bd); status.setTextSize(15); status.setGravity(Gravity.CENTER);
-        status.setPadding(0, 0, 0, dp(18));
+        String date = new java.text.SimpleDateFormat("EEEE, d 'de' MMMM", new Locale("es")).format(k.getTime());
+        TextView dt = new TextView(this); dt.setText(date.substring(0, 1).toUpperCase(Locale.ROOT) + date.substring(1)); dt.setTextColor(0xffb8c2cc); dt.setTextSize(16); dt.setGravity(Gravity.CENTER);
+        dt.setPadding(0, dp(4), 0, dp(18));
+        root.addView(dt);
+        // Morning info: today's weather and rain, the dollar, a shortcut to traffic.
+        info = new LinearLayout(this); info.setOrientation(LinearLayout.VERTICAL); info.setPadding(dp(16), dp(12), dp(16), dp(12));
+        GradientDrawable ig = new GradientDrawable(); ig.setColor(0xff15191e); ig.setCornerRadius(dp(22)); info.setBackground(ig);
+        root.addView(info, new LinearLayout.LayoutParams(-1, -2));
+        morningInfo();
+        status = new TextView(this); status.setText(""); status.setTextColor(0xff8d99a5); status.setTextSize(13); status.setGravity(Gravity.CENTER);
+        status.setPadding(0, dp(10), 0, dp(8));
         root.addView(status);
 
         web = new WebView(this);
@@ -92,13 +105,16 @@ public class AlarmRingActivity extends Activity {
         web.loadUrl("https://www.youtube.com/embed/" + id + "?autoplay=1&playsinline=1&rel=0&controls=1", hdr);
         h.postDelayed(watch, 1500);
         }
-        root.addView(web, new LinearLayout.LayoutParams(-1, dp(210)));
-
-        LinearLayout btns = new LinearLayout(this); btns.setGravity(Gravity.CENTER); btns.setPadding(0, dp(28), 0, 0);
-        btns.addView(button("Posponer 10 min", 0xff2a3a4a, 0xfff1f5f6, () -> { LumaAlarm.snooze(this, 10); finish(); }), new LinearLayout.LayoutParams(0, dp(64), 1));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(64), 1); lp.leftMargin = dp(12);
-        btns.addView(button("Detener", 0xffa8e6b8, 0xff0b1015, this::finish), lp);
-        root.addView(btns);
+        web.setClipToOutline(true);
+        web.setOutlineProvider(new android.view.ViewOutlineProvider() { @Override public void getOutline(android.view.View v, android.graphics.Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), dp(18)); } });
+        root.addView(web, new LinearLayout.LayoutParams(-1, dp(170)));
+        root.addView(new android.view.View(this), new LinearLayout.LayoutParams(1, 0, 1));
+        // Big "Posponer" pill and "desliza para detener", like the iPhone alarm.
+        TextView snooze = button("Posponer · 10 min", 0xffff9f43, 0xff1a1206, () -> { LumaAlarm.snooze(this, 10); finish(); });
+        snooze.setTextSize(19);
+        root.addView(snooze, new LinearLayout.LayoutParams(-1, dp(72)));
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, dp(72)); sl.topMargin = dp(14);
+        root.addView(slideToStop(), sl);
         setContentView(root);
 
         // Power button = stop, like Android's own alarm (armed after 2 s, so the screen turning on doesn't count).
@@ -153,6 +169,75 @@ public class AlarmRingActivity extends Activity {
         } catch (Exception ignored) {}
     }
 
+    private void infoLine(String t) {
+        TextView v = new TextView(this); v.setText(t); v.setTextColor(0xffe8edf1); v.setTextSize(15.5f); v.setPadding(0, dp(4), 0, dp(4));
+        info.addView(v);
+    }
+    /** Today: weather + when it rains (cached Open-Meteo), dollar to pesos (live), and a traffic shortcut. */
+    private void morningInfo() {
+        try {
+            org.json.JSONObject j = Weather.cached(this);
+            if (j != null) {
+                org.json.JSONObject d = j.getJSONObject("daily"), hr = j.getJSONObject("hourly");
+                int code = d.getJSONArray("weather_code").optInt(0);
+                infoLine(Weather.emoji(code, true) + "  Hoy " + Weather.text(code).toLowerCase(Locale.ROOT) + " · " + Math.round(d.getJSONArray("temperature_2m_min").getDouble(0)) + "° / " + Math.round(d.getJSONArray("temperature_2m_max").getDouble(0)) + "°");
+                org.json.JSONArray ht = hr.getJSONArray("time"), hp = hr.getJSONArray("precipitation_probability");
+                String today = ht.getString(0).substring(0, 10), from = null; int best = 0;
+                int nowH = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+                for (int x = 0; x < ht.length(); x++) {
+                    String t = ht.getString(x); if (!t.startsWith(today)) continue;
+                    int hh = Integer.parseInt(t.substring(11, 13)); if (hh < nowH) continue;
+                    int pr = hp.optInt(x); if (pr > best) best = pr;
+                    if (from == null && pr >= 50) from = t.substring(11, 16);
+                }
+                infoLine(from != null ? "🌧  Va a llover hoy desde las " + from + " (" + best + " %) · lleva paraguas" : "☂️  Poca lluvia hoy (máx. " + best + " %)");
+            }
+        } catch (Exception ignored) {}
+        TextView usd = new TextView(this); usd.setText("💵  Dólar hoy: cargando…"); usd.setTextColor(0xffe8edf1); usd.setTextSize(15.5f); usd.setPadding(0, dp(4), 0, dp(4));
+        info.addView(usd);
+        new Thread(() -> {
+            String t = "💵  Dólar hoy: sin conexión";
+            try {
+                double cop = new org.json.JSONObject(Weather.download("https://open.er-api.com/v6/latest/USD")).getJSONObject("rates").getDouble("COP");
+                t = "💵  Dólar hoy: $" + String.format(new Locale("es", "CO"), "%,.0f", cop) + " pesos";
+            } catch (Exception ignored) {}
+            String tt = t; h.post(() -> usd.setText(tt));
+        }).start();
+        TextView tr = new TextView(this); tr.setText("🚗  Ver el tráfico ahora ›"); tr.setTextColor(0xff9fd3ff); tr.setTextSize(15.5f); tr.setPadding(0, dp(4), 0, dp(4));
+        tr.setOnClickListener(v -> { try { startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("google.navigation:q=&mode=d")).setPackage("com.google.android.apps.maps")); } catch (Exception e) { try { startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com/maps/@?api=1&map_action=map&layer=traffic"))); } catch (Exception ignored) {} } });
+        info.addView(tr);
+    }
+    /** iPhone-style "slide to stop": drag the knob to the end to stop the alarm. */
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private android.view.View slideToStop() {
+        android.widget.FrameLayout track = new android.widget.FrameLayout(this);
+        GradientDrawable tg = new GradientDrawable(); tg.setColor(0xff1f2329); tg.setCornerRadius(dp(36)); track.setBackground(tg);
+        TextView hint = new TextView(this); hint.setText("desliza para detener"); hint.setTextColor(0xffaab4be); hint.setTextSize(17); hint.setGravity(Gravity.CENTER);
+        track.addView(hint, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        TextView knob = new TextView(this); knob.setText("■"); knob.setTextSize(20); knob.setTextColor(0xff15191e); knob.setGravity(Gravity.CENTER);
+        GradientDrawable kg = new GradientDrawable(); kg.setColor(0xfff5f7f8); kg.setCornerRadius(dp(30)); knob.setBackground(kg);
+        android.widget.FrameLayout.LayoutParams kl = new android.widget.FrameLayout.LayoutParams(dp(60), dp(60), Gravity.CENTER_VERTICAL); kl.leftMargin = dp(6);
+        track.addView(knob, kl);
+        knob.setOnTouchListener(new android.view.View.OnTouchListener() {
+            float sx;
+            @Override public boolean onTouch(android.view.View v, android.view.MotionEvent e) {
+                float maxX = track.getWidth() - v.getWidth() - dp(12);
+                switch (e.getActionMasked()) {
+                    case android.view.MotionEvent.ACTION_DOWN: sx = e.getRawX() - v.getTranslationX(); return true;
+                    case android.view.MotionEvent.ACTION_MOVE: {
+                        float x = Math.max(0, Math.min(maxX, e.getRawX() - sx)); v.setTranslationX(x);
+                        hint.setAlpha(1f - x / Math.max(1, maxX)); return true;
+                    }
+                    case android.view.MotionEvent.ACTION_UP: case android.view.MotionEvent.ACTION_CANCEL:
+                        if (v.getTranslationX() > maxX * 0.8f) { v.setTranslationX(maxX); finish(); }
+                        else { v.animate().translationX(0).setDuration(250).start(); hint.animate().alpha(1f).setDuration(250).start(); }
+                        return true;
+                }
+                return false;
+            }
+        });
+        return track;
+    }
     private TextView button(String t, int bg, int fg, Runnable r) {
         TextView v = new TextView(this); v.setText(t); v.setTextColor(fg); v.setTextSize(17); v.setTypeface(Typeface.DEFAULT_BOLD); v.setGravity(Gravity.CENTER);
         GradientDrawable d = new GradientDrawable(); d.setColor(bg); d.setCornerRadius(dp(32)); v.setBackground(d);

@@ -18,7 +18,7 @@ public class AlarmSetupActivity extends Activity {
     private static final int BG = 0xff0f141a, ROW = 0xff19222c, FG = 0xfff1f5f6, MUTED = 0xff9fb0bd, ACC = 0xffa8e6b8;
     private SharedPreferences p;
     private TextView next, time, warn;
-    private Runnable paintSrc;
+    private Runnable paintSrc, paintCard;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -32,36 +32,49 @@ public class AlarmSetupActivity extends Activity {
         TextView sub = text("Suena un video que empieza suave y sube en menos de un minuto. Apaga la alarma del Reloj para que no suenen las dos.", 14, MUTED);
         sub.setPadding(0, dp(6), 0, dp(14)); c.addView(sub);
 
-        Switch on = new Switch(this); on.setText("Alarma activa"); on.setTextColor(FG); on.setTextSize(17);
-        on.setChecked(p.getBoolean("alarmOn", false));
-        on.setOnCheckedChangeListener((v, x) -> { p.edit().putBoolean("alarmOn", x).apply(); changed(); });
-        c.addView(row(on));
-
-        time = text("", 44, FG); time.setGravity(Gravity.CENTER); time.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+        // Google Clock-style alarm card: day summary, big time + switch, day circles; tinted when it's on.
+        LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL); card.setPadding(dp(20), dp(16), dp(16), dp(18));
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-1, -2); cl.topMargin = dp(6); c.addView(card, cl);
+        TextView sum = text("", 15, FG); card.addView(sum);
+        LinearLayout tr = new LinearLayout(this); tr.setGravity(Gravity.CENTER_VERTICAL);
+        time = text("", 58, FG); time.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL)); time.setIncludeFontPadding(false);
         time.setOnClickListener(v -> new TimePickerDialog(this, (tp, hh, mm) -> { p.edit().putInt("alarmH", hh).putInt("alarmM", mm).apply(); changed(); },
             p.getInt("alarmH", 6), p.getInt("alarmM", 0), true).show());
-        c.addView(row(time));
-
-        // Days Mon..Sun
-        LinearLayout days = new LinearLayout(this); days.setGravity(Gravity.CENTER);
+        tr.addView(time, new LinearLayout.LayoutParams(0, -2, 1));
+        Switch on = new Switch(this); on.setScaleX(1.25f); on.setScaleY(1.25f);
+        on.setChecked(p.getBoolean("alarmOn", false));
+        tr.addView(on);
+        card.addView(tr);
+        LinearLayout days = new LinearLayout(this); days.setPadding(0, dp(12), 0, 0);
         String[] names = {"L", "M", "X", "J", "V", "S", "D"};
+        TextView[] dv = new TextView[7];
         for (int i = 0; i < 7; i++) {
             final int idx = i;
-            TextView d = text(names[i], 15, FG); d.setGravity(Gravity.CENTER); d.setTypeface(Typeface.DEFAULT_BOLD);
-            Runnable paint = () -> {
-                boolean sel = p.getString("alarmDays", "1111100").charAt(idx) == '1';
-                GradientDrawable g = new GradientDrawable(); g.setShape(GradientDrawable.OVAL); g.setColor(sel ? ACC : 0x22ffffff);
-                d.setBackground(g); d.setTextColor(sel ? BG : FG);
-            };
-            paint.run();
+            TextView d = text(names[i], 14, FG); d.setGravity(Gravity.CENTER); d.setTypeface(Typeface.DEFAULT_BOLD); dv[i] = d;
             d.setOnClickListener(v -> {
                 char[] a = p.getString("alarmDays", "1111100").toCharArray(); a[idx] = a[idx] == '1' ? '0' : '1';
-                p.edit().putString("alarmDays", new String(a)).apply(); paint.run(); changed();
+                p.edit().putString("alarmDays", new String(a)).apply(); paintCard.run(); changed();
             });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(40), dp(40)); lp.leftMargin = lp.rightMargin = dp(3);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(38), 1); lp.leftMargin = lp.rightMargin = dp(3);
             days.addView(d, lp);
         }
-        c.addView(row(days));
+        card.addView(days);
+        paintCard = () -> {
+            boolean onNow = p.getBoolean("alarmOn", false);
+            int ink = onNow ? 0xff3b1f1f : FG;
+            GradientDrawable g = new GradientDrawable(); g.setCornerRadius(dp(28)); g.setColor(onNow ? 0xfff0b8b3 : ROW); card.setBackground(g);
+            String ds = p.getString("alarmDays", "1111100");
+            sum.setText(ds.equals("1111111") ? "Todos los días" : ds.equals("1111100") ? "Lun-vie" : ds.equals("0000011") ? "Fines de semana" : ds.contains("1") ? "Días elegidos" : "Sin días");
+            sum.setTextColor(ink); time.setTextColor(ink);
+            for (int i = 0; i < 7; i++) {
+                boolean sel = ds.charAt(i) == '1';
+                GradientDrawable gd = new GradientDrawable(); gd.setShape(GradientDrawable.OVAL);
+                gd.setColor(sel ? (onNow ? 0xff6e3434 : ACC) : (onNow ? 0x22000000 : 0x22ffffff));
+                dv[i].setBackground(gd); dv[i].setTextColor(sel ? (onNow ? 0xfffbe9e7 : BG) : ink);
+            }
+        };
+        on.setOnCheckedChangeListener((v, x) -> { p.edit().putBoolean("alarmOn", x).apply(); paintCard.run(); changed(); });
+        paintCard.run();
 
         next = text("", 14, ACC); next.setGravity(Gravity.CENTER); next.setPadding(0, dp(4), 0, dp(10)); c.addView(next);
         warn = text("", 14, 0xffffb4ab); warn.setGravity(Gravity.CENTER); warn.setPadding(dp(8), dp(4), dp(8), dp(10)); c.addView(warn);
