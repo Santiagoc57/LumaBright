@@ -18,6 +18,7 @@ public class AlarmSetupActivity extends Activity {
     private static final int BG = 0xff0f141a, ROW = 0xff19222c, FG = 0xfff1f5f6, MUTED = 0xff9fb0bd, ACC = 0xffa8e6b8;
     private SharedPreferences p;
     private TextView next, time, warn;
+    private Runnable paintSrc;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -65,6 +66,26 @@ public class AlarmSetupActivity extends Activity {
         next = text("", 14, ACC); next.setGravity(Gravity.CENTER); next.setPadding(0, dp(4), 0, dp(10)); c.addView(next);
         warn = text("", 14, 0xffffb4ab); warn.setGravity(Gravity.CENTER); warn.setPadding(dp(8), dp(4), dp(8), dp(10)); c.addView(warn);
 
+        c.addView(label("Qué suena"));
+        LinearLayout srcRow = new LinearLayout(this);
+        TextView yt = text("▶ Video de YouTube", 14, FG), au = text("🎵 Audio del teléfono", 14, FG);
+        for (TextView t : new TextView[]{yt, au}) { t.setGravity(Gravity.CENTER); t.setPadding(dp(8), dp(10), dp(8), dp(10)); }
+        Runnable paintSrc = () -> {
+            boolean own = p.getInt("alarmSource", 0) == 1;
+            GradientDrawable g1 = new GradientDrawable(); g1.setCornerRadius(dp(14)); g1.setColor(own ? 0x22ffffff : ACC);
+            GradientDrawable g2 = new GradientDrawable(); g2.setCornerRadius(dp(14)); g2.setColor(own ? ACC : 0x22ffffff);
+            yt.setBackground(g1); yt.setTextColor(own ? FG : BG); au.setBackground(g2); au.setTextColor(own ? BG : FG);
+            au.setText(own && p.contains("alarmAudioName") ? "🎵 " + p.getString("alarmAudioName", "") : "🎵 Audio del teléfono");
+        };
+        yt.setOnClickListener(v -> { p.edit().putInt("alarmSource", 0).apply(); paintSrc.run(); });
+        au.setOnClickListener(v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*"), 21));
+        paintSrc.run(); this.paintSrc = paintSrc;
+        srcRow.addView(yt, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout.LayoutParams al2 = new LinearLayout.LayoutParams(0, -2, 1); al2.leftMargin = dp(8);
+        srcRow.addView(au, al2);
+        c.addView(row(srcRow));
+        TextView srcHint = text("El audio del teléfono funciona sin internet y siempre suena; el video necesita conexión.", 12.5f, MUTED);
+        srcHint.setPadding(dp(4), dp(6), 0, 0); c.addView(srcHint);
         c.addView(label("Video de YouTube (enlace)"));
         EditText url = new EditText(this); url.setText(p.getString("alarmUrl", LumaAlarm.DEFAULT_URL)); url.setTextColor(FG); url.setTextSize(14); url.setSingleLine(true);
         url.addTextChangedListener(new TextWatcher() {
@@ -103,6 +124,18 @@ public class AlarmSetupActivity extends Activity {
         else if (!full) { warn.setText("⚠️ Falta «Notificaciones a pantalla completa». Toca aquí y actívalo."); warn.setOnClickListener(v -> { try { startActivity(new Intent("android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT", android.net.Uri.parse("package:" + getPackageName()))); } catch (Exception e) { startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName())); } }); }
         else { warn.setText(""); warn.setOnClickListener(null); }
         warn.setVisibility(warn.getText().length() == 0 ? android.view.View.GONE : android.view.View.VISIBLE);
+    }
+    @Override protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != 21 || res != RESULT_OK || data == null || data.getData() == null) return;
+        android.net.Uri u = data.getData();
+        try { getContentResolver().takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception ignored) {}
+        String name = "Tu audio";
+        try (android.database.Cursor cu = getContentResolver().query(u, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (cu != null && cu.moveToFirst()) name = cu.getString(0).replaceAll("\\.[A-Za-z0-9]+$", "");
+        } catch (Exception ignored) {}
+        p.edit().putString("alarmAudio", u.toString()).putString("alarmAudioName", name).putInt("alarmSource", 1).apply();
+        if (paintSrc != null) paintSrc.run();
     }
     @Override public void onRequestPermissionsResult(int r, String[] p2, int[] g) { super.onRequestPermissionsResult(r, p2, g); onResume(); }
 

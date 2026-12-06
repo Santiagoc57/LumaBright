@@ -76,6 +76,13 @@ public class AlarmRingActivity extends Activity {
         web.setBackgroundColor(0xff000000);
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new android.webkit.WebViewClient());
+        String audio = p.getString("alarmAudio", null);
+        if (p.getInt("alarmSource", 0) == 1 && audio != null) {
+            // Own audio file: offline and reliable; the video player isn't needed.
+            web.setVisibility(android.view.View.GONE);
+            playing = true;
+            startSound(android.net.Uri.parse(audio), "🎵 " + p.getString("alarmAudioName", "Tu audio"));
+        } else {
         String id = LumaAlarm.videoId(p.getString("alarmUrl", LumaAlarm.DEFAULT_URL));
         if (id == null) id = LumaAlarm.videoId(LumaAlarm.DEFAULT_URL);
         // YouTube's own embed page, loaded directly and with a Referer: without one YouTube refuses to play embeds.
@@ -83,6 +90,7 @@ public class AlarmRingActivity extends Activity {
         hdr.put("Referer", "https://lumacontrol.app/");
         web.loadUrl("https://www.youtube.com/embed/" + id + "?autoplay=1&playsinline=1&rel=0&controls=1", hdr);
         h.postDelayed(watch, 1500);
+        }
         root.addView(web, new LinearLayout.LayoutParams(-1, dp(210)));
 
         LinearLayout btns = new LinearLayout(this); btns.setGravity(Gravity.CENTER); btns.setPadding(0, dp(28), 0, 0);
@@ -121,12 +129,16 @@ public class AlarmRingActivity extends Activity {
     }};
 
     private void startBackup(String why) {
+        String audio = LumaAlarm.prefs(this).getString("alarmAudio", null);
+        startSound(audio != null ? android.net.Uri.parse(audio) : RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM), why + " · sonido de respaldo");
+    }
+    private void startSound(android.net.Uri uri, String label) {
         if (backup != null || isFinishing()) return;
-        status.setText(why + " · sonido de respaldo");
+        status.setText(label);
         try {
             backup = new MediaPlayer();
             backup.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
-            backup.setDataSource(this, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM));
+            backup.setDataSource(this, uri);
             backup.setLooping(true); backup.prepare(); backup.setVolume(0.05f, 0.05f); backup.start();
         } catch (Exception ignored) {}
     }

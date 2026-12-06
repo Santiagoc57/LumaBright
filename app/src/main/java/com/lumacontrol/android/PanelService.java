@@ -2497,13 +2497,38 @@ public class PanelService extends AccessibilityService {
      * Newest first. Neighbouring cards from one app within the grouping window fold into a stack,
      * so an older one never sits above a newer one from another app.
      */
+    /** Grouping you decide: general rule (off / bursts / all of an app together) + per-app exceptions. */
+    private boolean groups(String pkg) {
+        if (prefs().getStringSet("noGroupApps", Collections.emptySet()).contains(pkg)) return false;
+        return prefs().getInt("groupMode", 1) != 0 || prefs().getStringSet("groupApps", Collections.emptySet()).contains(pkg);
+    }
+    private boolean groupsAll(String pkg) {
+        return groups(pkg) && (prefs().getInt("groupMode", 1) == 2 || prefs().getStringSet("groupApps", Collections.emptySet()).contains(pkg));
+    }
+    private void setGroup(String pkg, boolean on) {
+        Set<String> no = new HashSet<>(prefs().getStringSet("noGroupApps", Collections.emptySet()));
+        Set<String> yes = new HashSet<>(prefs().getStringSet("groupApps", Collections.emptySet()));
+        no.remove(pkg); yes.remove(pkg); (on ? yes : no).add(pkg);
+        prefs().edit().putStringSet("noGroupApps", no).putStringSet("groupApps", yes).apply();
+    }
     private void stacks(List<StatusBarNotification> items, NotifListener nl, boolean dim) {
         long window = prefs().getInt("stackMin", 30) * 60_000L;
+        // "All together" apps: pull every notification of that app up next to its newest one.
+        List<StatusBarNotification> ordered = new ArrayList<>();
+        Set<String> placed = new HashSet<>();
+        for (StatusBarNotification x : items) {
+            String pk = x.getPackageName();
+            if (!groupsAll(pk)) { ordered.add(x); continue; }
+            if (!placed.add(pk)) continue;
+            for (StatusBarNotification y : items) if (y.getPackageName().equals(pk)) ordered.add(y);
+        }
+        items = ordered;
         for (int i = 0; i < items.size(); ) {
             StatusBarNotification top = items.get(i);
+            String tp = top.getPackageName();
             int j = i + 1;
-            while (j < items.size() && items.get(j).getPackageName().equals(top.getPackageName())
-                && top.getPostTime() - items.get(j).getPostTime() <= window) j++;
+            while (j < items.size() && items.get(j).getPackageName().equals(tp) && groups(tp)
+                && (groupsAll(tp) || top.getPostTime() - items.get(j).getPostTime() <= window)) j++;
             List<StatusBarNotification> stack = new ArrayList<>(items.subList(i, j));
             String key = top.getKey();
             boolean open = stack.size() == 1 || openGroups.contains(key) || prefs().getInt("listMode", 0) == 1;
@@ -3093,9 +3118,9 @@ public class PanelService extends AccessibilityService {
                 round(iv, 12);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(8); card.addView(iv, lp);
             }
-            TextView an = text(appName(s.getPackageName()), 11, MUTED, false); an.setPadding(dp(58), dp(4), 0, 0); card.addView(an);
+            if (!prefs().getBoolean("appHeader", true)) { TextView an = text(appName(s.getPackageName()), 11, MUTED, false); an.setPadding(dp(58), dp(4), 0, 0); card.addView(an); }
         }
-        LinearLayout acts = new LinearLayout(this); acts.setPadding(dp(54), dp(2), 0, 0);
+        LinearLayout acts = new LinearLayout(this); acts.setPadding(0, dp(8), 0, 0); // buttons start at the card's edge
         if (code != null) actionChip(acts, "📋 Copiar " + code, acc, () -> copy(code));
         if (reply != null && !hidden && !s.getKey().equals(replyKey) && (big || !dim)) {
             actionChip(acts, "↩ Responder", acc, () -> { replyKey = s.getKey(); build(); });
@@ -3174,6 +3199,10 @@ public class PanelService extends AccessibilityService {
             close.run();
             Set<String> m = new HashSet<>(prefs().getStringSet("hiddenNotifs", Collections.emptySet()));
             m.add(s.getKey()); prefs().edit().putStringSet("hiddenNotifs", m).apply(); build();
+        });
+        boolean gr = groups(s.getPackageName());
+        actionChip(row, gr ? "▦ No agrupar " + appName(s.getPackageName()) : "▦ Agrupar " + appName(s.getPackageName()), FG, () -> {
+            close.run(); setGroup(s.getPackageName(), !gr); build();
         });
         boolean ic = leftIconFor(s);
         actionChip(row, ic ? "◯ Quitar icono en " + appName(s.getPackageName()) : "◯ Poner icono en " + appName(s.getPackageName()), FG, () -> {
