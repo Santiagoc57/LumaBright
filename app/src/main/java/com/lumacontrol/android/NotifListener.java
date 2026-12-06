@@ -22,18 +22,17 @@ public class NotifListener extends NotificationListenerService {
         PanelService.islandChanged();
     }
 
-    /** Clears old notifications of non-important apps after the chosen hours (off by default). */
+    /** Clears old notifications of non-important apps after the chosen hours (3 h by default). */
     static void autoClean(NotifListener nl) {
         try {
             android.content.SharedPreferences p = nl.getSharedPreferences(BrightnessService.PREF, MODE_PRIVATE);
-            int hours = p.getInt("autoCleanHours", 0);
+            int hours = p.getInt("autoCleanHours", 3);
             if (hours <= 0) return;
             java.util.Set<String> imp = p.getStringSet("importantApps", java.util.Collections.emptySet());
-            java.util.Set<String> unseen = p.getStringSet("unseenKeys", java.util.Collections.emptySet());
             long limit = System.currentTimeMillis() - hours * 3600_000L;
             for (StatusBarNotification s : nl.getActiveNotifications()) {
                 Notification n = s.getNotification();
-                if (!s.isClearable() || s.getPostTime() > limit || imp.contains(s.getPackageName()) || unseen.contains(s.getKey())) continue;
+                if (!s.isClearable() || s.getPostTime() > limit || imp.contains(s.getPackageName())) continue;
                 if (Notification.CATEGORY_CALL.equals(n.category) || Notification.CATEGORY_ALARM.equals(n.category) || Notification.CATEGORY_REMINDER.equals(n.category)) continue;
                 if (n.extras.getParcelableArray(Notification.EXTRA_MESSAGES) != null || Notification.CATEGORY_MESSAGE.equals(n.category)) continue; // never chats
                 nl.cancelNotification(s.getKey());

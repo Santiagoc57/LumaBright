@@ -46,6 +46,7 @@ public class AlarmRingActivity extends Activity {
         super.onCreate(b);
         if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true); }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON | WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
+        getSystemService(android.app.NotificationManager.class).cancel(AlarmFire.NOTIF); // the full-screen alarm notification did its job
         SharedPreferences p = LumaAlarm.prefs(this);
         // A snooze that just fired is used up; the repeating alarm moves to its next day.
         p.edit().putLong("alarmSnooze", 0).apply();

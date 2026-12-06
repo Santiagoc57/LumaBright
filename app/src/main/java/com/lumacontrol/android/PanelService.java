@@ -366,7 +366,7 @@ public class PanelService extends AccessibilityService {
 
     private GradientDrawable glassCard() {
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0x7a26313d, 0x55121a22});
-        g.setCornerRadius(dp(24)); g.setStroke(dp(1), 0x55ffffff);
+        g.setCornerRadius(dp(24)); g.setStroke(dp(1), B(0x55ffffff));
         return g;
     }
     private TextView shadowText(CharSequence s, float size, int color, boolean bold) {
@@ -509,7 +509,7 @@ public class PanelService extends AccessibilityService {
             if (tx != null) { TextView tv = shadowText(tx, 12.5f, 0xffdde6ec, false); tv.setMaxLines(2); tv.setEllipsize(TextUtils.TruncateAt.END); b.addView(tv); }
             r.addView(b, new LinearLayout.LayoutParams(0, -2, 1));
             if (x.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)) {
-                Chronometer ch = new Chronometer(this); ch.setTextColor(FG); ch.setTextSize(17); ch.setShadowLayer(dp(3), 0, dp(1), 0x99000000);
+                Chronometer ch = new Chronometer(this); ch.setTextColor(T(FG)); ch.setTextSize(17); ch.setShadowLayer(dp(3), 0, dp(1), 0x99000000);
                 ch.setBase(SystemClock.elapsedRealtime() - (System.currentTimeMillis() - n.when));
                 if (x.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN, false)) { ch.setCountDown(true); ch.setBase(SystemClock.elapsedRealtime() + (n.when - System.currentTimeMillis())); }
                 ch.start(); r.addView(ch);
@@ -988,6 +988,7 @@ public class PanelService extends AccessibilityService {
         removeIsland();
         openedWall = System.currentTimeMillis(); interacted = false; runningOpen = false; tilesOpen = false; tilePage = 0; revealed.clear(); filterPkg = null;
         loadWeather();
+        if (NotifListener.instance != null) NotifListener.autoClean(NotifListener.instance); // 3-hour clean-up also when you look
         panel = new FrameLayout(this) {
             @Override public boolean dispatchKeyEvent(KeyEvent e) {
                 if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) {
@@ -1057,7 +1058,8 @@ public class PanelService extends AccessibilityService {
             }
         };
         int bg = prefs().getInt("panelBg", 0);
-        panel.setBackgroundColor(bg == 2 ? 0xff000000 : bg == 1 ? 0xf20d131a : 0xcc0b1118);
+        light = isLight();
+        panel.setBackgroundColor(light ? (bg == 0 ? 0xd9eef2f6 : 0xfaeef2f6) : bg == 2 ? 0xff000000 : bg == 1 ? 0xf20d131a : 0xcc0b1118);
         panel.setOnClickListener(v -> hide());
         scroll = new ScrollView(this);
         scroll.setFillViewport(false);
@@ -1138,17 +1140,44 @@ public class PanelService extends AccessibilityService {
     }
 
     // ---------- helpers ----------
+    // ---------- light / dark theme ----------
+    private boolean light;
+    private boolean isLight() {
+        int th = prefs().getInt("panelTheme", 0); // 0 dark, 1 light, 2 follow the system
+        if (th == 2) return (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) != android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        return th == 1;
+    }
+    /** Text/icon colour for the current theme: in light mode whites become dark greys. */
+    private int T(int c) {
+        if (!light) return c;
+        if (c == FG || c == 0xffffffff || c == 0xfff1f5f6) return 0xff16202a;
+        if (c == MUTED || c == 0xffb8c7d3 || c == 0xff9fb0bd) return 0xff5b6976;
+        if (c == 0xffc9d5de || c == 0xffd5dee5 || c == 0xffdde6ec || c == 0xb3ffffff) return 0xff34414c;
+        if ((c & 0xffffff) == 0xffffff && (c >>> 24) < 0xff) return ((int) ((c >>> 24) * 0.6f) << 24) | 0x16202a;
+        return c;
+    }
+    /** Background colour for the current theme: in light mode white veils become soft grey ones. */
+    private int B(int c) {
+        if (!light) return c;
+        int a = c >>> 24;
+        if ((c & 0xffffff) == 0xffffff && a < 0xff) return (Math.min(255, (int) (a * 0.45f)) << 24) | 0x16202a;
+        return c;
+    }
     private TextView text(CharSequence s, float size, int color, boolean bold) {
-        TextView t = new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color);
+        TextView t = new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(T(color));
         if (bold) t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         return t;
     }
     private GradientDrawable glass(int radius) {
+        if (light) {
+            GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xfaffffff, 0xf0ffffff});
+            d.setCornerRadius(dp(radius)); d.setStroke(dp(1), 0x14000000); return d;
+        }
         GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0x2bffffff, 0x14ffffff});
-        d.setCornerRadius(dp(radius)); d.setStroke(dp(1), 0x33ffffff); return d;
+        d.setCornerRadius(dp(radius)); d.setStroke(dp(1), B(0x33ffffff)); return d;
     }
     private GradientDrawable solid(int color, int radius) {
-        GradientDrawable d = new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(radius)); return d;
+        GradientDrawable d = new GradientDrawable(); d.setColor(B(color)); d.setCornerRadius(dp(radius)); return d;
     }
     private LinearLayout card() {
         LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setBackground(glass(24));
@@ -1178,7 +1207,7 @@ public class PanelService extends AccessibilityService {
         } catch (PendingIntent.CanceledException ignored) {}
     }
     private ImageView icon(int res, int color, int size) {
-        ImageView iv = new ImageView(this); iv.setImageResource(res); iv.setColorFilter(color); iv.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        ImageView iv = new ImageView(this); iv.setImageResource(res); iv.setColorFilter(T(color)); iv.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         iv.setLayoutParams(new LinearLayout.LayoutParams(dp(size), dp(size)));
         return iv;
     }
@@ -1241,7 +1270,8 @@ public class PanelService extends AccessibilityService {
         acc = accent(this);
         onAcc = Color.luminance(acc) > 0.45f ? 0xff0e1a14 : 0xffffffff;
         int bg = p.getInt("panelBg", 0);
-        cardBg = bg == 2 ? 0xff151a1f : bg == 1 ? 0x1affffff : 0x24ffffff;
+        light = isLight();
+        cardBg = light ? 0xffffffff : bg == 2 ? 0xff151a1f : bg == 1 ? 0x1affffff : 0x24ffffff;
         int y = scroll == null ? 0 : scroll.getScrollY();
         // Anchor: the first notification card you can see, and how far it is from the top of the screen.
         String anchor = null; int anchorOff = 0;
@@ -1374,7 +1404,7 @@ public class PanelService extends AccessibilityService {
         FrameLayout circle = new FrameLayout(this);
         GradientDrawable d = new GradientDrawable(); d.setShape(GradientDrawable.OVAL);
         boolean sel = id.equals(editSel);
-        if (sel) d.setColor(acc); else { d.setColor(0x26ffffff); d.setStroke(dp(1), inUse ? 0x55ffffff : 0x22ffffff); }
+        if (sel) d.setColor(acc); else { d.setColor(B(0x26ffffff)); d.setStroke(dp(1), inUse ? 0x55ffffff : 0x22ffffff); }
         circle.setBackground(d);
         circle.addView(icon(TILE_ICONS[idx], sel ? onAcc : inUse ? FG : MUTED, 22), new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
         f.addView(circle, new FrameLayout.LayoutParams(dp(50), dp(50), Gravity.CENTER));
@@ -1722,7 +1752,7 @@ public class PanelService extends AccessibilityService {
         FrameLayout circle = new FrameLayout(this);
         GradientDrawable d = new GradientDrawable();
         if (square) d.setCornerRadius(dp(16)); else d.setShape(GradientDrawable.OVAL);
-        if (on) d.setColor(acc); else { d.setColor(0x26ffffff); d.setStroke(dp(1), 0x33ffffff); }
+        if (on) d.setColor(acc); else { d.setColor(B(0x26ffffff)); d.setStroke(dp(1), B(0x33ffffff)); }
         circle.setBackground(d);
         circle.addView(icon(res, on ? onAcc : FG, 24), new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
         circle.setOnClickListener(v -> { v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); act.run(); });
@@ -1748,12 +1778,12 @@ public class PanelService extends AccessibilityService {
         bar.setProgress(pct);
         bar.setProgressTintList(android.content.res.ColorStateList.valueOf(acc));
         bar.setThumbTintList(android.content.res.ColorStateList.valueOf(0xffffffff));
-        bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x55ffffff));
+        bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(B(0x55ffffff)));
         TextView pctT = text(pct + "%", 13, MUTED, false); pctT.setGravity(Gravity.CENTER);
         boolean auto = p.getInt("mode", 0) == 0 && BrightnessService.running;
         TextView a = text("A", 15, auto ? onAcc : FG, true); a.setGravity(Gravity.CENTER);
         GradientDrawable ad = new GradientDrawable(); ad.setShape(GradientDrawable.OVAL);
-        if (auto) ad.setColor(acc); else { ad.setColor(0x26ffffff); ad.setStroke(dp(1), 0x33ffffff); }
+        if (auto) ad.setColor(acc); else { ad.setColor(B(0x26ffffff)); ad.setStroke(dp(1), B(0x33ffffff)); }
         a.setBackground(ad);
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             int startPct, startBias;
@@ -1849,7 +1879,7 @@ public class PanelService extends AccessibilityService {
             SeekBar sb = new SeekBar(this); sb.setMax((int) (dur / 1000));
             sb.setProgressTintList(android.content.res.ColorStateList.valueOf(acc));
             sb.setThumbTintList(android.content.res.ColorStateList.valueOf(0xffffffff));
-            sb.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x55ffffff));
+            sb.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(B(0x55ffffff)));
             TextView tt = text("", 11, MUTED, false);
             sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                 @Override public void onProgressChanged(SeekBar b, int v, boolean user) { if (user) tt.setText(clock(v) + " / " + clock(b.getMax())); }
@@ -1930,7 +1960,7 @@ public class PanelService extends AccessibilityService {
     }
     private void bigMediaBtn(LinearLayout row, int res, boolean main, Runnable r) {
         FrameLayout b = new FrameLayout(this);
-        if (main) { GradientDrawable d = new GradientDrawable(); d.setShape(GradientDrawable.OVAL); d.setColor(0xffffffff); b.setBackground(d); }
+        if (main) { GradientDrawable d = new GradientDrawable(); d.setShape(GradientDrawable.OVAL); d.setColor(B(0xffffffff)); b.setBackground(d); }
         b.addView(icon(res, main ? 0xff111111 : 0xffffffff, main ? 24 : 26), new FrameLayout.LayoutParams(dp(main ? 24 : 26), dp(main ? 24 : 26), Gravity.CENTER));
         b.setOnClickListener(v -> { v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); r.run(); h.postDelayed(this::build, 400); });
         pressable(b, 0.86f);
@@ -2102,7 +2132,7 @@ public class PanelService extends AccessibilityService {
         if (txt != null) { TextView t2 = text(txt, 13, 0xffdde6ec, false); t2.setMaxLines(2); t2.setEllipsize(TextUtils.TruncateAt.END); b.addView(t2); }
         top.addView(b, new LinearLayout.LayoutParams(0, -2, 1));
         if (x.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)) {
-            Chronometer ch = new Chronometer(this); ch.setTextColor(FG); ch.setTextSize(18);
+            Chronometer ch = new Chronometer(this); ch.setTextColor(T(FG)); ch.setTextSize(18);
             ch.setBase(SystemClock.elapsedRealtime() - (System.currentTimeMillis() - n.when));
             if (Build.VERSION.SDK_INT >= 24 && x.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN, false)) { ch.setCountDown(true); ch.setBase(SystemClock.elapsedRealtime() + (n.when - System.currentTimeMillis())); }
             ch.start(); top.addView(ch);
@@ -2394,7 +2424,7 @@ public class PanelService extends AccessibilityService {
         if (NOTE_KEY.equals(replyKey)) {
             LinearLayout c = card(); c.setOrientation(LinearLayout.HORIZONTAL); c.setGravity(Gravity.CENTER_VERTICAL); c.setPadding(dp(10), dp(8), dp(6), dp(8));
             c.setBackground(solid(0x33f6e27f, 18));
-            EditText et = new EditText(this); et.setHint("Escribe una nota…"); et.setHintTextColor(MUTED); et.setTextColor(FG); et.setTextSize(15);
+            EditText et = new EditText(this); et.setHint("Escribe una nota…"); et.setHintTextColor(T(MUTED)); et.setTextColor(T(FG)); et.setTextSize(15);
             et.setBackground(null); et.setMaxLines(4);
             c.addView(et, new LinearLayout.LayoutParams(0, -2, 1));
             TextView ok = text("✓", 20, onAcc, true); ok.setGravity(Gravity.CENTER);
@@ -2882,7 +2912,7 @@ public class PanelService extends AccessibilityService {
         LinearLayout box = new LinearLayout(this); box.setGravity(Gravity.CENTER_VERTICAL); box.setPadding(0, dp(8), 0, dp(2));
         outer.addView(box);
         EditText et = new EditText(this);
-        et.setHint("Escribe una respuesta…"); et.setHintTextColor(MUTED); et.setTextColor(FG); et.setTextSize(14);
+        et.setHint("Escribe una respuesta…"); et.setHintTextColor(T(MUTED)); et.setTextColor(T(FG)); et.setTextSize(14);
         et.setBackground(solid(0x1fffffff, 18)); et.setPadding(dp(12), dp(8), dp(12), dp(8)); et.setMaxLines(4);
         box.addView(et, new LinearLayout.LayoutParams(0, -2, 1));
         TextView send = text("➤", 20, onAcc, false); send.setGravity(Gravity.CENTER);
@@ -2977,6 +3007,17 @@ public class PanelService extends AccessibilityService {
         if (isImportant(s.getPackageName())) cbg.setStroke(dp(1.5f), acc);
         card.setBackground(cbg);
         card.setPadding(dp(12), dp(11), dp(12), dp(11));
+        // Header like One UI / HyperOS: small app icon + app name · time, above the content.
+        boolean appHeader = prefs().getBoolean("appHeader", true);
+        if (appHeader) {
+            LinearLayout hd = new LinearLayout(this); hd.setGravity(Gravity.CENTER_VERTICAL); hd.setPadding(dp(2), 0, 0, dp(7));
+            ImageView ai = new ImageView(this); Drawable aic = appIcon(s.getPackageName()); if (aic != null) ai.setImageDrawable(aic);
+            hd.addView(ai, new LinearLayout.LayoutParams(dp(16), dp(16)));
+            TextView an = text(appName(s.getPackageName()) + "  ·  " + ago(s.getPostTime()), 12.5f, MUTED, false);
+            an.setPadding(dp(7), 0, 0, 0); an.setSingleLine(true); an.setEllipsize(TextUtils.TruncateAt.END);
+            hd.addView(an, new LinearLayout.LayoutParams(0, -2, 1));
+            card.addView(hd);
+        }
         LinearLayout r = new LinearLayout(this); r.setGravity(Gravity.CENTER_VERTICAL);
         card.addView(r);
 
@@ -2994,8 +3035,7 @@ public class PanelService extends AccessibilityService {
         LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
         TextView tt = text(title, dim ? 14 : 15, FG, true); tt.setSingleLine(!big); tt.setEllipsize(TextUtils.TruncateAt.END);
         top.addView(tt, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView when = text(ago(s.getPostTime()), 12, MUTED, false); when.setPadding(dp(8), 0, 0, 0);
-        top.addView(when);
+        if (!appHeader) { TextView when = text(ago(s.getPostTime()), 12, MUTED, false); when.setPadding(dp(8), 0, 0, 0); top.addView(when); }
         body.addView(top);
         android.os.Parcelable[] convo = hidden || big ? null : x.getParcelableArray(Notification.EXTRA_MESSAGES);
         if (convo != null && convo.length >= 2 && prefs().getBoolean("convoLines", true)) {

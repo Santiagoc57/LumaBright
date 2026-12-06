@@ -81,6 +81,7 @@ public class PanelSettingsActivity extends Activity {
         sec = "Color";
         page(a, "Color de acento", "8 colores o el de tu fondo de pantalla", this::accentPage);
         sec = "Fondo";
+        ch(a, "Tema", "Claro: fondo blanco y texto oscuro", "panelTheme", 0, new String[]{"Oscuro", "Claro", "Según el sistema"}, new int[]{0, 1, 2});
         ch(a, "Fondo del panel", "«Negro» ahorra batería en AMOLED", "panelBg", 0, new String[]{"Vidrio", "Oscuro", "Negro"}, new int[]{0, 1, 2});
         sw(a, "Desenfocar lo de detrás", "Efecto vidrio (Android 12+)", "blur", true);
         sec = "Bloques";
@@ -96,6 +97,7 @@ public class PanelSettingsActivity extends Activity {
         sw(n, "Separar Nuevas y Anteriores", "Lo ya visto (panel abierto 1,5 s o tocado) pasa a Anteriores", "newEarlier", true);
         ch(n, "Vista", "Pila agrupa por app; Lista muestra todo abierto", "listMode", 0, new String[]{"Pila", "Lista"}, new int[]{0, 1});
         ch(n, "Agrupar ráfagas de una app", "Tiempo máximo entre notificaciones de una pila", "stackMin", 30, new String[]{"15 min", "30 min", "1 hora"}, new int[]{15, 30, 60});
+        sw(n, "Nombre de la app arriba", "Icono pequeño, app y hora encima de cada notificación", "appHeader", true);
         sw(n, "Fila para filtrar por app", "Iconos arriba de la lista", "appFilter", true);
         sec = "En curso";
         ch(n, "Descargas, GPS y servicios", null, "runningMode", 0, new String[]{"Píldora «en curso»", "Ocultar"}, new int[]{0, 1});
@@ -111,8 +113,8 @@ public class PanelSettingsActivity extends Activity {
             new String[]{"8:00 y 18:00", "7:00, 12:00 y 19:00", "9:00", "13:00", "20:00", "9:00 y 21:00"},
             new String[]{"8,18", "7,12,19", "9", "13", "20", "9,21"});
         sec = "Limpieza automática";
-        ch(r, "Borrar notificaciones viejas", "Nunca toca chats, llamadas, alarmas ni apps importantes", "autoCleanHours", 0,
-            new String[]{"Nunca", "Tras 6 horas", "Tras 12 horas", "Tras 1 día", "Tras 3 días"}, new int[]{0, 6, 12, 24, 72});
+        ch(r, "Borrar notificaciones viejas", "Nunca toca chats, llamadas, alarmas ni apps importantes", "autoCleanHours", 3,
+            new String[]{"Nunca", "Tras 3 horas", "Tras 6 horas", "Tras 12 horas", "Tras 1 día", "Tras 3 días"}, new int[]{0, 3, 6, 12, 24, 72});
         sec = "Historial";
         sw(r, "Guardar historial", "Solo en el teléfono", "history", true);
         act(r, "Vaciar historial", null, () -> { NotifListener.hist(this).edit().remove("h").apply(); toast("Historial vacío"); });

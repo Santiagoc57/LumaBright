@@ -6,6 +6,7 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <!-- Only apps signed with the Luma key (Luma Control) may hand over the alarm. -->
     <permission android:name="com.lumacontrol.clima.permission.IMPORT_ALARM" android:protectionLevel="signature" />
     <application android:theme="@style/AppTheme" android:label="Luma Clima" android:icon="@drawable/ic_cloud" android:allowBackup="false" android:supportsRtl="true">
@@ -16,6 +17,7 @@
         <activity android:name=".AlarmSetupActivity" android:exported="false" android:label="Alarma con YouTube"/>
         <activity android:name=".AlarmRingActivity" android:exported="false" android:label="Alarma" android:showWhenLocked="true" android:turnScreenOn="true"
             android:launchMode="singleTask" android:excludeFromRecents="true" android:taskAffinity="com.lumacontrol.clima.alarm" android:screenOrientation="portrait"/>
+        <receiver android:name=".AlarmFire" android:exported="false"/>
         <receiver android:name=".AlarmImport" android:exported="true" android:permission="com.lumacontrol.clima.permission.IMPORT_ALARM">
             <intent-filter><action android:name="com.lumacontrol.clima.IMPORT_ALARM"/></intent-filter>
         </receiver>

@@ -17,7 +17,7 @@ import java.util.Locale;
 public class AlarmSetupActivity extends Activity {
     private static final int BG = 0xff0f141a, ROW = 0xff19222c, FG = 0xfff1f5f6, MUTED = 0xff9fb0bd, ACC = 0xffa8e6b8;
     private SharedPreferences p;
-    private TextView next, time;
+    private TextView next, time, warn;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -63,6 +63,7 @@ public class AlarmSetupActivity extends Activity {
         c.addView(row(days));
 
         next = text("", 14, ACC); next.setGravity(Gravity.CENTER); next.setPadding(0, dp(4), 0, dp(10)); c.addView(next);
+        warn = text("", 14, 0xffffb4ab); warn.setGravity(Gravity.CENTER); warn.setPadding(dp(8), dp(4), dp(8), dp(10)); c.addView(warn);
 
         c.addView(label("Video de YouTube (enlace)"));
         EditText url = new EditText(this); url.setText(p.getString("alarmUrl", LumaAlarm.DEFAULT_URL)); url.setTextColor(FG); url.setTextSize(14); url.setSingleLine(true);
@@ -90,6 +91,20 @@ public class AlarmSetupActivity extends Activity {
         setContentView(sv);
         changed();
     }
+
+    /** The alarm needs notifications + full-screen permission to show over the lock screen. */
+    @Override protected void onResume() {
+        super.onResume();
+        if (warn == null) return;
+        android.app.NotificationManager nm = getSystemService(android.app.NotificationManager.class);
+        boolean notif = android.os.Build.VERSION.SDK_INT < 33 || checkSelfPermission("android.permission.POST_NOTIFICATIONS") == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        boolean full = android.os.Build.VERSION.SDK_INT < 34 || nm.canUseFullScreenIntent();
+        if (!notif) { warn.setText("⚠️ Sin permiso de notificaciones la alarma no puede encender la pantalla. Toca aquí."); warn.setOnClickListener(v -> requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 3)); }
+        else if (!full) { warn.setText("⚠️ Falta «Notificaciones a pantalla completa». Toca aquí y actívalo."); warn.setOnClickListener(v -> { try { startActivity(new Intent("android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT", android.net.Uri.parse("package:" + getPackageName()))); } catch (Exception e) { startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName())); } }); }
+        else { warn.setText(""); warn.setOnClickListener(null); }
+        warn.setVisibility(warn.getText().length() == 0 ? android.view.View.GONE : android.view.View.VISIBLE);
+    }
+    @Override public void onRequestPermissionsResult(int r, String[] p2, int[] g) { super.onRequestPermissionsResult(r, p2, g); onResume(); }
 
     private void changed() {
         time.setText(String.format(Locale.US, "%02d:%02d", p.getInt("alarmH", 6), p.getInt("alarmM", 0)));

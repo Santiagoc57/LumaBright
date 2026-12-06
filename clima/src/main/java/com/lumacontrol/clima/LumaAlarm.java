@@ -42,7 +42,7 @@ final class LumaAlarm {
     static void schedule(Context c) {
         AlarmManager am = c.getSystemService(AlarmManager.class);
         PendingIntent ring = ringIntent(c);
-        am.cancel(ring);
+        am.cancel(ring); cancelLegacy(c);
         long t = next(c);
         long snooze = prefs(c).getLong("alarmSnooze", 0);
         if (snooze > System.currentTimeMillis() && (t < 0 || snooze < t)) t = snooze;
@@ -57,8 +57,14 @@ final class LumaAlarm {
     }
 
     static PendingIntent ringIntent(Context c) {
-        Intent i = new Intent(c, AlarmRingActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_USER_ACTION);
-        return PendingIntent.getActivity(c, RING, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        // A broadcast (not the screen itself): AlarmFire posts the full-screen alarm notification, which Android allows while locked.
+        return PendingIntent.getBroadcast(c, RING, new Intent(c, AlarmFire.class), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+    /** The old activity-based alarm (before AlarmFire): cancel it so it can't double-fire. */
+    static void cancelLegacy(Context c) {
+        Intent i = new Intent(c, AlarmRingActivity.class);
+        PendingIntent pi = PendingIntent.getActivity(c, RING, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_NO_CREATE);
+        if (pi != null) { c.getSystemService(AlarmManager.class).cancel(pi); pi.cancel(); }
     }
 
     /** Video id from watch?v=, youtu.be/, shorts/ or a bare id. */
