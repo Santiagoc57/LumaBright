@@ -2335,7 +2335,7 @@ public class PanelService extends AccessibilityService {
     private static android.net.Uri shotUri(long id) { return android.content.ContentUris.withAppendedId(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id); }
     /** «📸 Capturas»: recent screenshots — tap to view, share, or send to the trash (recoverable for 30 days). */
     private void screenshots() {
-        if (!prefs().getBoolean("showShots", true)) return;
+        if (!prefs().getBoolean("showShots", false)) return; // off by default
         List<Long> ids = recentShots();
         if (ids.isEmpty()) return;
         LinearLayout c = card(); c.setPadding(dp(12), dp(8), dp(6), dp(10));
@@ -3031,7 +3031,8 @@ public class PanelService extends AccessibilityService {
         boolean hidden = isPrivate(s.getPackageName()) && !revealed.contains(s.getKey());
         String code = hidden ? null : findCode(title, bigTxt != null ? bigTxt : txt);
         if (hidden) { title = appName(s.getPackageName()); txt = "🔒 Contenido oculto · toca ⌄ para ver"; }
-        r.addView(hidden ? appBadge(s, 42) : leading(s, hiddenInStack > 0 ? hiddenInStack + 1 : 0), 0);
+        if (hidden || leftIconFor(s)) r.addView(hidden ? appBadge(s, 42) : leading(s, hiddenInStack > 0 ? hiddenInStack + 1 : 0), 0);
+        else body.setPadding(dp(2), 0, 0, 0);
         LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
         TextView tt = text(title, dim ? 14 : 15, FG, true); tt.setSingleLine(!big); tt.setEllipsize(TextUtils.TruncateAt.END);
         top.addView(tt, new LinearLayout.LayoutParams(0, -2, 1));
@@ -3138,6 +3139,26 @@ public class PanelService extends AccessibilityService {
         open(i);
     }
     private float lastCardDownX;
+    /**
+     * Left circle (photo / app icon) on a notification: general rule from Ajustes (always / only with a photo / never)
+     * plus per-app exceptions chosen from the options row (short swipe right).
+     */
+    private boolean leftIconFor(StatusBarNotification s) {
+        String pkg = s.getPackageName();
+        if (prefs().getStringSet("noIconApps", Collections.emptySet()).contains(pkg)) return false;
+        if (prefs().getStringSet("iconApps", Collections.emptySet()).contains(pkg)) return true;
+        int mode = prefs().getInt("leftIcon", 0); // 0 always, 1 only when it has a photo (chats, contacts), 2 never
+        if (mode == 2) return false;
+        if (mode == 1) { Notification n = s.getNotification(); return n.getLargeIcon() != null || n.extras.getParcelableArray(Notification.EXTRA_MESSAGES) != null; }
+        return true;
+    }
+    private void setLeftIcon(String pkg, boolean on) {
+        Set<String> no = new HashSet<>(prefs().getStringSet("noIconApps", Collections.emptySet()));
+        Set<String> yes = new HashSet<>(prefs().getStringSet("iconApps", Collections.emptySet()));
+        no.remove(pkg); yes.remove(pkg);
+        (on ? yes : no).add(pkg);
+        prefs().edit().putStringSet("noIconApps", no).putStringSet("iconApps", yes).apply();
+    }
     private String optsKey;
     /** Tray shown after a short swipe to the right: snooze, mute, hide, app settings. */
     private View optionsRow(StatusBarNotification s) {
@@ -3153,6 +3174,10 @@ public class PanelService extends AccessibilityService {
             close.run();
             Set<String> m = new HashSet<>(prefs().getStringSet("hiddenNotifs", Collections.emptySet()));
             m.add(s.getKey()); prefs().edit().putStringSet("hiddenNotifs", m).apply(); build();
+        });
+        boolean ic = leftIconFor(s);
+        actionChip(row, ic ? "◯ Quitar icono en " + appName(s.getPackageName()) : "◯ Poner icono en " + appName(s.getPackageName()), FG, () -> {
+            close.run(); setLeftIcon(s.getPackageName(), !ic); build();
         });
         actionChip(row, "👁 Vista previa", FG, () -> { close.run(); preview(s, NotifListener.instance); });
         actionChip(row, "⚙ Ajustes", FG, () -> { close.run(); notifSettings(s); });

@@ -89,7 +89,7 @@ public class PanelSettingsActivity extends Activity {
         sw(a, "Clima de Luma Clima", "En la cabecera; tócalo para abrir la app", "showWeather", true);
         sw(a, "Batería de audífonos y reloj", "Dispositivos Bluetooth conectados que la informan", "btBattery", true).after = this::askBt;
         sw(a, "Barra de brillo de Luma", null, "showBrightness", true);
-        sw(a, "Capturas recientes", "Miniaturas de las capturas de las últimas 24 h, para ver, compartir o borrar", "showShots", true);
+        sw(a, "Capturas recientes", "Miniaturas de las capturas de las últimas 24 h, para ver, compartir o borrar", "showShots", false);
         sw(a, "Reproductor de música", "Si está apagado, la música se ve solo en el widget de inicio", "showMedia", false);
 
         Cat n = cat("Notificaciones", "Nuevas/Anteriores, pilas, gestos", R.drawable.qs_bell);
@@ -97,6 +97,8 @@ public class PanelSettingsActivity extends Activity {
         sw(n, "Separar Nuevas y Anteriores", "Lo ya visto (panel abierto 1,5 s o tocado) pasa a Anteriores", "newEarlier", true);
         ch(n, "Vista", "Pila agrupa por app; Lista muestra todo abierto", "listMode", 0, new String[]{"Pila", "Lista"}, new int[]{0, 1});
         ch(n, "Agrupar ráfagas de una app", "Tiempo máximo entre notificaciones de una pila", "stackMin", 30, new String[]{"15 min", "30 min", "1 hora"}, new int[]{15, 30, 60});
+        ch(n, "Icono a la izquierda", "Cada app se puede cambiar aparte: desliza corto a la derecha › ◯", "leftIcon", 0,
+            new String[]{"Siempre", "Solo con foto (chats, contactos)", "Nunca"}, new int[]{0, 1, 2});
         sw(n, "Nombre de la app arriba", "Icono pequeño, app y hora encima de cada notificación", "appHeader", true);
         sw(n, "Fila para filtrar por app", "Iconos arriba de la lista", "appFilter", true);
         sec = "En curso";

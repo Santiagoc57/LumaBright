@@ -75,20 +75,14 @@ public class AlarmRingActivity extends Activity {
         s.setJavaScriptEnabled(true); s.setMediaPlaybackRequiresUserGesture(false); s.setDomStorageEnabled(true);
         web.setBackgroundColor(0xff000000);
         web.setWebChromeClient(new WebChromeClient());
-        web.addJavascriptInterface(new Object() {
-            @JavascriptInterface public void state(int st) { if (st == 1) playing = true; }
-            @JavascriptInterface public void error(int code) { h.post(() -> startBackup("El video no se pudo reproducir (" + code + ")")); }
-        }, "Luma");
+        web.setWebViewClient(new android.webkit.WebViewClient());
         String id = LumaAlarm.videoId(p.getString("alarmUrl", LumaAlarm.DEFAULT_URL));
         if (id == null) id = LumaAlarm.videoId(LumaAlarm.DEFAULT_URL);
-        String html = "<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
-            + "<style>html,body{margin:0;height:100%;background:#000}#p{width:100%;height:100%}</style></head><body><div id=p></div>"
-            + "<script src='https://www.youtube.com/iframe_api'></script><script>var pl;"
-            + "function onYouTubeIframeAPIReady(){pl=new YT.Player('p',{videoId:'" + id + "',playerVars:{autoplay:1,playsinline:1,rel:0,modestbranding:1,origin:'https://lumacontrol.app'},"
-            + "events:{onReady:function(e){e.target.unMute();e.target.setVolume(100);e.target.playVideo();},"
-            + "onStateChange:function(e){Luma.state(e.data);},onError:function(e){Luma.error(e.data);}}});}"
-            + "function vol(v){if(pl&&pl.setVolume){pl.unMute();pl.setVolume(v);}}</script></body></html>";
-        web.loadDataWithBaseURL("https://lumacontrol.app/", html, "text/html", "utf-8", null);
+        // YouTube's own embed page, loaded directly and with a Referer: without one YouTube refuses to play embeds.
+        java.util.Map<String, String> hdr = new java.util.HashMap<>();
+        hdr.put("Referer", "https://lumacontrol.app/");
+        web.loadUrl("https://www.youtube.com/embed/" + id + "?autoplay=1&playsinline=1&rel=0&controls=1", hdr);
+        h.postDelayed(watch, 1500);
         root.addView(web, new LinearLayout.LayoutParams(-1, dp(210)));
 
         LinearLayout btns = new LinearLayout(this); btns.setGravity(Gravity.CENTER); btns.setPadding(0, dp(28), 0, 0);
@@ -101,7 +95,7 @@ public class AlarmRingActivity extends Activity {
         start = SystemClock.elapsedRealtime();
         h.post(ramp);
         // Nothing playing after 30 s (no internet, blocked video…): backup sound so you don't oversleep.
-        h.postDelayed(() -> { if (!playing) startBackup("Sin conexión con YouTube"); }, 30_000);
+        h.postDelayed(() -> { if (!playing) startBackup("El video no arrancó"); }, 12_000);
         h.postDelayed(this::finish, 60 * 60_000L); // stops by itself after an hour
     }
 
@@ -112,9 +106,18 @@ public class AlarmRingActivity extends Activity {
         int step = Math.max(1, (int) Math.ceil(want));
         int inner = Math.max(5, Math.min(100, Math.round(100f * want / step)));
         try { if (am.getStreamVolume(AudioManager.STREAM_MUSIC) != step) am.setStreamVolume(AudioManager.STREAM_MUSIC, step, 0); } catch (Exception ignored) {}
-        if (web != null) web.evaluateJavascript("vol(" + inner + ")", null);
+        if (web != null) web.evaluateJavascript("(function(){var v=document.querySelector('video');if(v){v.muted=false;v.volume=" + (inner / 100f) + ";}})()", null);
         if (backup != null) backup.setVolume(inner / 100f, inner / 100f);
         if (level < 1f) h.postDelayed(this, 400);
+    }};
+
+    /** Every second: is the video really advancing? If it's paused, press play (and the big play button). */
+    private final Runnable watch = new Runnable() { public void run() {
+        if (web == null) return;
+        web.evaluateJavascript("(function(){var v=document.querySelector('video');if(!v)return -1;"
+            + "if(v.paused){v.play();var b=document.querySelector('.ytp-large-play-button');if(b)b.click();}return v.currentTime;})()",
+            r -> { try { if (Float.parseFloat(r) > 0.5f) playing = true; } catch (Exception ignored) {} });
+        h.postDelayed(this, 1000);
     }};
 
     private void startBackup(String why) {
