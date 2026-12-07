@@ -1772,18 +1772,23 @@ public class PanelService extends AccessibilityService {
         circle.addView(icon(res, on ? onAcc : FG, 24), new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
         if (tileRing != -2) {
             final int lvl = tileRing; final boolean sq = square;
+            float[] hsv = new float[3]; android.graphics.Color.colorToHSV(acc, hsv);
+            hsv[1] = Math.min(1f, hsv[1] * 1.6f + 0.25f); hsv[2] = 1f;          // theme color pushed to fluorescent
+            final int neon = android.graphics.Color.HSVToColor(hsv);
             View ringV = new View(this) {
                 final android.graphics.Paint pt = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
                 @Override protected void onDraw(android.graphics.Canvas c) {
-                    float sw = dp(3.5f), inset = sw / 2 + dp(1);
+                    float sw = dp(4f), inset = sw / 2 + dp(3);
                     android.graphics.RectF r = new android.graphics.RectF(inset, inset, getWidth() - inset, getHeight() - inset);
                     pt.setStyle(android.graphics.Paint.Style.STROKE); pt.setStrokeWidth(sw); pt.setStrokeCap(android.graphics.Paint.Cap.ROUND);
-                    pt.setColor(0x40ffffff); c.drawOval(r, pt);
+                    pt.clearShadowLayer(); pt.setColor(0x66000000); c.drawOval(r, pt);
                     int pc = lvl < 0 ? 100 : lvl;
-                    pt.setColor(lvl >= 0 && lvl <= 20 ? 0xffff6b6b : 0xffffffff);
+                    int col = lvl >= 0 && lvl <= 20 ? 0xffff4d4d : neon;
+                    pt.setColor(col); pt.setShadowLayer(dp(4), 0, 0, col);   // glow
                     c.drawArc(r, -90, 360f * pc / 100f, false, pt);
                 }
             };
+            ringV.setLayerType(View.LAYER_TYPE_SOFTWARE, null);   // needed for the glow
             circle.addView(ringV, new FrameLayout.LayoutParams(-1, -1));
             if (lvl >= 0) label = label + " · " + lvl + "%";
         }
