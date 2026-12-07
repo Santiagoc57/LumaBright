@@ -22,7 +22,7 @@ import java.util.List;
  */
 public class EventsWidget extends AppWidgetProvider {
     static final String MEDIA = "com.lumacontrol.android.EV_MEDIA";
-    static final float[] SPEEDS = {0.5f, 1f, 1.25f, 1.5f, 2f};
+    static final float[] SPEEDS = {1f, 1.25f, 1.5f, 1.75f, 2f};
     private static final int[] S = {R.id.ev_s0, R.id.ev_s1, R.id.ev_s2}, I = {R.id.ev_i0, R.id.ev_i1, R.id.ev_i2},
         T = {R.id.ev_t0, R.id.ev_t1, R.id.ev_t2}, X = {R.id.ev_x0, R.id.ev_x1, R.id.ev_x2}, P = {R.id.ev_p0, R.id.ev_p1, R.id.ev_p2};
     private static final int[] SP = {R.id.ev_sp0, R.id.ev_sp1, R.id.ev_sp2, R.id.ev_sp3, R.id.ev_sp4};
@@ -64,6 +64,7 @@ public class EventsWidget extends AppWidgetProvider {
         if (sg.equals(lastSig)) return;
         lastSig = sg;
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_events);
+        boolean crowded = evs.size() > 1 && evs.get(0).media;   // music card is tall: keep the rest to one compact line
         for (int i = 0; i < 3; i++) {
             if (i >= evs.size()) { v.setViewVisibility(S[i], View.GONE); continue; }
             Ev e = evs.get(i);
@@ -72,7 +73,9 @@ public class EventsWidget extends AppWidgetProvider {
             v.setTextViewText(X[i], e.text == null ? "" : e.text);
             v.setViewVisibility(X[i], e.text == null || e.text.length() == 0 ? View.GONE : View.VISIBLE);
             v.setViewVisibility(I[i], e.pin ? View.GONE : View.VISIBLE);
-            v.setBoolean(T[i], "setSingleLine", !e.pin); v.setInt(T[i], "setMaxLines", e.pin ? 3 : 1);
+            boolean multi = e.pin && !crowded;
+            v.setBoolean(T[i], "setSingleLine", !multi); v.setInt(T[i], "setMaxLines", multi ? 3 : 1);
+            if (e.pin) { int d = Math.round(c.getResources().getDisplayMetrics().density * (crowded ? 8 : 12)); v.setViewPadding(S[i], d * 2, d, d, d); v.setTextViewTextSize(T[i], android.util.TypedValue.COMPLEX_UNIT_SP, crowded ? 15 : 17); }
             if (e.img != null) v.setImageViewBitmap(I[i], e.img); else v.setImageViewResource(I[i], R.drawable.qs_bell);
             if (e.max > 0 || e.ind) { v.setViewVisibility(P[i], View.VISIBLE); v.setProgressBar(P[i], Math.max(1, e.max), e.prog, e.ind); }
             else v.setViewVisibility(P[i], View.GONE);
