@@ -32,6 +32,7 @@
         <activity android:name=".ShotEditActivity" android:exported="false" android:label="Editar captura" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:excludeFromRecents="true" android:taskAffinity="com.lumacontrol.android.shot"/>
         <receiver android:name=".Extras$DimReceiver" android:exported="false"/>
         <receiver android:name=".BtVolume$Rx" android:exported="false"/>
+        <activity android:name=".AudioActivity" android:exported="true" android:label="Luma Audio" android:icon="@drawable/ic_audio_app" android:taskAffinity="com.lumacontrol.android.audio" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
         <activity android:name=".PinActivity" android:exported="true" android:label="📌 Fijar" android:theme="@android:style/Theme.Translucent.NoTitleBar"
             android:excludeFromRecents="true" android:noHistory="true" android:taskAffinity="">
             <intent-filter><action android:name="android.intent.action.PROCESS_TEXT"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="text/plain"/></intent-filter>

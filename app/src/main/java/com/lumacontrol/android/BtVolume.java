@@ -19,7 +19,7 @@ final class BtVolume {
     static final String ACT = "com.lumacontrol.android.BTVOL";
     private static DynamicsProcessing dp;
     private static Context app; private static AudioManager am;
-    private static boolean on = false; private static String name = "Audífonos";
+    private static boolean on = false, bt = false; private static String name = "Audífonos";
     private static final Handler h = new Handler(Looper.getMainLooper());
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences(BrightnessService.PREF, Context.MODE_PRIVATE); }
@@ -30,8 +30,8 @@ final class BtVolume {
         return d.isSink() && (t == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || (Build.VERSION.SDK_INT >= 31 && (t == AudioDeviceInfo.TYPE_BLE_HEADSET || t == AudioDeviceInfo.TYPE_BLE_SPEAKER)));
     }
     private static final AudioDeviceCallback cb = new AudioDeviceCallback() {
-        @Override public void onAudioDevicesAdded(AudioDeviceInfo[] a) { for (AudioDeviceInfo d : a) if (isBt(d)) { name = String.valueOf(d.getProductName()); h.postDelayed(BtVolume::connected, 800); return; } }
-        @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] a) { for (AudioDeviceInfo d : a) if (isBt(d)) { disconnected(); return; } }
+        @Override public void onAudioDevicesAdded(AudioDeviceInfo[] a) { for (AudioDeviceInfo d : a) if (isBt(d)) { name = String.valueOf(d.getProductName()); bt = true; h.postDelayed(BtVolume::connected, 800); return; } }
+        @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] a) { for (AudioDeviceInfo d : a) if (isBt(d)) { bt = false; disconnected(); return; } }
     };
 
     /** Per-app audio sessions announced by players (YouTube, Spotify, …): the gain is also put on each one,
@@ -93,11 +93,24 @@ final class BtVolume {
         Toast.makeText(app, "🎧 " + name + ": volumen suave activado (" + label(gain(app)) + ")", Toast.LENGTH_SHORT).show();
     }
     private static void disconnected() {
-        if (!on) return;
+        if (!on || prefs(app).getBoolean("btAlways", false)) return;
         on = false;
         try { prefs(app).edit().putInt("btVol", am.getStreamVolume(AudioManager.STREAM_MUSIC)).apply(); } catch (Exception ignored) {}
         release();
         app.getSystemService(NotificationManager.class).cancel(41);
+    }
+
+    static boolean isOn() { return on; }
+    static boolean btConnected() { return bt; }
+    static String device() { return bt ? name : null; }
+    static boolean running() { return app != null; }
+    /** Called by Luma Audio after a change: turn the effect on/off and re-apply the gain. */
+    static void refresh(Context c) {
+        if (app == null) start(c);
+        SharedPreferences p = prefs(c);
+        boolean want = p.getBoolean("btSoft", true) && (bt || p.getBoolean("btAlways", false));
+        if (want) { on = true; apply(); notifyNow(); }
+        else if (on) { on = false; release(); app.getSystemService(NotificationManager.class).cancel(41); }
     }
 
     static String label(int db) { return db == 0 ? "sin cambio" : (db > 0 ? "+" : "") + db + " dB"; }
@@ -132,7 +145,8 @@ final class BtVolume {
         int g = gain(app);
         try {
             nm.notify(41, new Notification.Builder(app, "btvol").setSmallIcon(R.drawable.qs_bluetooth)
-                .setContentTitle("🎧 " + name + " · " + label(g))
+                .setContentIntent(PendingIntent.getActivity(app, 45, new Intent(app, AudioActivity.class), PendingIntent.FLAG_IMMUTABLE))
+                .setContentTitle("🎧 " + (bt ? name : "Luma Audio") + " · " + label(g))
                 .setContentText(g < 0 ? "Todo suena más bajo para que el volumen mínimo no sea tan fuerte" : g > 0 ? "Sonido amplificado (con limitador)" : "Sin ajuste")
                 .setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
                 .addAction(new Notification.Action.Builder(null, "🔉 Más bajo", act("down", 42)).build())
