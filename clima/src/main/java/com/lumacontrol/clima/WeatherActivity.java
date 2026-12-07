@@ -51,7 +51,7 @@ public class WeatherActivity extends Activity {
         FrameLayout frame = new FrameLayout(this);
         sky = new SkyView(this); int hr0 = Calendar.getInstance().get(Calendar.HOUR_OF_DAY); sky.set(2, hr0 >= 6 && hr0 < 18, hr0);
         frame.addView(sky, new FrameLayout.LayoutParams(-1, -1)); frame.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
-        root.setPadding(dp(16), dp(20), dp(16), dp(100));
+        root.setPadding(dp(16), dp(20), dp(16), dp(130));
         frame.addView(bottomBar(), new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         setContentView(frame);
         render();
@@ -157,15 +157,19 @@ public class WeatherActivity extends Activity {
         boolean freshNow = now != null && System.currentTimeMillis() - Weather.prefs(this).getLong("nowcastTime", 0) < 60 * 60_000L;
         List<String> t = tips(j, di);
         StringBuilder b = new StringBuilder();
-        if (freshNow) b.append(now.replaceFirst("^\\S+ ", ""));
+        if (freshNow) b.append(clean(now));
         for (String s : t) {
-            if (s.startsWith("☂")) { if (!freshNow) b.append(s.replaceFirst("^\\S+ ", "")); continue; }
+            if (s.startsWith("☂")) { if (!freshNow) b.append(clean(s)); continue; }
             if (b.length() > 0) b.append(". ");
-            b.append(s.replaceFirst("^\\S+ ", ""));
+            b.append(clean(s));
             break;
         }
+        if (b.length() > 0) b.setCharAt(0, Character.toUpperCase(b.charAt(0)));
         return b.length() == 0 ? "Día tranquilo, sin lluvia a la vista." : b.toString();
     }
+
+    /** Drops a leading emoji, keeps text that starts with a letter. */
+    private static String clean(String s) { return s.isEmpty() || Character.isLetterOrDigit(s.charAt(0)) ? s : s.replaceFirst("^\\S+ ", ""); }
 
     private void content(JSONObject j, String city) throws JSONException {
         JSONObject cur = j.getJSONObject("current"), h = j.getJSONObject("hourly"), d = j.getJSONObject("daily");
@@ -185,6 +189,7 @@ public class WeatherActivity extends Activity {
         t.setPadding(dp(18), 0, 0, 0); hero.addView(t);
         hero.addView(text(Weather.text(code), 20, FG, false));
         hero.addView(text("Máx " + Math.round(d.getJSONArray("temperature_2m_max").getDouble(di)) + "°   Mín " + Math.round(d.getJSONArray("temperature_2m_min").getDouble(di)) + "°", 17, FG, false));
+        for (int i = 0; i < hero.getChildCount(); i++) ((TextView) hero.getChildAt(i)).setGravity(Gravity.CENTER);
         hero.setOnClickListener(v -> { if (Weather.hasPermission(this)) refresh(); });
         root.addView(hero);
 
