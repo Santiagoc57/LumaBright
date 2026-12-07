@@ -65,9 +65,11 @@ public class EventsWidget extends AppWidgetProvider {
         lastSig = sg;
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_events);
         boolean crowded = evs.size() > 1 && evs.get(0).media;   // music card is tall: keep the rest to one compact line
+        v.setViewVisibility(R.id.ev_m, View.GONE);
         for (int i = 0; i < 3; i++) {
             if (i >= evs.size()) { v.setViewVisibility(S[i], View.GONE); continue; }
             Ev e = evs.get(i);
+            if (i == 0 && e.media) { media(c, v, e, speed); v.setViewVisibility(S[0], View.GONE); continue; }
             v.setViewVisibility(S[i], View.VISIBLE);
             v.setTextViewText(T[i], e.title == null ? "" : e.title);
             v.setTextViewText(X[i], e.text == null ? "" : e.text);
@@ -101,6 +103,29 @@ public class EventsWidget extends AppWidgetProvider {
         }
         AppWidgetManager m = AppWidgetManager.getInstance(c);
         m.updateAppWidget(m.getAppWidgetIds(new ComponentName(c, EventsWidget.class)), v);
+    }
+
+    /** Design B: big cover art with title over it, one speed chip that cycles, centered controls. */
+    private static void media(Context c, RemoteViews v, Ev e, float speed) {
+        v.setViewVisibility(R.id.ev_m, View.VISIBLE);
+        if (e.img != null) v.setImageViewBitmap(R.id.ev_mimg, e.img); else v.setImageViewResource(R.id.ev_mimg, R.drawable.qs_movie);
+        v.setTextViewText(R.id.ev_mt, e.title == null ? "" : e.title);
+        v.setTextViewText(R.id.ev_mx, e.text == null ? "" : e.text);
+        if (e.max > 0) { v.setViewVisibility(R.id.ev_mp, View.VISIBLE); v.setProgressBar(R.id.ev_mp, e.max, e.prog, false); } else v.setViewVisibility(R.id.ev_mp, View.GONE);
+        if (e.open != null) { v.setOnClickPendingIntent(R.id.ev_mimg, e.open); }
+        v.setOnClickPendingIntent(R.id.ev_mc, PendingIntent.getBroadcast(c, 69, new Intent(MEDIA).setClass(c, EventsWidget.class).putExtra("cmd", "close").putExtra("key", e.key), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+        v.setImageViewResource(R.id.ev_mplay, e.playing ? R.drawable.qs_pause : R.drawable.qs_play);
+        v.setOnClickPendingIntent(R.id.ev_mprev, cmd(c, "prev", 0, 81));
+        v.setOnClickPendingIntent(R.id.ev_mplay, cmd(c, e.playing ? "pause" : "play", 0, 82));
+        v.setOnClickPendingIntent(R.id.ev_mnext, cmd(c, "next", 0, 83));
+        boolean sp = e.youtube && Build.VERSION.SDK_INT >= 29;
+        v.setViewVisibility(R.id.ev_msp, sp ? View.VISIBLE : View.GONE);
+        if (sp) {
+            int k = 0; for (int j = 0; j < SPEEDS.length; j++) if (Math.abs(speed - SPEEDS[j]) < 0.01f) k = j;
+            String lbl = (SPEEDS[k] == (int) SPEEDS[k] ? String.valueOf((int) SPEEDS[k]) : String.valueOf(SPEEDS[k]).replace('.', ',')) + "×";
+            v.setTextViewText(R.id.ev_msp, lbl);
+            v.setOnClickPendingIntent(R.id.ev_msp, cmd(c, "speed", SPEEDS[(k + 1) % SPEEDS.length], 95));
+        }
     }
 
     private static PendingIntent cmd(Context c, String what, float value, int code) {
