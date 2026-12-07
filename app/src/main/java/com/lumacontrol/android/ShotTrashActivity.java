@@ -27,7 +27,8 @@ public class ShotTrashActivity extends Activity {
     }
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
-        Toast.makeText(this, res == RESULT_OK ? "🗑 Captura borrada (está 30 días en la papelera)" : "No se borró la captura", Toast.LENGTH_SHORT).show();
+        boolean q = getIntent().getBooleanExtra("quiet", false);
+        Toast.makeText(this, res == RESULT_OK ? (q ? "✓ Enviada · captura a la papelera" : "🗑 Captura borrada (está 30 días en la papelera)") : "No se borró la captura", Toast.LENGTH_SHORT).show();
         PanelService.changed();
         finish();
     }

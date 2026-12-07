@@ -289,6 +289,11 @@ public class PanelService extends AccessibilityService {
         return false;
     }
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
+        if (e.getEventType() == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+            if (Extras.pendingDel != null && e.getPackageName() != null && e.getPackageName().toString().startsWith("com.whatsapp"))
+                Extras.whatsappClick(e.getContentDescription() + " " + e.getText() + " " + (e.getSource() != null ? e.getSource().getViewIdResourceName() : ""));
+            return;
+        }
         if (e.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && e.getPackageName() != null) {
             String pk = e.getPackageName().toString();
             if (!pk.equals(getPackageName()) && !pk.equals("com.android.systemui")) {

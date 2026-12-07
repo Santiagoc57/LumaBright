@@ -247,10 +247,29 @@ final class Extras {
         Context c = S.svc; Uri u = imgUri(id);
         Runnable edit = () -> { hideCardNow(); c.startActivity(new Intent(c, ShotEditActivity.class).setData(u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK)); };
         sheet(u, "Captura guardada", "image/*", edit, new View[]{
-            pill("Recortar", v -> edit.run()),
-            pill("Compartir", v -> { hideCard(); share(c, u, "image/*", null); askDelete(u); }),
-            pill("Borrar", v -> { hideCardNow(); trash(c, u); }),
-            pill("Listo", v -> hideCard())}, 8000);
+            pill("✂️", "Recortar", v -> edit.run()),
+            pill("💬", "WhatsApp", v -> { hideCard(); deleteAfterSend(u); share(c, u, "image/*", whatsapp(c)); }),
+            pill("🗂", "Capturas", v -> { hideCard(); openShots(c, u); }),
+            pill("✓", "Listo", v -> hideCard())}, 8000);
+    }
+    /** Open the folder with all the screenshots (Files app), or the gallery as a fallback. */
+    static void openShots(Context c, Uri u) {
+        Intent f = new Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("content://com.android.externalstorage.documents/document/primary%3APictures%2FScreenshots"), "vnd.android.document/directory")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try { c.startActivity(f); return; } catch (Exception ignored) {}
+        try { c.startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(u, "image/*").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION)); } catch (Exception ignored) {}
+    }
+    // Shared to WhatsApp: once the «Send» button is pressed there, the screenshot goes to the trash.
+    static Uri pendingDel; static long pendingAt;
+    static void deleteAfterSend(Uri u) { pendingDel = u; pendingAt = SystemClock.uptimeMillis(); }
+    static void whatsappClick(CharSequence what) {
+        if (pendingDel == null || S == null) return;
+        if (SystemClock.uptimeMillis() - pendingAt > 10 * 60_000) { pendingDel = null; return; }
+        String w = String.valueOf(what).toLowerCase();
+        if (!(w.contains("enviar") || w.contains("send"))) return;
+        Uri u = pendingDel; pendingDel = null;
+        S.h.postDelayed(() -> { if (S != null) S.svc.startActivity(new Intent(S.svc, ShotTrashActivity.class).setData(u).putExtra("quiet", true)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION)); }, 5000);
     }
     /** After sharing: small pill «Delete the screenshot?» for 15 s. */
     private static void askDelete(Uri u) {
@@ -265,9 +284,9 @@ final class Extras {
     private static void showVideoCard(long id) {
         Context c = S.svc; Uri u = vidUri(id);
         sheet(u, "Video guardado en Galería", "video/*", null, new View[]{
-            pill("WhatsApp", v -> { hideCard(); share(c, u, "video/*", whatsapp(c)); }),
-            pill("Otros", v -> { hideCard(); share(c, u, "video/*", null); }),
-            pill("Listo", v -> hideCard())}, 12000);
+            pill("💬", "WhatsApp", v -> { hideCard(); share(c, u, "video/*", whatsapp(c)); }),
+            pill("📤", "Otros", v -> { hideCard(); share(c, u, "video/*", null); }),
+            pill("✓", "Listo", v -> hideCard())}, 12000);
     }
     /** Top sheet (style C): handle, thumbnail + title, big «Enviar a Lumina», then a row of secondary buttons. */
     private static void sheet(Uri u, String title, String type, Runnable onThumb, View[] row, long ms) {
@@ -299,10 +318,10 @@ final class Extras {
         LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(dp(c, 36), dp(c, 4)); hl.gravity = Gravity.CENTER_HORIZONTAL; hl.topMargin = dp(c, 10); box.addView(handle, hl);
         present(box, true); hideSoon(ms);
     }
-    private static TextView pill(String label, View.OnClickListener l) {
+    private static TextView pill(String icon, String label, View.OnClickListener l) {
         Context c = S.svc;
-        TextView t = new TextView(c); t.setText(label); t.setGravity(Gravity.CENTER); t.setTextColor(0xffeef2f5); t.setTextSize(13);
-        t.setPadding(0, dp(c, 11), 0, dp(c, 11));
+        TextView t = new TextView(c); t.setText(icon + "\n" + label); t.setGravity(Gravity.CENTER); t.setTextColor(0xffeef2f5); t.setTextSize(12);
+        t.setLineSpacing(dp(c, 3), 1); t.setPadding(0, dp(c, 9), 0, dp(c, 9));
         GradientDrawable g = new GradientDrawable(); g.setColor(0xff2a2f34); g.setCornerRadius(dp(c, 14)); t.setBackground(g);
         t.setOnClickListener(l);
         return t;
