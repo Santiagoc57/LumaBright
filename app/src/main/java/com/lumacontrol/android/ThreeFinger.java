@@ -49,7 +49,7 @@ final class ThreeFinger {
         int need = maxY > 0 ? maxY / 7 : 300;
         if (!fired && avg - startY > need && SystemClock.uptimeMillis() - lastShot > 1500) {
             fired = true; lastShot = SystemClock.uptimeMillis();
-            h.post(() -> { PanelService s = PanelService.instance; if (s != null) s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT); });
+            h.post(() -> { PanelService s = PanelService.instance; if (s != null) Extras.screenshot(s, 0); });
         }
     }
 }

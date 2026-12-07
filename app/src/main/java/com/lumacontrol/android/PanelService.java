@@ -1618,7 +1618,7 @@ public class PanelService extends AccessibilityService {
                 { boolean lOn = on; act = () -> viaShell("cmd location set-location-enabled " + !lOn, () -> autoToggle(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS), "ubicación", "location", "usar ubicación")); }
                 settings = new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS); break;
             case "screenshot":
-                act = () -> { ownActionAt = SystemClock.uptimeMillis(); hide(); h.postDelayed(() -> performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT), 450); };
+                act = () -> { ownActionAt = SystemClock.uptimeMillis(); hide(); Extras.screenshot(this, 450); };
                 break;
             case "settings":
                 act = () -> open(new Intent(Settings.ACTION_SETTINGS)); break;

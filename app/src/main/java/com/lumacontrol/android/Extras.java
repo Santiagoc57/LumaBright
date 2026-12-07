@@ -1,5 +1,6 @@
 package com.lumacontrol.android;
 
+import android.accessibilityservice.AccessibilityService;
 import android.app.*;
 import android.content.*;
 import android.database.ContentObserver;
@@ -158,11 +159,11 @@ final class Extras {
     }
 
     // =============== floating card ===============
-    private static View card;
+    private static View card; private static int cardDir = -1;
     private static final Runnable autoHide = Extras::hideCard;
     static void hideCard() {
         if (S != null) S.h.removeCallbacks(autoHide);
-        if (card != null && S != null) { View v = card; v.animate().alpha(0).translationY(-dp(S.svc, 30)).setDuration(180).withEndAction(() -> { try { S.wm.removeView(v); } catch (Exception ignored) {} }).start(); }
+        if (card != null && S != null) { View v = card; v.animate().alpha(0).translationY(cardDir * dp(S.svc, cardDir > 0 ? 120 : 30)).setDuration(180).withEndAction(() -> { try { S.wm.removeView(v); } catch (Exception ignored) {} }).start(); }
         card = null;
     }
     private static void hideSoon(long ms) { S.h.removeCallbacks(autoHide); S.h.postDelayed(autoHide, ms); }
@@ -174,20 +175,23 @@ final class Extras {
         box.setBackground(bg); box.setElevation(dp(c, 8)); box.setPadding(dp(c, 8), dp(c, 8), dp(c, 8), dp(c, 8));
         return box;
     }
-    private static void present(View v) {
+    private static void present(View v) { present(v, false); }
+    private static void present(View v, boolean bottom) {
         hideCardNow();
-        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
+        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(bottom ? WindowManager.LayoutParams.MATCH_PARENT : WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH, PixelFormat.TRANSLUCENT);
-        lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL; lp.y = dp(S.svc, 44);
-        card = v; v.setAlpha(0); v.setTranslationY(-dp(S.svc, 30));
+        int dir = bottom ? 1 : -1;
+        if (bottom) { lp.gravity = Gravity.BOTTOM; lp.y = 0; if (Build.VERSION.SDK_INT >= 30) lp.setFitInsetsTypes(0); }
+        else { lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL; lp.y = dp(S.svc, 44); }
+        card = v; cardDir = dir; v.setAlpha(0); v.setTranslationY(dir * dp(S.svc, bottom ? 120 : 30));
         // Swipe it up (or sideways) to dismiss.
         float[] d0 = new float[2];
         v.setOnTouchListener((x, e) -> {
             if (e.getAction() == MotionEvent.ACTION_DOWN) { d0[0] = e.getRawX(); d0[1] = e.getRawY(); S.h.removeCallbacks(autoHide); }
-            else if (e.getAction() == MotionEvent.ACTION_MOVE) { x.setTranslationY(Math.min(0, e.getRawY() - d0[1])); x.setTranslationX(e.getRawX() - d0[0]); }
+            else if (e.getAction() == MotionEvent.ACTION_MOVE) { float dy = e.getRawY() - d0[1]; x.setTranslationY(dir > 0 ? Math.max(0, dy) : Math.min(0, dy)); if (dir < 0) x.setTranslationX(e.getRawX() - d0[0]); }
             else if (e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_CANCEL) {
-                if (e.getRawY() - d0[1] < -dp(S.svc, 30) || Math.abs(e.getRawX() - d0[0]) > dp(S.svc, 90)) hideCard();
+                if (dir * (e.getRawY() - d0[1]) > dp(S.svc, 30) || (dir < 0 && Math.abs(e.getRawX() - d0[0]) > dp(S.svc, 90))) hideCard();
                 else { x.animate().translationX(0).translationY(0).setDuration(150).start(); hideSoon(6000); }
             }
             return true;
@@ -221,17 +225,12 @@ final class Extras {
 
     private static void showShotCard(long id) {
         Context c = S.svc; Uri u = imgUri(id);
-        LinearLayout box = shell();
-        ImageView iv = new ImageView(c); iv.setScaleType(ImageView.ScaleType.CENTER_CROP); iv.setClipToOutline(true);
-        GradientDrawable r = new GradientDrawable(); r.setCornerRadius(dp(c, 12)); r.setColor(0xff000000); iv.setBackground(r);
-        box.addView(iv, new LinearLayout.LayoutParams(dp(c, 48), dp(c, 86)));
-        thumb(iv, u, 48, 86);
         Runnable edit = () -> { hideCardNow(); c.startActivity(new Intent(c, ShotEditActivity.class).setData(u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK)); };
-        iv.setOnClickListener(v -> edit.run());
-        add(box, btn("✂️", "Recortar", v -> edit.run()));
-        add(box, btn("📤", "Compartir", v -> { share(c, u, "image/*", null); askDelete(u); }));
-        add(box, btn("🗑", "Borrar", v -> { hideCardNow(); trash(c, u); }));
-        present(box); hideSoon(7000);
+        sheet(u, "Captura guardada", "image/*", edit, new View[]{
+            pill("Recortar", v -> edit.run()),
+            pill("Compartir", v -> { hideCard(); share(c, u, "image/*", null); askDelete(u); }),
+            pill("Borrar", v -> { hideCardNow(); trash(c, u); }),
+            pill("Listo", v -> hideCard())}, 8000);
     }
     /** After sharing: small pill «Delete the screenshot?» for 15 s. */
     private static void askDelete(Uri u) {
@@ -245,17 +244,68 @@ final class Extras {
     }
     private static void showVideoCard(long id) {
         Context c = S.svc; Uri u = vidUri(id);
-        LinearLayout box = shell();
+        sheet(u, "Video guardado en Galería", "video/*", null, new View[]{
+            pill("WhatsApp", v -> { hideCard(); share(c, u, "video/*", whatsapp(c)); }),
+            pill("Otros", v -> { hideCard(); share(c, u, "video/*", null); }),
+            pill("Listo", v -> hideCard())}, 12000);
+    }
+    /** Bottom sheet (style C): handle, thumbnail + title, big «Enviar a Lumina», then a row of secondary buttons. */
+    private static void sheet(Uri u, String title, String type, Runnable onThumb, View[] row, long ms) {
+        Context c = S.svc;
+        LinearLayout box = new LinearLayout(c); box.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable bg = new GradientDrawable(); bg.setColor(0xfa16191c);
+        int r = dp(c, 22); bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0}); box.setBackground(bg);
+        int nav = 0; try { int id = c.getResources().getIdentifier("navigation_bar_height", "dimen", "android"); if (id > 0) nav = c.getResources().getDimensionPixelSize(id); } catch (Exception ignored) {}
+        box.setPadding(dp(c, 16), dp(c, 10), dp(c, 16), dp(c, 14) + nav);
+        View handle = new View(c); GradientDrawable hb = new GradientDrawable(); hb.setColor(0xff4a5158); hb.setCornerRadius(dp(c, 2)); handle.setBackground(hb);
+        LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(dp(c, 36), dp(c, 4)); hl.gravity = Gravity.CENTER_HORIZONTAL; hl.bottomMargin = dp(c, 12); box.addView(handle, hl);
+        LinearLayout head = new LinearLayout(c); head.setGravity(Gravity.CENTER_VERTICAL);
         ImageView iv = new ImageView(c); iv.setScaleType(ImageView.ScaleType.CENTER_CROP); iv.setClipToOutline(true);
-        GradientDrawable r = new GradientDrawable(); r.setCornerRadius(dp(c, 12)); r.setColor(0xff000000); iv.setBackground(r);
-        box.addView(iv, new LinearLayout.LayoutParams(dp(c, 46), dp(c, 78)));
-        thumb(iv, u, 46, 78);
-        TextView t = new TextView(c); t.setText("Video\nguardado"); t.setTextColor(0xffb8c2ca); t.setTextSize(12); t.setPadding(dp(c, 8), 0, dp(c, 2), 0);
-        box.addView(t);
-        add(box, btn("💬", "WhatsApp", v -> { hideCard(); share(c, u, "video/*", whatsapp(c)); }));
-        add(box, btn("📤", "Otros", v -> { hideCard(); share(c, u, "video/*", null); }));
-        add(box, btn("✕", "Cerrar", v -> hideCard()));
-        present(box); hideSoon(12000);
+        GradientDrawable ib = new GradientDrawable(); ib.setCornerRadius(dp(c, 10)); ib.setColor(0xff000000); iv.setBackground(ib);
+        head.addView(iv, new LinearLayout.LayoutParams(dp(c, 46), dp(c, 46))); thumb(iv, u, 46, 46);
+        if (onThumb != null) iv.setOnClickListener(v -> onThumb.run());
+        TextView t = new TextView(c); t.setText(title); t.setTextColor(0xffffffff); t.setTextSize(15); t.setPadding(dp(c, 12), 0, 0, 0);
+        head.addView(t);
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2); hp.bottomMargin = dp(c, 12); box.addView(head, hp);
+        String lum = lumina(c, type);
+        if (lum != null) {
+            TextView go = new TextView(c); go.setText("✦  Enviar a Lumina"); go.setTextColor(0xffffffff); go.setTextSize(15); go.setGravity(Gravity.CENTER);
+            go.setPadding(0, dp(c, 13), 0, dp(c, 13));
+            GradientDrawable gb = new GradientDrawable(); gb.setColor(0xff1d9e75); gb.setCornerRadius(dp(c, 14)); go.setBackground(gb);
+            go.setOnClickListener(v -> { hideCard(); share(c, u, type, lum); });
+            LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(-1, -2); gp.bottomMargin = dp(c, 8); box.addView(go, gp);
+        }
+        LinearLayout rowBox = new LinearLayout(c);
+        for (int i = 0; i < row.length; i++) { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1); if (i > 0) p.leftMargin = dp(c, 8); rowBox.addView(row[i], p); }
+        box.addView(rowBox, new LinearLayout.LayoutParams(-1, -2));
+        present(box, true); hideSoon(ms);
+    }
+    private static TextView pill(String label, View.OnClickListener l) {
+        Context c = S.svc;
+        TextView t = new TextView(c); t.setText(label); t.setGravity(Gravity.CENTER); t.setTextColor(0xffeef2f5); t.setTextSize(13);
+        t.setPadding(0, dp(c, 11), 0, dp(c, 11));
+        GradientDrawable g = new GradientDrawable(); g.setColor(0xff2a2f34); g.setCornerRadius(dp(c, 14)); t.setBackground(g);
+        t.setOnClickListener(l);
+        return t;
+    }
+    /** Package of the installed «Lumina» app (a web app) that accepts shares, or null. */
+    static String lumina(Context c, String type) {
+        try {
+            Intent s = new Intent(Intent.ACTION_SEND).setType(type);
+            for (android.content.pm.ResolveInfo ri : c.getPackageManager().queryIntentActivities(s, 0)) {
+                String lb = String.valueOf(ri.loadLabel(c.getPackageManager())) + " " + String.valueOf(ri.activityInfo.applicationInfo.loadLabel(c.getPackageManager()));
+                if (lb.toLowerCase().contains("lumina")) return ri.activityInfo.packageName;
+            }
+        } catch (Exception ignored) {}
+        return null;
+    }
+    /** Screenshot without the night dimmer in it: lift the layer, shoot, put it back. */
+    static void screenshot(AccessibilityService svc, long delay) {
+        boolean dimmed = dimView != null;
+        if (dimmed) removeDim();
+        Handler h = new Handler(Looper.getMainLooper());
+        h.postDelayed(() -> svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT), dimmed ? Math.max(delay, 250) : delay);
+        if (dimmed) h.postDelayed(() -> { if (S != null && prefs(S.svc).getBoolean("dimOn", false)) showDim(); }, Math.max(delay, 250) + 1400);
     }
     private static String whatsapp(Context c) {
         for (String p : new String[]{"com.whatsapp", "com.whatsapp.w4b"})
