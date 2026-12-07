@@ -100,6 +100,7 @@ public class PanelSettingsActivity extends Activity {
         sec = "Orden";
         sw(n, "Separar Nuevas y Anteriores", "Lo ya visto (panel abierto 1,5 s o tocado) pasa a Anteriores", "newEarlier", true);
         ch(n, "Vista", "Pila agrupa por app; Lista muestra todo abierto", "listMode", 0, new String[]{"Pila", "Lista"}, new int[]{0, 1});
+        ch(n, "Estilo de la pila", "Huawei: una tarjeta con una línea por mensaje", "stackStyle", 1, new String[]{"Tarjeta de arriba", "Estilo Huawei"}, new int[]{0, 1});
         ch(n, "Agrupar por app", "Cada app se puede cambiar aparte: desliza corto a la derecha › ▦", "groupMode", 1,
             new String[]{"No agrupar", "Ráfagas (seguidas en poco tiempo)", "Todas de cada app juntas"}, new int[]{0, 1, 2});
         ch(n, "Agrupar ráfagas de una app", "Tiempo máximo entre notificaciones de una pila", "stackMin", 30, new String[]{"15 min", "30 min", "1 hora"}, new int[]{15, 30, 60});

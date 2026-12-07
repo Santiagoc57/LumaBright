@@ -34,11 +34,49 @@ final class BtVolume {
         @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] a) { for (AudioDeviceInfo d : a) if (isBt(d)) { disconnected(); return; } }
     };
 
+    /** Per-app audio sessions announced by players (YouTube, Spotify, …): the gain is also put on each one,
+     *  because on some phones the global effect only reaches the speaker output, not Bluetooth. */
+    private static final java.util.Map<Integer, DynamicsProcessing> sessions = new java.util.HashMap<>();
+    private static final BroadcastReceiver sessRx = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            int id = i.getIntExtra(android.media.audiofx.AudioEffect.EXTRA_AUDIO_SESSION, -1);
+            if (id <= 0) return;
+            if (android.media.audiofx.AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION.equals(i.getAction())) {
+                if (!sessions.containsKey(id)) sessions.put(id, null);
+                if (on) applyTo(id);
+            } else {
+                DynamicsProcessing d = sessions.remove(id);
+                if (d != null) try { d.release(); } catch (Exception ignored) {}
+            }
+        }
+    };
+    private static DynamicsProcessing make(int session) {
+        DynamicsProcessing.Config cfg = new DynamicsProcessing.Config.Builder(DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
+            2, false, 0, false, 0, false, 0, true).build();
+        return new DynamicsProcessing(Integer.MAX_VALUE, session, cfg);
+    }
+    private static void setGain(DynamicsProcessing d, int g) {
+        d.setInputGainAllChannelsTo(g);
+        d.setLimiterAllChannelsTo(new DynamicsProcessing.Limiter(true, g > 0, 0, 1, 60, 10, -1, 0));
+        d.setEnabled(on && g != 0);
+    }
+    private static void applyTo(int id) {
+        try {
+            DynamicsProcessing d = sessions.get(id);
+            if (d == null) { d = make(id); sessions.put(id, d); }
+            setGain(d, gain(app));
+        } catch (Throwable ignored) {}
+    }
+
     static void start(Context c) {
         app = c.getApplicationContext(); am = app.getSystemService(AudioManager.class);
         am.registerAudioDeviceCallback(cb, h);   // also fires for devices already connected
+        IntentFilter f = new IntentFilter(android.media.audiofx.AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION);
+        f.addAction(android.media.audiofx.AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION);
+        if (Build.VERSION.SDK_INT >= 33) app.registerReceiver(sessRx, f, Context.RECEIVER_EXPORTED); else app.registerReceiver(sessRx, f);
     }
     static void stop() {
+        try { if (app != null) app.unregisterReceiver(sessRx); } catch (Exception ignored) {}
         if (am != null) try { am.unregisterAudioDeviceCallback(cb); } catch (Exception ignored) {}
         release(); on = false;
         if (app != null) app.getSystemService(NotificationManager.class).cancel(41);
@@ -67,22 +105,23 @@ final class BtVolume {
     /** (Re)applies the gain to all audio. */
     private static void apply() {
         int g = gain(app);
+        for (Integer id : new java.util.ArrayList<>(sessions.keySet())) applyTo(id);
         try {
             if (dp == null) {
                 DynamicsProcessing.Config cfg = new DynamicsProcessing.Config.Builder(DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
                     2, false, 0, false, 0, false, 0, true).build();
-                dp = new DynamicsProcessing(Integer.MAX_VALUE, 0, cfg);
+                dp = make(0);
             }
-            dp.setInputGainAllChannelsTo(g);
-            // Limiter just below 0 dBFS so a boost never distorts.
-            dp.setLimiterAllChannelsTo(new DynamicsProcessing.Limiter(true, g > 0, 0, 1, 60, 10, -1, 0));
-            dp.setEnabled(g != 0);
+            setGain(dp, g);   // limiter just below 0 dBFS so a boost never distorts
         } catch (Throwable e) {
             release();
             Toast.makeText(app, "Este teléfono no deja ajustar todo el audio; usa los botones de volumen", Toast.LENGTH_LONG).show();
         }
     }
-    private static void release() { if (dp != null) { try { dp.setEnabled(false); dp.release(); } catch (Exception ignored) {} dp = null; } }
+    private static void release() {
+        for (DynamicsProcessing d : sessions.values()) if (d != null) try { d.setEnabled(false); } catch (Exception ignored) {}
+        if (dp != null) { try { dp.setEnabled(false); dp.release(); } catch (Exception ignored) {} dp = null; }
+    }
 
     private static PendingIntent act(String what, int code) {
         return PendingIntent.getBroadcast(app, code, new Intent(ACT).setClass(app, Rx.class).putExtra("do", what), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);

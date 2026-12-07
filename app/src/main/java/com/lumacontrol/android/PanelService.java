@@ -1558,6 +1558,9 @@ public class PanelService extends AccessibilityService {
                 BluetoothManager bm = getSystemService(BluetoothManager.class);
                 BluetoothAdapter ba = bm == null ? null : bm.getAdapter();
                 try { on = ba != null && ba.isEnabled(); } catch (SecurityException ignored) {}
+                // Connected device: its name replaces «Bluetooth»; the ring around the button shows its battery (full when it doesn't report one, e.g. the car).
+                Object[] cd = on ? connectedBt() : null;
+                if (cd != null) { label = (String) cd[0]; tileRing = (Integer) cd[1]; }
                 // Android 14 (Motorola): Bluetooth settings open «Dispositivos conectados», which has no switch;
                 // the real one is under Preferencias de conexión › Bluetooth.
                 boolean bOn = on;
@@ -1678,6 +1681,27 @@ public class PanelService extends AccessibilityService {
             default: return;
         }
         tile(row, res, label, on, act, settings, cols);
+        tileRing = -2;
+    }
+    /** Battery ring for the next tile: -2 = none, -1 = connected without battery info (full ring), 0–100 = level. */
+    private int tileRing = -2;
+    /** {name, battery (-1 unknown)} of the connected Bluetooth device (audio first), or null. */
+    private Object[] connectedBt() {
+        if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission("android.permission.BLUETOOTH_CONNECT") != PackageManager.PERMISSION_GRANTED) return null;
+        try {
+            BluetoothAdapter ba = getSystemService(BluetoothManager.class).getAdapter();
+            Object[] best = null;
+            for (android.bluetooth.BluetoothDevice d : ba.getBondedDevices()) {
+                if (!(Boolean) d.getClass().getMethod("isConnected").invoke(d)) continue;
+                int lvl = (Integer) d.getClass().getMethod("getBatteryLevel").invoke(d);
+                String n = d.getAlias() != null ? d.getAlias() : d.getName();
+                boolean audio = d.getBluetoothClass() != null && d.getBluetoothClass().getMajorDeviceClass() == android.bluetooth.BluetoothClass.Device.Major.AUDIO_VIDEO;
+                Object[] o = {n == null ? "Bluetooth" : n, lvl < 0 ? -1 : lvl};
+                if (best == null || audio) best = o;
+                if (audio) break;
+            }
+            return best;
+        } catch (Throwable t) { return null; }
     }
 
     // ---------- one-tap profiles ----------
@@ -1746,6 +1770,23 @@ public class PanelService extends AccessibilityService {
         if (on) d.setColor(acc); else { d.setColor(B(0x26ffffff)); d.setStroke(dp(1), B(0x33ffffff)); }
         circle.setBackground(d);
         circle.addView(icon(res, on ? onAcc : FG, 24), new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
+        if (tileRing != -2) {
+            final int lvl = tileRing; final boolean sq = square;
+            View ringV = new View(this) {
+                final android.graphics.Paint pt = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                @Override protected void onDraw(android.graphics.Canvas c) {
+                    float sw = dp(3.5f), inset = sw / 2 + dp(1);
+                    android.graphics.RectF r = new android.graphics.RectF(inset, inset, getWidth() - inset, getHeight() - inset);
+                    pt.setStyle(android.graphics.Paint.Style.STROKE); pt.setStrokeWidth(sw); pt.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+                    pt.setColor(0x40ffffff); c.drawOval(r, pt);
+                    int pc = lvl < 0 ? 100 : lvl;
+                    pt.setColor(lvl >= 0 && lvl <= 20 ? 0xffff6b6b : 0xffffffff);
+                    c.drawArc(r, -90, 360f * pc / 100f, false, pt);
+                }
+            };
+            circle.addView(ringV, new FrameLayout.LayoutParams(-1, -1));
+            if (lvl >= 0) label = label + " · " + lvl + "%";
+        }
         circle.setOnClickListener(v -> { v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); act.run(); });
         pressable(circle, 0.86f);
         if (settings != null) circle.setOnLongClickListener(v -> { open(settings); return true; });
@@ -2528,6 +2569,8 @@ public class PanelService extends AccessibilityService {
             LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(-1, -2); glp.topMargin = dp(8);
             group.setTag(key);
             col.addView(group, glp);
+            boolean huawei = !open && prefs().getInt("stackStyle", 1) == 1;
+            if (huawei) { group.addView(stackCard(stack, key)); i = j; continue; }
             for (int k = 0; k < (open ? stack.size() : 1); k++) {
                 View card = item(stack.get(k), nl, dim, open ? 0 : stack.size() - 1);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); if (k > 0) lp.topMargin = dp(4);
@@ -2551,6 +2594,41 @@ public class PanelService extends AccessibilityService {
             }
             i = j;
         }
+    }
+
+    /** Huawei/EMUI-style pile: one card «WhatsApp · 4 mensajes de 2 chats · hace 1 min ⌄» with one line per notification. Tap = open the pile. */
+    private View stackCard(List<StatusBarNotification> stack, String key) {
+        StatusBarNotification top = stack.get(0);
+        LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(solid(cardBg, 20)); card.setPadding(dp(14), dp(11), dp(14), dp(12));
+        LinearLayout hd = new LinearLayout(this); hd.setGravity(Gravity.CENTER_VERTICAL); hd.setPadding(0, 0, 0, dp(6));
+        ImageView ai = new ImageView(this); Drawable aic = appIcon(top.getPackageName()); if (aic != null) ai.setImageDrawable(aic);
+        hd.addView(ai, new LinearLayout.LayoutParams(dp(18), dp(18)));
+        Set<String> chats = new LinkedHashSet<>();
+        for (StatusBarNotification x : stack) { CharSequence t = x.getNotification().extras.getCharSequence(Notification.EXTRA_TITLE); chats.add(t == null ? "" : t.toString()); }
+        String count = stack.size() + " " + (stack.size() == 1 ? "notificación" : "notificaciones");
+        if (chats.size() > 1 && chats.size() < stack.size()) count = stack.size() + " mensajes de " + chats.size() + " chats";
+        TextView an = text(appName(top.getPackageName()) + "  ·  " + count + "  ·  " + ago(top.getPostTime()), 12.5f, MUTED, false);
+        an.setPadding(dp(8), 0, 0, 0); an.setSingleLine(true); an.setEllipsize(TextUtils.TruncateAt.END);
+        hd.addView(an, new LinearLayout.LayoutParams(0, -2, 1));
+        hd.addView(text("⌄", 16, MUTED, false));
+        card.addView(hd);
+        int shown = 0;
+        for (StatusBarNotification x : stack) {
+            if (shown == 4) break;
+            Bundle e = x.getNotification().extras;
+            CharSequence t = e.getCharSequence(Notification.EXTRA_TITLE), b = e.getCharSequence(Notification.EXTRA_TEXT);
+            android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder();
+            if (t != null) { sb.append(t); sb.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, sb.length(), 0); sb.append("  "); }
+            if (b != null) sb.append(b.toString().replace('\n', ' '));
+            TextView line = text(sb, 14, FG, false); line.setSingleLine(true); line.setEllipsize(TextUtils.TruncateAt.END); line.setPadding(dp(2), dp(3), 0, dp(3));
+            card.addView(line);
+            shown++;
+        }
+        if (stack.size() > shown) { TextView m = text("+" + (stack.size() - shown) + " más", 12, MUTED, false); m.setPadding(dp(2), dp(3), 0, 0); card.addView(m); }
+        card.setOnClickListener(v -> { openGroups.add(key); build(); });
+        pressable(card, 0.97f);
+        return card;
     }
 
     /** Downloads, navigation, services, connected devices: folded behind an "N en curso" pill. */
