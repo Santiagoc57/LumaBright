@@ -246,11 +246,11 @@ final class Extras {
     private static void showShotCard(long id) {
         Context c = S.svc; Uri u = imgUri(id);
         Runnable edit = () -> { hideCardNow(); c.startActivity(new Intent(c, ShotEditActivity.class).setData(u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK)); };
-        sheet(u, "Captura guardada", "image/*", edit, new View[]{
-            pill("✂️", "Recortar", v -> edit.run()),
-            pill("💬", "WhatsApp", v -> { hideCard(); deleteAfterSend(u); share(c, u, "image/*", whatsapp(c)); }),
-            pill("🗂", "Capturas", v -> { hideCard(); openShots(c, u); }),
-            pill("✓", "Listo", v -> hideCard())}, 8000);
+        String lum = lumina(c, "image/*");
+        sheet(u, edit, new View[]{
+            lum == null ? null : round(R.drawable.ic_sh_spark, 0xff1d9e75, "Enviar a Lumina", v -> { hideCard(); share(c, u, "image/*", lum); }),
+            round(R.drawable.ic_sh_chat, 0xff25d366, "WhatsApp", v -> { hideCard(); deleteAfterSend(u); share(c, u, "image/*", whatsapp(c)); }),
+            round(R.drawable.ic_sh_folder, 0x33ffffff, "Capturas", v -> { hideCard(); openShots(c, u); })}, 7000);
     }
     /** Open the folder with all the screenshots (Files app), or the gallery as a fallback. */
     static void openShots(Context c, Uri u) {
@@ -283,40 +283,33 @@ final class Extras {
     }
     private static void showVideoCard(long id) {
         Context c = S.svc; Uri u = vidUri(id);
-        sheet(u, "Video guardado en Galería", "video/*", null, new View[]{
-            pill("💬", "WhatsApp", v -> { hideCard(); share(c, u, "video/*", whatsapp(c)); }),
-            pill("📤", "Otros", v -> { hideCard(); share(c, u, "video/*", null); }),
-            pill("✓", "Listo", v -> hideCard())}, 12000);
+        String lum = lumina(c, "video/*");
+        sheet(u, null, new View[]{
+            lum == null ? null : round(R.drawable.ic_sh_spark, 0xff1d9e75, "Enviar a Lumina", v -> { hideCard(); share(c, u, "video/*", lum); }),
+            round(R.drawable.ic_sh_chat, 0xff25d366, "WhatsApp", v -> { hideCard(); share(c, u, "video/*", whatsapp(c)); }),
+            round(R.drawable.ic_sh_share, 0x33ffffff, "Compartir", v -> { hideCard(); share(c, u, "video/*", null); })}, 10000);
     }
-    /** Top sheet (style C): handle, thumbnail + title, big «Enviar a Lumina», then a row of secondary buttons. */
-    private static void sheet(Uri u, String title, String type, Runnable onThumb, View[] row, long ms) {
+    /** iPhone-style card: thumbnail on the left (tap = edit), round icon buttons on the right. Swipe up to dismiss. */
+    private static void sheet(Uri u, Runnable onThumb, View[] btns, long ms) {
         Context c = S.svc;
-        LinearLayout box = new LinearLayout(c); box.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable bg = new GradientDrawable(); bg.setColor(0xfa16191c);
-        bg.setCornerRadius(dp(c, 22)); bg.setStroke(dp(c, 1), 0x22ffffff); box.setBackground(bg); box.setElevation(dp(c, 10));
-        box.setPadding(dp(c, 14), dp(c, 14), dp(c, 14), dp(c, 10));
-        LinearLayout head = new LinearLayout(c); head.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout box = new LinearLayout(c); box.setGravity(Gravity.CENTER_VERTICAL);
+        GradientDrawable bg = new GradientDrawable(); bg.setColor(0xeb1c1c1e); bg.setCornerRadius(dp(c, 24)); bg.setStroke(1, 0x1fffffff);
+        box.setBackground(bg); box.setElevation(dp(c, 12)); box.setPadding(dp(c, 8), dp(c, 8), dp(c, 10), dp(c, 8));
         ImageView iv = new ImageView(c); iv.setScaleType(ImageView.ScaleType.CENTER_CROP); iv.setClipToOutline(true);
-        GradientDrawable ib = new GradientDrawable(); ib.setCornerRadius(dp(c, 10)); ib.setColor(0xff000000); iv.setBackground(ib);
-        head.addView(iv, new LinearLayout.LayoutParams(dp(c, 46), dp(c, 46))); thumb(iv, u, 46, 46);
+        GradientDrawable ib = new GradientDrawable(); ib.setCornerRadius(dp(c, 14)); ib.setColor(0xff000000); iv.setBackground(ib);
+        box.addView(iv, new LinearLayout.LayoutParams(dp(c, 52), dp(c, 52))); thumb(iv, u, 52, 52);
         if (onThumb != null) iv.setOnClickListener(v -> onThumb.run());
-        TextView t = new TextView(c); t.setText(title); t.setTextColor(0xffffffff); t.setTextSize(15); t.setPadding(dp(c, 12), 0, 0, 0);
-        head.addView(t);
-        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2); hp.bottomMargin = dp(c, 12); box.addView(head, hp);
-        String lum = lumina(c, type);
-        if (lum != null) {
-            TextView go = new TextView(c); go.setText("✦  Enviar a Lumina"); go.setTextColor(0xffffffff); go.setTextSize(15); go.setGravity(Gravity.CENTER);
-            go.setPadding(0, dp(c, 13), 0, dp(c, 13));
-            GradientDrawable gb = new GradientDrawable(); gb.setColor(0xff1d9e75); gb.setCornerRadius(dp(c, 14)); go.setBackground(gb);
-            go.setOnClickListener(v -> { hideCard(); share(c, u, type, lum); });
-            LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(-1, -2); gp.bottomMargin = dp(c, 8); box.addView(go, gp);
-        }
-        LinearLayout rowBox = new LinearLayout(c);
-        for (int i = 0; i < row.length; i++) { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1); if (i > 0) p.leftMargin = dp(c, 8); rowBox.addView(row[i], p); }
-        box.addView(rowBox, new LinearLayout.LayoutParams(-1, -2));
-        View handle = new View(c); GradientDrawable hb = new GradientDrawable(); hb.setColor(0xff4a5158); hb.setCornerRadius(dp(c, 2)); handle.setBackground(hb);
-        LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(dp(c, 36), dp(c, 4)); hl.gravity = Gravity.CENTER_HORIZONTAL; hl.topMargin = dp(c, 10); box.addView(handle, hl);
+        box.addView(new View(c), new LinearLayout.LayoutParams(0, 1, 1));
+        for (View b : btns) if (b != null) { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(c, 46), dp(c, 46)); p.leftMargin = dp(c, 10); box.addView(b, p); }
         present(box, true); hideSoon(ms);
+    }
+    private static ImageView round(int icon, int color, String what, View.OnClickListener l) {
+        Context c = S.svc;
+        ImageView b = new ImageView(c); b.setImageResource(icon); b.setScaleType(ImageView.ScaleType.CENTER); b.setContentDescription(what);
+        GradientDrawable g = new GradientDrawable(); g.setShape(GradientDrawable.OVAL); g.setColor(color); b.setBackground(g);
+        b.setPadding(dp(c, 11), dp(c, 11), dp(c, 11), dp(c, 11)); b.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        b.setOnClickListener(l);
+        return b;
     }
     private static TextView pill(String icon, String label, View.OnClickListener l) {
         Context c = S.svc;
