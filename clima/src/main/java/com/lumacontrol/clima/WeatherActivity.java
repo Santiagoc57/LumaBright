@@ -83,7 +83,7 @@ public class WeatherActivity extends Activity {
     private View bottomBar() {
         LinearLayout bar = new LinearLayout(this); bar.setGravity(Gravity.CENTER);
         bar.setPadding(dp(24), dp(8), dp(24), dp(14));
-        GradientDrawable bg = new GradientDrawable(); bg.setColor(0xf0101820); bar.setBackground(bg);
+        GradientDrawable bg = new GradientDrawable(); bg.setColor(0xff101820); bar.setBackground(bg);
         bar.addView(barItem(R.drawable.ic_radar, "Radar", v -> startActivity(new android.content.Intent(this, RadarActivity.class))), new LinearLayout.LayoutParams(dp(96), -2));
         bar.addView(barItem(R.drawable.ic_refresh, "Actualizar", v -> { if (Weather.hasPermission(this)) refresh(); else requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, 7); }), new LinearLayout.LayoutParams(dp(96), -2));
         bar.addView(barItem(R.drawable.ic_settings, "Ajustes", v -> settings()), new LinearLayout.LayoutParams(dp(96), -2));
@@ -92,7 +92,7 @@ public class WeatherActivity extends Activity {
     private View barItem(int icon, String label, View.OnClickListener l) {
         LinearLayout it = new LinearLayout(this); it.setOrientation(LinearLayout.VERTICAL); it.setGravity(Gravity.CENTER); it.setPadding(0, dp(6), 0, dp(4));
         ImageView i = new ImageView(this); i.setImageResource(icon); i.setColorFilter(0xffe6edf2); it.addView(i, new LinearLayout.LayoutParams(dp(24), dp(24)));
-        TextView t = text(label, 12, MUTED, false); t.setShadowLayer(0, 0, 0, 0); t.setPadding(0, dp(4), 0, 0); it.addView(t);
+        TextView t = text(label, 12, MUTED, false); t.setShadowLayer(0, 0, 0, 0); t.setPadding(0, dp(4), 0, 0); t.setGravity(Gravity.CENTER); it.addView(t);
         it.setOnClickListener(l);
         android.util.TypedValue tv = new android.util.TypedValue();
         getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true); it.setBackgroundResource(tv.resourceId);
