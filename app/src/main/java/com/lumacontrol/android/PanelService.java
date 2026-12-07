@@ -1332,17 +1332,13 @@ public class PanelService extends AccessibilityService {
         boolean h24 = android.text.format.DateFormat.is24HourFormat(this);
         Date now = new Date();
         LinearLayout t = new LinearLayout(this); t.setOrientation(LinearLayout.VERTICAL);
-        t.addView(text(new SimpleDateFormat(h24 ? "HH:mm" : "h:mm", Locale.getDefault()).format(now), 32, FG, false));
-        String date = new SimpleDateFormat("EEEE, d 'de' MMMM", new Locale("es")).format(now);
-        StringBuilder line = new StringBuilder(date.substring(0, 1).toUpperCase(Locale.ROOT)).append(date.substring(1));
-        BatteryManager bm = getSystemService(BatteryManager.class);
-        if (bm != null) {
-            int b = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
-            if (b > 0) line.append("  ·  ").append(bm.isCharging() ? "⚡" : "").append(b).append('%');
-        }
-        t.addView(text(line, 14, MUTED, false));
-        String bt = btBatteries();
-        if (bt != null) { TextView btv = text(bt, 13, MUTED, false); btv.setSingleLine(true); btv.setEllipsize(TextUtils.TruncateAt.END); btv.setPadding(0, dp(2), 0, 0); t.addView(btv); }
+        // Big time with "LUN 7 DIC" beside it — one line (battery and headphones already show in the status bar / BT tile).
+        LinearLayout tl = new LinearLayout(this); tl.setGravity(Gravity.BOTTOM);
+        tl.addView(text(new SimpleDateFormat(h24 ? "HH:mm" : "h:mm", Locale.getDefault()).format(now), 32, FG, false));
+        String d = new SimpleDateFormat("EEE d MMM", new Locale("es")).format(now).replace(".", "").toUpperCase(new Locale("es"));
+        TextView dv = text(d, 14, MUTED, true); dv.setPadding(dp(10), 0, 0, dp(7)); dv.setLetterSpacing(0.06f);
+        tl.addView(dv);
+        t.addView(tl);
         if (weatherLine != null) {
             TextView w = text(weatherLine, 14, FG, false); w.setSingleLine(true); w.setEllipsize(TextUtils.TruncateAt.END); w.setPadding(0, dp(3), 0, 0);
             w.setOnClickListener(v -> { Intent li = getPackageManager().getLaunchIntentForPackage("com.lumacontrol.clima"); if (li != null) open(li); });
