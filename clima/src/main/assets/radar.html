@@ -58,8 +58,9 @@ html,body{margin:0;height:100%;background:#0b0f14;font-family:'Google Sans',Robo
 <script>
 var LAT=__LAT__, LON=__LON__;
 var map=L.map('map',{zoomControl:false,attributionControl:true}).setView([LAT,LON],9);
-L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png',{maxZoom:14,zIndex:1,attribution:'© OpenStreetMap · © CARTO · Radar © SIATA / RainViewer · Open-Meteo'}).addTo(map);
-L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png',{maxZoom:14,zIndex:30}).addTo(map);
+var ESRI='https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/';
+L.tileLayer(ESRI+'World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',{maxZoom:16,zIndex:1,attribution:'© Esri · Radar © SIATA / RainViewer · Open-Meteo'}).addTo(map);
+L.tileLayer(ESRI+'World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',{maxZoom:16,zIndex:30}).addTo(map);
 document.getElementById('zin').onclick=function(){map.zoomIn();};
 document.getElementById('zout').onclick=function(){map.zoomOut();};
 document.getElementById('me').onclick=function(){map.flyTo([LAT,LON],Math.max(map.getZoom(),10),{duration:.6});};
@@ -87,7 +88,7 @@ function show(i){
   var diff=Math.round((f.time*1000-Date.now())/60000);
   tag.textContent=pos===nowIdx?'Ahora':f.nowcast?'Pronóstico':'Hace '+Math.max(1,-diff)+' min';
   tag.style.background=pos===nowIdx?'#2a8be0':f.nowcast?'#7b61ff':'rgba(255,255,255,.16)';
-  dayEl.textContent=DAYS[d.getDay()]+' '+d.getDate()+' · desliza la barra para ver otras horas';
+  dayEl.textContent=DAYS[d.getDay()]+' '+d.getDate();
   var pc=frames.length>1?pos/(frames.length-1)*100:0; knob.style.left=pc+'%'; fill.style.width=pc+'%';
 }
 function stop(){ if(timer){clearInterval(timer);timer=null;playBtn.textContent='▶';} }
@@ -148,7 +149,7 @@ fetch('https://api.open-meteo.com/v1/forecast?latitude='+LAT+'&longitude='+LON+'
   }
   document.getElementById('summary').textContent=s;
   // Next 2 hours at your exact spot, 15 min per bar (like the iPhone's next-hour chart).
-  var bars=document.getElementById('bars'), top=Math.max(1,Math.max.apply(null,p.slice(i,i+9).map(function(x){return x||0})));
+  var bars=document.getElementById('bars'), top=Math.max(2,Math.max.apply(null,p.slice(i,i+9).map(function(x){return x||0})));
   bars.innerHTML='';
   for(var k=i;k<i+9&&k<p.length;k++){
     var v=p[k]||0, b=document.createElement('i');
