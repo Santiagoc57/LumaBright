@@ -10,7 +10,7 @@ import android.os.*;
  */
 final class ThreeFinger {
     private ThreeFinger() {}
-    private static Process proc; private static final Handler h = new Handler(Looper.getMainLooper());
+    private static java.lang.Process proc; private static final Handler h = new Handler(Looper.getMainLooper());
     private static int maxY = 0, slot = 0; private static final int[] id = new int[10], y = new int[10];
     private static long startY = -1, lastShot = 0; private static boolean fired;
 
