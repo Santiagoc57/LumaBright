@@ -21,6 +21,7 @@ public class AlarmFire extends BroadcastReceiver {
         if ("snooze".equals(i.getAction()) || "stop".equals(i.getAction())) {
             if ("snooze".equals(i.getAction())) LumaAlarm.snooze(c, 10);
             c.getSystemService(NotificationManager.class).cancel(NOTIF);
+            c.stopService(new Intent(c, AlarmSafety.class));
             c.sendBroadcast(new Intent("com.lumacontrol.clima.ALARM_END").setPackage(c.getPackageName()));
             return;
         }
@@ -31,7 +32,7 @@ public class AlarmFire extends BroadcastReceiver {
         ch.setSound(null, null); ch.setBypassDnd(true); ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         nm.createNotificationChannel(ch);
         Notification n = new Notification.Builder(c, CHANNEL)
-            .setSmallIcon(R.drawable.ic_cloud)
+            .setSmallIcon(R.drawable.ic_alarm)
             .setContentTitle("⏰ Alarma")
             .setContentText("Buenos días ☀️ — toca para abrir")
             .setCategory(Notification.CATEGORY_ALARM)
@@ -44,5 +45,6 @@ public class AlarmFire extends BroadcastReceiver {
             .build();
         try { nm.notify(NOTIF, n); } catch (SecurityException ignored) {}
         try { c.startActivity(ring); } catch (Exception ignored) {}
+        AlarmSafety.start(c);
     }
 }

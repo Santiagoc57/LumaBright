@@ -30,7 +30,7 @@ public class AlarmSetupActivity extends Activity {
         sv.addView(c);
 
         TextView title = text("⏰ Alarmas", 24, FG); title.setTypeface(Typeface.DEFAULT_BOLD); c.addView(title);
-        TextView sub = text("Suena un video que empieza suave y sube en menos de un minuto. Apaga la alarma del Reloj para que no suenen las dos.", 14, MUTED);
+        TextView sub = text("Suena un video o tu audio, empezando suave. Si algo falla, a los 20 s suena el tono de alarma del teléfono como respaldo.", 14, MUTED);
         sub.setPadding(0, dp(6), 0, dp(14)); c.addView(sub);
 
         // One Google Clock-style card per alarm + «Add alarm».
@@ -104,6 +104,10 @@ public class AlarmSetupActivity extends Activity {
         boolean full = android.os.Build.VERSION.SDK_INT < 34 || nm.canUseFullScreenIntent();
         if (!notif) { warn.setText("⚠️ Sin permiso de notificaciones la alarma no puede encender la pantalla. Toca aquí."); warn.setOnClickListener(v -> requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 3)); }
         else if (!full) { warn.setText("⚠️ Falta «Notificaciones a pantalla completa». Toca aquí y actívalo."); warn.setOnClickListener(v -> { try { startActivity(new Intent("android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT", android.net.Uri.parse("package:" + getPackageName()))); } catch (Exception e) { startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName())); } }); }
+        else if (!getSystemService(android.os.PowerManager.class).isIgnoringBatteryOptimizations(getPackageName())) {
+            warn.setText("⚠️ Para que la alarma suene siempre, quita el ahorro de batería de Luma Clima. Toca aquí.");
+            warn.setOnClickListener(v -> { try { startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:" + getPackageName()))); } catch (Exception e) { startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); } });
+        }
         else { warn.setText(""); warn.setOnClickListener(null); }
         warn.setVisibility(warn.getText().length() == 0 ? android.view.View.GONE : android.view.View.VISIBLE);
     }

@@ -52,6 +52,7 @@ public class AlarmRingActivity extends Activity {
         SharedPreferences p = LumaAlarm.prefs(this);
         // A snooze that just fired is used up; the repeating alarm moves to its next day.
         LumaAlarm.fired(this);
+        AlarmSafety.ringing = true;
         p.edit().putLong("alarmSnooze", 0).apply();
         LumaAlarm.schedule(this);
 
@@ -164,7 +165,7 @@ public class AlarmRingActivity extends Activity {
         status.setText(label);
         try {
             backup = new MediaPlayer();
-            backup.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
+            backup.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
             backup.setDataSource(this, uri);
             backup.setLooping(true); backup.prepare(); backup.setVolume(0.05f, 0.05f); backup.start();
         } catch (Exception ignored) {}
@@ -251,6 +252,8 @@ public class AlarmRingActivity extends Activity {
     @Override public boolean onKeyDown(int code, KeyEvent e) { return code == KeyEvent.KEYCODE_BACK || super.onKeyDown(code, e); }
 
     @Override protected void onDestroy() {
+        AlarmSafety.ringing = false;
+        if (isFinishing()) stopService(new android.content.Intent(this, AlarmSafety.class));
         h.removeCallbacksAndMessages(null);
         if (powerOff != null) try { unregisterReceiver(powerOff); } catch (Exception ignored) {}
         if (endRx != null) try { unregisterReceiver(endRx); } catch (Exception ignored) {}

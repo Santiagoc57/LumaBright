@@ -22,6 +22,7 @@ public class RainAlert extends BroadcastReceiver {
     static boolean enabled(Context c) { return Weather.prefs(c).getBoolean("rainAlert", true); }
 
     @Override public void onReceive(Context c, Intent i) {
+        if (Intent.ACTION_TIME_CHANGED.equals(i.getAction()) || Intent.ACTION_TIMEZONE_CHANGED.equals(i.getAction())) { LumaAlarm.schedule(c); return; }
         if (Intent.ACTION_BOOT_COMPLETED.equals(i.getAction()) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction())) {
             schedule(c); ClockWidget.schedule(c, true);
             LumaAlarm.schedule(c); // the YouTube alarm is forgotten on reboot

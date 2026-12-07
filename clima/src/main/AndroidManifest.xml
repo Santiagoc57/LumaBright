@@ -7,6 +7,9 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Only apps signed with the Luma key (Luma Control) may hand over the alarm. -->
     <permission android:name="com.lumacontrol.clima.permission.IMPORT_ALARM" android:protectionLevel="signature" />
     <application android:theme="@style/AppTheme" android:label="Luma Clima" android:icon="@drawable/ic_cloud" android:allowBackup="false" android:supportsRtl="true">
@@ -14,7 +17,11 @@
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
         <activity android:name=".RadarActivity" android:exported="false" android:label="Radar de lluvia" />
-        <activity android:name=".AlarmSetupActivity" android:exported="false" android:label="Alarma con YouTube"/>
+        <activity android:name=".AlarmSetupActivity" android:exported="false" android:label="Luma Alarmas" android:taskAffinity="com.lumacontrol.clima.alarms" android:icon="@drawable/ic_alarm_app"/>
+        <activity-alias android:name=".AlarmsLauncher" android:targetActivity=".AlarmSetupActivity" android:exported="true" android:label="Luma Alarmas" android:icon="@drawable/ic_alarm_app">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <service android:name=".AlarmSafety" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
         <activity android:name=".AlarmRingActivity" android:exported="false" android:label="Alarma" android:showWhenLocked="true" android:turnScreenOn="true"
             android:launchMode="singleTask" android:excludeFromRecents="true" android:taskAffinity="com.lumacontrol.clima.alarm" android:screenOrientation="portrait"/>
         <receiver android:name=".AlarmFire" android:exported="false"/>
@@ -30,7 +37,7 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_clock_info"/>
         </receiver>
         <receiver android:name=".RainAlert" android:exported="true">
-            <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter>
+            <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/><action android:name="android.intent.action.TIME_SET"/><action android:name="android.intent.action.TIMEZONE_CHANGED"/></intent-filter>
         </receiver>
         <provider android:name=".WeatherProvider" android:authorities="com.lumacontrol.clima.weather" android:exported="true"/>
     </application>

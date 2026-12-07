@@ -79,20 +79,20 @@ public class WeatherActivity extends Activity {
     }
 
 
-    /** iPhone-style bottom bar: Radar · Alarmas · Ajustes. */
+    /** Bottom bar: flat white icons, centred — Radar · Actualizar · Ajustes. */
     private View bottomBar() {
         LinearLayout bar = new LinearLayout(this); bar.setGravity(Gravity.CENTER);
-        bar.setPadding(dp(12), dp(8), dp(12), dp(14));
-        GradientDrawable bg = new GradientDrawable(); bg.setColor(0xe6121820); bar.setBackground(bg);
-        bar.addView(barItem("🗺", "Radar", v -> startActivity(new android.content.Intent(this, RadarActivity.class))), new LinearLayout.LayoutParams(0, -2, 1));
-        bar.addView(barItem("⏰", "Alarmas", v -> startActivity(new android.content.Intent(this, AlarmSetupActivity.class))), new LinearLayout.LayoutParams(0, -2, 1));
-        bar.addView(barItem("⚙️", "Ajustes", v -> settings()), new LinearLayout.LayoutParams(0, -2, 1));
+        bar.setPadding(dp(24), dp(8), dp(24), dp(14));
+        GradientDrawable bg = new GradientDrawable(); bg.setColor(0xf0101820); bar.setBackground(bg);
+        bar.addView(barItem(R.drawable.ic_radar, "Radar", v -> startActivity(new android.content.Intent(this, RadarActivity.class))), new LinearLayout.LayoutParams(dp(96), -2));
+        bar.addView(barItem(R.drawable.ic_refresh, "Actualizar", v -> { if (Weather.hasPermission(this)) refresh(); else requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, 7); }), new LinearLayout.LayoutParams(dp(96), -2));
+        bar.addView(barItem(R.drawable.ic_settings, "Ajustes", v -> settings()), new LinearLayout.LayoutParams(dp(96), -2));
         return bar;
     }
-    private View barItem(String icon, String label, View.OnClickListener l) {
+    private View barItem(int icon, String label, View.OnClickListener l) {
         LinearLayout it = new LinearLayout(this); it.setOrientation(LinearLayout.VERTICAL); it.setGravity(Gravity.CENTER); it.setPadding(0, dp(6), 0, dp(4));
-        TextView i = text(icon, 20, FG, false); i.setShadowLayer(0, 0, 0, 0); it.addView(i);
-        TextView t = text(label, 12, MUTED, false); t.setShadowLayer(0, 0, 0, 0); it.addView(t);
+        ImageView i = new ImageView(this); i.setImageResource(icon); i.setColorFilter(0xffe6edf2); it.addView(i, new LinearLayout.LayoutParams(dp(24), dp(24)));
+        TextView t = text(label, 12, MUTED, false); t.setShadowLayer(0, 0, 0, 0); t.setPadding(0, dp(4), 0, 0); it.addView(t);
         it.setOnClickListener(l);
         android.util.TypedValue tv = new android.util.TypedValue();
         getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true); it.setBackgroundResource(tv.resourceId);
@@ -113,7 +113,7 @@ public class WeatherActivity extends Activity {
                 if ((on[0] || on[1] || on[2]) && android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED)
                     requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 8);
             })
-            .setNeutralButton("Actualizar clima", (d, w) -> { if (Weather.hasPermission(this)) refresh(); else requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, 7); })
+            .setNeutralButton("⏰ Alarmas", (d, w) -> startActivity(new android.content.Intent(this, AlarmSetupActivity.class)))
             .setNegativeButton("Cancelar", null).show();
     }
 
