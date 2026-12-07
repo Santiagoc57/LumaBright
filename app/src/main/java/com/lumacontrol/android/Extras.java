@@ -52,9 +52,6 @@ final class Extras {
     static void toggleDim(Context c) { setDim(c, !prefs(c).getBoolean("dimOn", false)); }
     static void setDim(Context c, boolean on) {
         prefs(c).edit().putBoolean("dimOn", on).apply();
-        // Old versions used Android's own «extra dim»; switch that off so they don't stack.
-        if (c.checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS") == android.content.pm.PackageManager.PERMISSION_GRANTED)
-            try { Settings.Secure.putInt(c.getContentResolver(), "reduce_bright_colors_activated", 0); } catch (Exception ignored) {}
         if (on) showDim(); else removeDim();
         notifyDim(c);
     }
@@ -62,8 +59,29 @@ final class Extras {
         float a = Math.min(.88f, level(c) / 100f), w = warm(c) / 100f;
         return Color.argb(Math.round(255 * a), Math.round(120 * w), Math.round(55 * w), 0);
     }
+    /** With WRITE_SECURE_SETTINGS (granted once over adb) the dimmer uses Android's own «extra dim» + night light:
+     *  they're applied by the display, so they never show up in screenshots. Otherwise a black/amber overlay. */
+    static boolean nativeDim(Context c) {
+        return Build.VERSION.SDK_INT >= 31 && c.checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS") == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+    private static void applyNative(Context c, boolean on) {
+        ContentResolver r = c.getContentResolver();
+        try {
+            if (on) {
+                Settings.Secure.putInt(r, "reduce_bright_colors_level", Math.min(100, Math.round(level(c) * 1.15f)));
+                Settings.Secure.putInt(r, "reduce_bright_colors_activated", 1);
+                int w = warm(c);
+                if (w > 0) Settings.Secure.putInt(r, "night_display_color_temperature", Math.round(4082 - w / 100f * (4082 - 2596)));
+                Settings.Secure.putInt(r, "night_display_activated", w > 0 ? 1 : 0);
+            } else {
+                Settings.Secure.putInt(r, "reduce_bright_colors_activated", 0);
+                Settings.Secure.putInt(r, "night_display_activated", 0);
+            }
+        } catch (Exception ignored) {}
+    }
     private static void showDim() {
         if (S == null) return;
+        if (nativeDim(S.svc)) { if (dimView != null) { try { S.wm.removeView(dimView); } catch (Exception ignored) {} dimView = null; } applyNative(S.svc, true); return; }
         if (dimView != null) { dimView.setBackgroundColor(dimColor(S.svc)); return; }
         Point sz = new Point(); S.wm.getDefaultDisplay().getRealSize(sz);
         int big = Math.max(sz.x, sz.y) + 400;
@@ -79,6 +97,7 @@ final class Extras {
         try { S.wm.addView(dimView, lp); } catch (Exception e) { dimView = null; }
     }
     private static void removeDim() {
+        if (S != null && nativeDim(S.svc) && !prefs(S.svc).getBoolean("dimOn", false)) applyNative(S.svc, false);
         if (dimView != null && S != null) try { S.wm.removeView(dimView); } catch (Exception ignored) {}
         dimView = null;
     }
@@ -181,13 +200,14 @@ final class Extras {
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(bottom ? WindowManager.LayoutParams.MATCH_PARENT : WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH, PixelFormat.TRANSLUCENT);
-        int dir = bottom ? 1 : -1;
-        if (bottom) { lp.gravity = Gravity.BOTTOM; lp.y = 0; if (Build.VERSION.SDK_INT >= 30) lp.setFitInsetsTypes(0); }
-        else { lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL; lp.y = dp(S.svc, 44); }
-        card = v; cardDir = dir; v.setAlpha(0); v.setTranslationY(dir * dp(S.svc, bottom ? 120 : 30));
+        int dir = -1;
+        lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL; lp.y = dp(S.svc, bottom ? 36 : 44);
+        if (bottom) { FrameLayout f = new FrameLayout(S.svc); f.setPadding(dp(S.svc, 10), 0, dp(S.svc, 10), 0); f.addView(v, new FrameLayout.LayoutParams(-1, -2)); v = f; }
+        card = v; cardDir = dir; v.setAlpha(0); v.setTranslationY(-dp(S.svc, 30));
         // Swipe it up (or sideways) to dismiss.
         float[] d0 = new float[2];
-        v.setOnTouchListener((x, e) -> {
+        View vv = v;
+        vv.setOnTouchListener((x, e) -> {
             if (e.getAction() == MotionEvent.ACTION_DOWN) { d0[0] = e.getRawX(); d0[1] = e.getRawY(); S.h.removeCallbacks(autoHide); }
             else if (e.getAction() == MotionEvent.ACTION_MOVE) { float dy = e.getRawY() - d0[1]; x.setTranslationY(dir > 0 ? Math.max(0, dy) : Math.min(0, dy)); if (dir < 0) x.setTranslationX(e.getRawX() - d0[0]); }
             else if (e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_CANCEL) {
@@ -196,7 +216,7 @@ final class Extras {
             }
             return true;
         });
-        try { S.wm.addView(v, lp); v.animate().alpha(1).translationY(0).setDuration(220).setInterpolator(new android.view.animation.DecelerateInterpolator(2)).start(); }
+        try { S.wm.addView(vv, lp); vv.animate().alpha(1).translationY(0).setDuration(220).setInterpolator(new android.view.animation.DecelerateInterpolator(2)).start(); }
         catch (Exception e) { card = null; }
     }
     private static void hideCardNow() { if (card != null) { try { S.wm.removeView(card); } catch (Exception ignored) {} card = null; } S.h.removeCallbacks(autoHide); }
@@ -249,16 +269,13 @@ final class Extras {
             pill("Otros", v -> { hideCard(); share(c, u, "video/*", null); }),
             pill("Listo", v -> hideCard())}, 12000);
     }
-    /** Bottom sheet (style C): handle, thumbnail + title, big «Enviar a Lumina», then a row of secondary buttons. */
+    /** Top sheet (style C): handle, thumbnail + title, big «Enviar a Lumina», then a row of secondary buttons. */
     private static void sheet(Uri u, String title, String type, Runnable onThumb, View[] row, long ms) {
         Context c = S.svc;
         LinearLayout box = new LinearLayout(c); box.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable(); bg.setColor(0xfa16191c);
-        int r = dp(c, 22); bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0}); box.setBackground(bg);
-        int nav = 0; try { int id = c.getResources().getIdentifier("navigation_bar_height", "dimen", "android"); if (id > 0) nav = c.getResources().getDimensionPixelSize(id); } catch (Exception ignored) {}
-        box.setPadding(dp(c, 16), dp(c, 10), dp(c, 16), dp(c, 14) + nav);
-        View handle = new View(c); GradientDrawable hb = new GradientDrawable(); hb.setColor(0xff4a5158); hb.setCornerRadius(dp(c, 2)); handle.setBackground(hb);
-        LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(dp(c, 36), dp(c, 4)); hl.gravity = Gravity.CENTER_HORIZONTAL; hl.bottomMargin = dp(c, 12); box.addView(handle, hl);
+        bg.setCornerRadius(dp(c, 22)); bg.setStroke(dp(c, 1), 0x22ffffff); box.setBackground(bg); box.setElevation(dp(c, 10));
+        box.setPadding(dp(c, 14), dp(c, 14), dp(c, 14), dp(c, 10));
         LinearLayout head = new LinearLayout(c); head.setGravity(Gravity.CENTER_VERTICAL);
         ImageView iv = new ImageView(c); iv.setScaleType(ImageView.ScaleType.CENTER_CROP); iv.setClipToOutline(true);
         GradientDrawable ib = new GradientDrawable(); ib.setCornerRadius(dp(c, 10)); ib.setColor(0xff000000); iv.setBackground(ib);
@@ -278,6 +295,8 @@ final class Extras {
         LinearLayout rowBox = new LinearLayout(c);
         for (int i = 0; i < row.length; i++) { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1); if (i > 0) p.leftMargin = dp(c, 8); rowBox.addView(row[i], p); }
         box.addView(rowBox, new LinearLayout.LayoutParams(-1, -2));
+        View handle = new View(c); GradientDrawable hb = new GradientDrawable(); hb.setColor(0xff4a5158); hb.setCornerRadius(dp(c, 2)); handle.setBackground(hb);
+        LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(dp(c, 36), dp(c, 4)); hl.gravity = Gravity.CENTER_HORIZONTAL; hl.topMargin = dp(c, 10); box.addView(handle, hl);
         present(box, true); hideSoon(ms);
     }
     private static TextView pill(String label, View.OnClickListener l) {
