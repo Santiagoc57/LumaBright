@@ -58,7 +58,7 @@ public final class Weather {
                 } catch (Exception ignored) {}
             }
             boolean r = ok;
-            main.post(() -> { ClockWidget.update(app); if (done != null) done.run(r); });
+            main.post(() -> { ClockWidget.update(app); RainAlert.ongoing(app); if (done != null) done.run(r); });
         }).start());
     }
 

@@ -35,9 +35,10 @@ public class RainAlert extends BroadcastReceiver {
     /** Blocking; call off the main thread. */
     static void check(Context c) {
         try {
-            String u = String.format(Locale.US, "https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f&minutely_15=precipitation&past_minutely_15=1&forecast_minutely_15=9&timezone=auto&timeformat=unixtime",
+            String u = String.format(Locale.US, "https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f&minutely_15=precipitation&past_minutely_15=1&forecast_minutely_15=9&hourly=weather_code&forecast_hours=3&timezone=auto&timeformat=unixtime",
                 Weather.lat(c), Weather.lon(c));
-            JSONObject m = new JSONObject(Weather.download(u)).getJSONObject("minutely_15");
+            JSONObject all = new JSONObject(Weather.download(u));
+            JSONObject m = all.getJSONObject("minutely_15");
             JSONArray t = m.getJSONArray("time"), p = m.getJSONArray("precipitation");
             long now = System.currentTimeMillis();
             int i = 0;
@@ -63,10 +64,70 @@ public class RainAlert extends BroadcastReceiver {
                 notify(c, s);
                 pr.edit().putLong("lastRainAlert", now).apply();
             }
+            // Strong storm: thunder in the next 3 h, or ≥2.5 mm in 15 min (≈10 mm/h) in the next 2 h. Only these, never drizzle.
+            String storm = null;
+            try {
+                JSONObject hh = all.getJSONObject("hourly"); JSONArray ht = hh.getJSONArray("time"), hc = hh.getJSONArray("weather_code");
+                for (int k = 0; k < hc.length(); k++) if (hc.optInt(k) >= 95 && ht.getLong(k) * 1000 > now - 3600_000L) {
+                    long at = Math.max(now, ht.getLong(k) * 1000);
+                    storm = "⛈ Tormenta eléctrica " + (at - now < 20 * 60_000L ? "ahora" : "hacia las " + new java.text.SimpleDateFormat("h:mm a", Locale.getDefault()).format(new java.util.Date(at)));
+                    break;
+                }
+            } catch (Exception ignored) {}
+            if (storm == null) for (int k = i; k < t.length(); k++) if (p.optDouble(k, 0) >= 2.5) {
+                long at = t.getLong(k) * 1000;
+                storm = "🌊 Aguacero fuerte " + (at - now < 15 * 60_000L ? "ahora" : "en ~" + mins(at - now) + " min");
+                break;
+            }
+            if (storm != null && Weather.prefs(c).getBoolean("stormAlert", true) && now - pr.getLong("lastStorm", 0) > 3 * 3600_000L) {
+                stormNotify(c, storm);
+                pr.edit().putLong("lastStorm", now).apply();
+            }
+            ongoing(c);
         } catch (Exception ignored) {}
     }
     static String intensity(double mm) { return mm < 0.5 ? "débil" : mm < 2 ? "moderada" : "fuerte"; }
     static int mins(long ms) { return (int) Math.max(5, Math.round(ms / 60000.0 / 5) * 5); }
+
+    static void stormNotify(Context c, String text) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        NotificationChannel ch = new NotificationChannel("storm", "Tormentas y aguaceros", NotificationManager.IMPORTANCE_HIGH);
+        nm.createNotificationChannel(ch);
+        PendingIntent open = PendingIntent.getActivity(c, 63, new Intent(c, RadarActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        try {
+            nm.notify(63, new Notification.Builder(c, "storm").setSmallIcon(R.drawable.ic_cloud)
+                .setContentTitle(text).setContentText("Busca techo y desconecta lo que no uses. Toca para ver el radar.")
+                .setContentIntent(open).setAutoCancel(true).setCategory(Notification.CATEGORY_EVENT).setColor(0xffe0a52a).build());
+        } catch (SecurityException ignored) {}
+    }
+
+    static boolean ongoingOn(Context c) { return Weather.prefs(c).getBoolean("ongoing", true); }
+    /** Always-there notification: temperature now + rain in the next 2 h. Silent, sits at the bottom of the shade. */
+    static void ongoing(Context c) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        if (!ongoingOn(c)) { nm.cancel(62); return; }
+        JSONObject j = Weather.cached(c);
+        String title = "Clima", body = Weather.prefs(c).getString("nowcast", "");
+        int icon = R.drawable.ic_cloud;
+        try {
+            if (j != null) {
+                int k = Weather.nowIndex(j); JSONObject h = j.getJSONObject("hourly");
+                int code = h.getJSONArray("weather_code").optInt(k); boolean day = h.getJSONArray("is_day").optInt(k, 1) == 1;
+                JSONObject d = j.getJSONObject("daily"); int di = Weather.todayIndex(j);
+                String city = Weather.city(c);
+                title = Weather.emoji(code, day) + " " + Math.round(h.getJSONArray("temperature_2m").getDouble(k)) + "° · " + Weather.text(code)
+                    + (city == null ? "" : " · " + city);
+                String hl = "↑" + Math.round(d.getJSONArray("temperature_2m_max").getDouble(di)) + "° ↓" + Math.round(d.getJSONArray("temperature_2m_min").getDouble(di)) + "°";
+                body = body.isEmpty() ? hl : body + " · " + hl;
+            }
+        } catch (Exception ignored) {}
+        nm.createNotificationChannel(new NotificationChannel("now", "Clima en la barra (fijo)", NotificationManager.IMPORTANCE_MIN));
+        PendingIntent open = PendingIntent.getActivity(c, 62, new Intent(c, WeatherActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        try {
+            nm.notify(62, new Notification.Builder(c, "now").setSmallIcon(icon).setContentTitle(title).setContentText(body)
+                .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false).setColor(0xff2a8be0).build());
+        } catch (SecurityException ignored) {}
+    }
 
     static void notify(Context c, String text) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);

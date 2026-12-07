@@ -18,6 +18,7 @@ public class WeatherActivity extends Activity {
     private static final int FG = 0xfff4f8fa, MUTED = 0xffb8c7d3, ACCENT = 0xffa9e7b5;
     private LinearLayout root;
     private boolean busy = false;
+    private SkyView sky;
 
     private int dp(float n) { return Math.round(n * getResources().getDisplayMetrics().density); }
     private TextView text(String s, float size, int color, boolean bold) {
@@ -41,9 +42,12 @@ public class WeatherActivity extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xff24486b, 0xff16283b, 0xff10151c}));
         root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setPadding(dp(18), dp(24), dp(18), dp(30));
-        scroll.addView(root); setContentView(scroll);
+        scroll.addView(root);
+        FrameLayout frame = new FrameLayout(this);
+        sky = new SkyView(this); int hr0 = Calendar.getInstance().get(Calendar.HOUR_OF_DAY); sky.set(2, hr0 >= 6 && hr0 < 18, hr0);
+        frame.addView(sky, new FrameLayout.LayoutParams(-1, -1)); frame.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(frame);
         render();
         ClockWidget.schedule(this, true); ClockWidget.update(this); RainAlert.schedule(this);
         if (Weather.hasLocation(this)) new Thread(() -> RainAlert.check(getApplicationContext())).start();
@@ -106,6 +110,8 @@ public class WeatherActivity extends Activity {
                 render();
             });
             LinearLayout.LayoutParams rap = new LinearLayout.LayoutParams(-1, dp(46)); rap.topMargin = dp(8); root.addView(ra, rap);
+            toggle("⛈  Aviso de tormenta y aguacero fuerte", "stormAlert");
+            toggle("📌  Clima fijo en la barra de notificaciones", "ongoing");
             TextView rinfo = new TextView(this); rinfo.setText("Te avisa ~15–45 min antes de que empiece a llover donde estás (revisa cada media hora).");
             rinfo.setTextColor(0xffaab9c5); rinfo.setTextSize(12); rinfo.setPadding(dp(4), dp(4), dp(4), 0); root.addView(rinfo);
         }
@@ -123,6 +129,20 @@ public class WeatherActivity extends Activity {
         footer();
     }
 
+    private void toggle(String label, String key) {
+        boolean on = Weather.prefs(this).getBoolean(key, true);
+        Button b = new Button(this); b.setAllCaps(false); b.setTextSize(14); b.setTextColor(FG); b.setBackground(glass(16));
+        b.setText(label + (on ? ": sí" : ": no"));
+        b.setOnClickListener(v -> {
+            Weather.prefs(this).edit().putBoolean(key, !on).apply();
+            if (key.equals("ongoing")) RainAlert.ongoing(this);
+            if (!on && android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED)
+                requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 8);
+            render();
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(46)); lp.topMargin = dp(8); root.addView(b, lp);
+    }
+
     private void footer() {
         TextView f = text("Datos: Open-Meteo.com (CC BY 4.0) · Radar: RainViewer", 11, MUTED, false);
         f.setGravity(Gravity.CENTER);
@@ -136,6 +156,8 @@ public class WeatherActivity extends Activity {
         int code = fresh ? cur.optInt("weather_code") : h.getJSONArray("weather_code").optInt(k);
         boolean day = (fresh ? cur.optInt("is_day", 1) : h.getJSONArray("is_day").optInt(k, 1)) == 1;
         double temp = fresh ? cur.getDouble("temperature_2m") : h.getJSONArray("temperature_2m").getDouble(k);
+        sky.set(code, day, Calendar.getInstance().get(Calendar.HOUR_OF_DAY));
+        RainAlert.ongoing(this);
 
         // Now
         LinearLayout now = new LinearLayout(this); now.setOrientation(LinearLayout.VERTICAL); now.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -165,19 +187,19 @@ public class WeatherActivity extends Activity {
         // Next 24 h
         LinearLayout hc = card("Próximas 24 horas");
         HorizontalScrollView hs = new HorizontalScrollView(this); hs.setHorizontalScrollBarEnabled(false);
-        LinearLayout row = new LinearLayout(this);
         JSONArray ht = h.getJSONArray("time"), htemp = h.getJSONArray("temperature_2m"), hcode = h.getJSONArray("weather_code"), hp = h.getJSONArray("precipitation_probability"), hday = h.getJSONArray("is_day");
-        for (int i = k; i < Math.min(k + 24, ht.length()); i++) {
-            LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setGravity(Gravity.CENTER_HORIZONTAL);
-            col.setPadding(dp(9), dp(8), dp(9), dp(4));
-            col.addView(text(i == k ? "Ahora" : ht.getString(i).substring(11, 13) + "h", 13, MUTED, i == k));
-            TextView e = text(Weather.emoji(hcode.optInt(i), hday.optInt(i, 1) == 1), 22, FG, false); e.setPadding(0, dp(4), 0, dp(4)); col.addView(e);
-            col.addView(text(Math.round(htemp.getDouble(i)) + "°", 16, FG, true));
-            int p = hp.optInt(i, 0);
-            col.addView(text(p >= 10 ? "💧" + p + "%" : " ", 11, 0xff9fd3ff, false));
-            row.addView(col);
+        int end = Math.min(k + 25, ht.length()), n = Math.max(0, end - k);
+        String[] hrs = new String[n], ics = new String[n]; double[] tt = new double[n]; int[] rr = new int[n];
+        for (int i = k; i < end; i++) {
+            int hr = Integer.parseInt(ht.getString(i).substring(11, 13));
+            hrs[i - k] = i == k ? "Ahora" : (hr == 0 ? "12 a" : hr < 12 ? hr + " a" : hr == 12 ? "12 p" : (hr - 12) + " p");
+            ics[i - k] = Weather.emoji(hcode.optInt(i), hday.optInt(i, 1) == 1);
+            tt[i - k] = i == k ? temp : htemp.getDouble(i); rr[i - k] = hp.optInt(i, 0);
         }
-        hs.addView(row); hc.addView(hs);
+        HourChart chart = new HourChart(this); chart.set(hrs, ics, tt, rr);
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-2, -2); cp.topMargin = dp(10);
+        hs.addView(chart);
+        hc.addView(hs, cp);
 
         // 7 days
         LinearLayout dc = card("7 días");

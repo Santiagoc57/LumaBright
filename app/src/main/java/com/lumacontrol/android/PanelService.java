@@ -117,6 +117,7 @@ public class PanelService extends AccessibilityService {
     @Override protected void onServiceConnected() {
         instance = this;
         wm = getSystemService(WindowManager.class);
+        try { Extras.start(this); } catch (Exception ignored) {}
         try {
             // New screenshot while the panel is open → show it right away.
             shotObs = new android.database.ContentObserver(h) { @Override public void onChange(boolean self) { if (panel != null) changed(); } };
@@ -326,6 +327,7 @@ public class PanelService extends AccessibilityService {
     @Override public void onInterrupt() {}
     @Override public void onDestroy() {
         try { unregisterReceiver(navKeys); } catch (Exception ignored) {}
+        Extras.stop();
         try { if (shotObs != null) getContentResolver().unregisterContentObserver(shotObs); } catch (Exception ignored) {}
         removePanel();
         removeIsland();
@@ -1580,21 +1582,10 @@ public class PanelService extends AccessibilityService {
                 };
                 break;
             case "dim": {
-                // Android's own «Atenuación extra» (below minimum brightness). Apps can write it with WRITE_SECURE_SETTINGS
-                // (granted once by adb) but can't read it since Android 12, so Luma remembers the state itself.
+                // Night dimmer: a dark (optionally warm) layer over the whole screen, below the minimum brightness.
                 on = prefs().getBoolean("dimOn", false);
-                boolean dOn = on;
-                act = () -> {
-                    if (checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS") == PackageManager.PERMISSION_GRANTED) {
-                        try {
-                            if (!dOn) Settings.Secure.putInt(getContentResolver(), "reduce_bright_colors_level", prefs().getInt("dimLevel", 50));
-                            Settings.Secure.putInt(getContentResolver(), "reduce_bright_colors_activated", dOn ? 0 : 1);
-                            prefs().edit().putBoolean("dimOn", !dOn).apply();
-                        } catch (Exception e) { Toast.makeText(this, "No pude cambiar Atenuación extra", Toast.LENGTH_SHORT).show(); }
-                        h.postDelayed(this::build, 150);
-                    } else open(new Intent("android.settings.REDUCE_BRIGHT_COLORS_SETTINGS"));
-                };
-                settings = new Intent("android.settings.REDUCE_BRIGHT_COLORS_SETTINGS"); break;
+                act = () -> { Extras.toggleDim(this); h.postDelayed(this::build, 120); };
+                settings = null; break;
             }
             case "rotate": {
                 boolean rot = Settings.System.getInt(getContentResolver(), Settings.System.ACCELEROMETER_ROTATION, 0) == 1;
