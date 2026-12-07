@@ -27,12 +27,12 @@ public class SceneView extends View {
 
     void setHour(float h) {
         night = false; moon = false;
-        if (h >= 5 && h < 7) { sky = new int[]{0xff2b3a67, 0xff8a6fa8, 0xfff6a96b}; hills = new int[]{0xff6b5b8c, 0xff4a3f6b, 0xff2c2547}; sunColor = 0xffffc58a; sunY = .66f; }
-        else if (h >= 7 && h < 11) { sky = new int[]{0xff3f86d6, 0xff86bfe8, 0xffd8eef7}; hills = new int[]{0xff7fa7b8, 0xff4f7a6a, 0xff2d4d3f}; sunColor = 0xfffff1c4; sunY = .38f; }
-        else if (h >= 11 && h < 16) { sky = new int[]{0xff2a74d0, 0xff6fb3ea, 0xffbfe2f6}; hills = new int[]{0xff88aec0, 0xff4e8063, 0xff2a5238}; sunColor = 0xfffffbe6; sunY = .2f; }
+        if (h >= 5 && h < 7) { sky = new int[]{0xff2b3a67, 0xff8a6fa8, 0xfff6a96b}; hills = new int[]{0xff6b5b8c, 0xff4a3f6b, 0xff2c2547}; sunColor = 0xffffc58a; sunY = .62f; }
+        else if (h >= 7 && h < 11) { sky = new int[]{0xff3f86d6, 0xff86bfe8, 0xffd8eef7}; hills = new int[]{0xff7fa7b8, 0xff4f7a6a, 0xff2d4d3f}; sunColor = 0xfffff1c4; sunY = .56f; }
+        else if (h >= 11 && h < 16) { sky = new int[]{0xff2a74d0, 0xff6fb3ea, 0xffbfe2f6}; hills = new int[]{0xff88aec0, 0xff4e8063, 0xff2a5238}; sunColor = 0xfffffbe6; sunY = .54f; }
         else if (h >= 16 && h < 18.6f) { sky = new int[]{0xff3a2d6b, 0xffd8637a, 0xffffb36b}; hills = new int[]{0xff8a4f6e, 0xff55325a, 0xff2a1a35}; sunColor = 0xffffd08a; sunY = .6f; }
         else if (h >= 18.6f && h < 20) { sky = new int[]{0xff141e3c, 0xff5a4a8a, 0xffd07a86}; hills = new int[]{0xff4a3d6a, 0xff2e2648, 0xff17132a}; sunColor = 0xffffb38a; sunY = .72f; }
-        else { sky = new int[]{0xff04081a, 0xff10193d, 0xff24305e}; hills = new int[]{0xff1e2748, 0xff141a33, 0xff0a0d1c}; sunColor = 0xfff1f0e6; sunY = .22f; night = true; moon = true; }
+        else { sky = new int[]{0xff04081a, 0xff10193d, 0xff24305e}; hills = new int[]{0xff1e2748, 0xff141a33, 0xff0a0d1c}; sunColor = 0xfff1f0e6; sunY = .55f; night = true; moon = true; }
         invalidate();
     }
 
@@ -58,7 +58,7 @@ public class SceneView extends View {
         }
         // Sun / moon: rises a little while the alarm rings (first 60 s).
         float rise = Math.min(1f, t / 60f) * .06f;
-        float cx = w * .68f, cy = h * (sunY - rise), r = w * (moon ? .07f : .1f);
+        float cx = w * .74f, cy = h * (sunY - rise), r = w * (moon ? .07f : .1f);
         p.setShader(new RadialGradient(cx, cy, r * 5, new int[]{Color.argb(moon ? 70 : 150, Color.red(sunColor), Color.green(sunColor), Color.blue(sunColor)), 0}, null, Shader.TileMode.CLAMP));
         c.drawCircle(cx, cy, r * 5, p); p.setShader(null);
         p.setColor(sunColor); c.drawCircle(cx, cy, r, p);
