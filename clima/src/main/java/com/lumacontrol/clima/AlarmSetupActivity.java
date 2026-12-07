@@ -86,13 +86,29 @@ public class AlarmSetupActivity extends Activity {
             au.setText(own && p.contains("alarmAudioName") ? "🎵 " + p.getString("alarmAudioName", "") : "🎵 Audio del teléfono");
         };
         yt.setOnClickListener(v -> { p.edit().putInt("alarmSource", 0).apply(); paintSrc.run(); });
-        au.setOnClickListener(v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*"), 21));
+        au.setOnClickListener(v -> {
+            if (!p.contains("alarmAudio")) useHelium();
+            p.edit().putInt("alarmSource", 1).apply(); paintSrc.run();
+        });
         paintSrc.run(); this.paintSrc = paintSrc;
         srcRow.addView(yt, new LinearLayout.LayoutParams(0, -2, 1));
         LinearLayout.LayoutParams al2 = new LinearLayout.LayoutParams(0, -2, 1); al2.leftMargin = dp(8);
         srcRow.addView(au, al2);
         c.addView(row(srcRow));
-        TextView srcHint = text("El audio del teléfono funciona sin internet y siempre suena; el video necesita conexión.", 12.5f, MUTED);
+        LinearLayout pick = new LinearLayout(this);
+        TextView tone = text("🔔 Elegir tono de alarma ›", 14, ACC), file = text("📁 Usar un archivo ›", 14, ACC);
+        tone.setPadding(dp(4), dp(10), dp(16), dp(4)); file.setPadding(dp(4), dp(10), dp(4), dp(4));
+        tone.setOnClickListener(v -> {
+            Intent i = new Intent(android.media.RingtoneManager.ACTION_RINGTONE_PICKER)
+                .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TYPE, android.media.RingtoneManager.TYPE_ALARM)
+                .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TITLE, "Tono de la alarma")
+                .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false);
+            if (p.contains("alarmAudio")) i.putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, android.net.Uri.parse(p.getString("alarmAudio", "")));
+            startActivityForResult(i, 22);
+        });
+        file.setOnClickListener(v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*"), 21));
+        pick.addView(tone); pick.addView(file); c.addView(pick);
+        TextView srcHint = text("El audio del teléfono (por defecto Helium) funciona sin internet y siempre suena; el video necesita conexión.", 12.5f, MUTED);
         srcHint.setPadding(dp(4), dp(6), 0, 0); c.addView(srcHint);
         c.addView(label("Video de YouTube (enlace)"));
         EditText url = new EditText(this); url.setText(p.getString("alarmUrl", LumaAlarm.DEFAULT_URL)); url.setTextColor(FG); url.setTextSize(14); url.setSingleLine(true);
@@ -139,6 +155,15 @@ public class AlarmSetupActivity extends Activity {
     }
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == 22 && res == RESULT_OK && data != null) {
+            android.net.Uri u = data.getParcelableExtra(android.media.RingtoneManager.EXTRA_RINGTONE_PICKED_URI);
+            if (u != null) {
+                String n = android.media.RingtoneManager.getRingtone(this, u).getTitle(this);
+                p.edit().putString("alarmAudio", u.toString()).putString("alarmAudioName", n).putInt("alarmSource", 1).apply();
+                if (paintSrc != null) paintSrc.run();
+            }
+            return;
+        }
         if (req != 21 || res != RESULT_OK || data == null || data.getData() == null) return;
         android.net.Uri u = data.getData();
         try { getContentResolver().takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception ignored) {}
@@ -150,6 +175,17 @@ public class AlarmSetupActivity extends Activity {
         if (paintSrc != null) paintSrc.run();
     }
     @Override public void onRequestPermissionsResult(int r, String[] p2, int[] g) { super.onRequestPermissionsResult(r, p2, g); onResume(); }
+
+    /** Default phone sound: the «Helium» alarm tone (falls back to the phone's default alarm). */
+    private void useHelium() {
+        android.net.Uri u = null; String n = "Helium";
+        try (android.database.Cursor cu = getContentResolver().query(android.provider.MediaStore.Audio.Media.INTERNAL_CONTENT_URI,
+                new String[]{android.provider.MediaStore.Audio.Media._ID}, android.provider.MediaStore.Audio.Media.TITLE + "=? AND " + android.provider.MediaStore.Audio.Media.IS_ALARM + "=1", new String[]{"Helium"}, null)) {
+            if (cu != null && cu.moveToFirst()) u = android.content.ContentUris.withAppendedId(android.provider.MediaStore.Audio.Media.INTERNAL_CONTENT_URI, cu.getLong(0));
+        } catch (Exception ignored) {}
+        if (u == null) { u = android.media.RingtoneManager.getActualDefaultRingtoneUri(this, android.media.RingtoneManager.TYPE_ALARM); n = "Tono de alarma"; }
+        if (u != null) p.edit().putString("alarmAudio", u.toString()).putString("alarmAudioName", n).apply();
+    }
 
     private void changed() {
         LumaAlarm.schedule(this);
