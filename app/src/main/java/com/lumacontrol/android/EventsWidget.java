@@ -121,10 +121,12 @@ public class EventsWidget extends AppWidgetProvider {
         boolean sp = e.youtube && Build.VERSION.SDK_INT >= 29;
         v.setViewVisibility(R.id.ev_msp, sp ? View.VISIBLE : View.GONE);
         if (sp) {
-            int k = 0; for (int j = 0; j < SPEEDS.length; j++) if (Math.abs(speed - SPEEDS[j]) < 0.01f) k = j;
-            String lbl = (SPEEDS[k] == (int) SPEEDS[k] ? String.valueOf((int) SPEEDS[k]) : String.valueOf(SPEEDS[k]).replace('.', ',')) + "×";
-            v.setTextViewText(R.id.ev_msp, lbl);
-            v.setOnClickPendingIntent(R.id.ev_msp, cmd(c, "speed", SPEEDS[(k + 1) % SPEEDS.length], 95));
+            int[] ms = {R.id.ev_ms0, R.id.ev_ms1, R.id.ev_ms2, R.id.ev_ms3, R.id.ev_ms4};
+            for (int k = 0; k < ms.length; k++) {
+                boolean on = Math.abs(speed - SPEEDS[k]) < 0.01f;
+                v.setInt(ms[k], "setBackgroundResource", on ? R.drawable.widget_btn_on : R.drawable.widget_btn);
+                v.setOnClickPendingIntent(ms[k], cmd(c, "speed", SPEEDS[k], 90 + k));
+            }
         }
     }
 

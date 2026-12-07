@@ -33,11 +33,11 @@ final class Extras {
         S = new AccessibilityServiceRef(); S.svc = s; S.wm = s.getSystemService(WindowManager.class);
         if (prefs(s).getBoolean("dimOn", false)) showDim();
         watchMedia();
-        try { BtVolume.start(s); } catch (Exception ignored) {}
+        try { BtVolume.start(s); ThreeFinger.start(s); } catch (Exception ignored) {}
     }
     static void stop() {
         if (S == null) return;
-        BtVolume.stop();
+        BtVolume.stop(); ThreeFinger.stop();
         removeDim(); hideCard();
         try { if (obs != null) S.svc.getContentResolver().unregisterContentObserver(obs); } catch (Exception ignored) {}
         obs = null; S = null;

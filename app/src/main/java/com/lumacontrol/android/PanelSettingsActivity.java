@@ -92,6 +92,7 @@ public class PanelSettingsActivity extends Activity {
         sw(a, "Volumen suave en audífonos Bluetooth", "Al conectarlos, baja (o sube) todo el audio para que el volumen sea cómodo; ajústalo desde la notificación", "btSoft", true);
         ch(a, "Ajuste para audífonos", null, "btGain", -12, new String[]{"Mucho más bajo (−24 dB)", "Más bajo (−18 dB)", "Bajo (−12 dB)", "Un poco bajo (−6 dB)", "Sin cambio", "Más alto (+6 dB)", "Mucho más alto (+12 dB)"}, new int[]{-24, -18, -12, -6, 0, 6, 12});
         sw(a, "Captura rápida (estilo Xiaomi)", "Al tomar una captura aparece arriba: recortar, compartir o borrar", "quickShot", true);
+        sw(a, "Captura con 3 dedos", "Desliza 3 dedos hacia abajo (necesita Shizuku)", "threeShot", true);
         sw(a, "Compartir videos de TikTok", "Al descargar un video de TikTok te ofrece mandarlo por WhatsApp", "tiktokShare", true);
         sw(a, "Capturas recientes", "Miniaturas de las capturas de las últimas 24 h, para ver, compartir o borrar", "showShots", false);
         sw(a, "Reproductor de música", "Si está apagado, la música se ve solo en el widget de inicio", "showMedia", false);
