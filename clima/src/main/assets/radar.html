@@ -5,62 +5,68 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
-*{box-sizing:border-box}
-html,body{margin:0;height:100%;background:#10151c;font-family:sans-serif;color:#fff;overflow:hidden}
-#map{position:absolute;top:0;left:0;right:0;bottom:0}
-.glass{background:rgba(16,24,34,.62);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.16)}
-#top{position:absolute;top:0;left:0;right:0;z-index:1000;padding:12px 14px 10px;border-width:0 0 1px 0}
-#title{font-size:17px;font-weight:bold;display:flex;align-items:center;gap:8px}
-#summary{margin-top:6px;font-size:15px;line-height:1.3}
-#chart{display:none;margin-top:8px}
-#bars{display:flex;align-items:flex-end;gap:4px;height:44px;border-bottom:1px solid rgba(255,255,255,.25)}
-#bars i{flex:1;border-radius:4px 4px 0 0;background:#8fe3f5;min-height:2px;transition:height .5s cubic-bezier(.05,.7,.1,1)}
-#ticks{display:flex;justify-content:space-between;font-size:11px;color:#b8c7d3;margin-top:3px}
-#src{font-size:11px;color:#b8c7d3;margin-top:4px}
-#legend{position:absolute;left:12px;bottom:118px;z-index:1000;padding:8px 10px;border-radius:12px;font-size:11px}
-#legend div{display:flex;align-items:center;gap:6px;margin:2px 0}
-#legend i{width:14px;height:10px;border-radius:3px;display:inline-block}
-#bottom{position:absolute;left:0;right:0;bottom:0;z-index:1000;border-width:1px 0 0 0}
-#now{position:absolute;left:50%;transform:translateX(-50%);bottom:100%;margin-bottom:8px;background:#2a8be0;color:#fff;font-weight:bold;font-size:17px;padding:5px 12px;border-radius:8px;white-space:nowrap}
-#now:after{content:"";position:absolute;left:50%;top:100%;margin-left:-6px;border:6px solid transparent;border-top-color:#2a8be0}
-#row{display:flex;align-items:center}
-#play{flex:none;width:58px;height:58px;border:0;border-right:1px solid rgba(255,255,255,.16);background:transparent;color:#a9e7b5;font-size:24px}
-#strip{flex:1;display:flex;overflow-x:auto;scrollbar-width:none;padding:6px 4px}
-#strip::-webkit-scrollbar{display:none}
-.t{flex:none;padding:8px 10px;margin:0 2px;border-radius:14px;font-size:14px;color:#d8e3ea;white-space:nowrap}
-.t.f{color:#9fd3ff}
-.t.sel{background:rgba(255,255,255,.22);color:#fff;font-weight:bold}
-#day{text-align:center;font-size:13px;color:#b8c7d3;padding:4px 0 8px}
-#msg{position:absolute;top:45%;left:20px;right:20px;z-index:1000;text-align:center;font-size:14px;text-shadow:0 1px 4px #000}
-.me{width:18px;height:18px;border-radius:50%;background:#a9e7b5;border:3px solid #fff;box-shadow:0 0 0 6px rgba(169,231,181,.35),0 2px 6px rgba(0,0,0,.6)}
-.leaflet-control-attribution{font-size:9px;background:rgba(0,0,0,.4)!important;color:#ddd!important}
-.leaflet-control-attribution a{color:#ddd!important}
-.leaflet-top{top:150px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#0b0f14;font-family:'Google Sans',Roboto,sans-serif;color:#fff;overflow:hidden}
+#map{position:absolute;inset:0;background:#0b0f14}
+.card{position:absolute;left:12px;right:12px;z-index:1000;border-radius:26px;background:rgba(18,22,28,.78);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  border:1px solid rgba(255,255,255,.10);box-shadow:0 10px 30px rgba(0,0,0,.45)}
+#top{top:12px;padding:16px 18px 14px}
+#kicker{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#8fa3b3;display:flex;justify-content:space-between}
+#summary{margin-top:6px;font-size:21px;font-weight:600;line-height:1.25}
+#chart{display:none;margin-top:12px}
+#bars{position:relative;display:flex;align-items:flex-end;gap:5px;height:56px}
+#bars:before{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:rgba(255,255,255,.18)}
+#bars i{flex:1;border-radius:7px 7px 3px 3px;min-height:3px;transition:height .7s cubic-bezier(.05,.7,.1,1)}
+#ticks{display:flex;justify-content:space-between;font-size:11px;color:#8fa3b3;margin-top:6px}
+#src{font-size:11px;color:#6f8291;margin-top:8px}
+#side{position:absolute;right:12px;top:50%;transform:translateY(-50%);z-index:1000;display:flex;flex-direction:column;gap:10px}
+#side button{width:46px;height:46px;border-radius:50%;border:1px solid rgba(255,255,255,.12);background:rgba(18,22,28,.78);backdrop-filter:blur(14px);color:#fff;font-size:20px;box-shadow:0 6px 16px rgba(0,0,0,.4)}
+#bottom{bottom:14px;padding:14px 16px 12px}
+#row{display:flex;align-items:center;gap:14px}
+#play{flex:none;width:52px;height:52px;border-radius:50%;border:0;background:linear-gradient(135deg,#7ad3ff,#3c8cff);color:#04111f;font-size:22px;box-shadow:0 6px 18px rgba(60,140,255,.45)}
+#info{flex:1;min-width:0}
+#now{font-size:20px;font-weight:600}
+#tag{display:inline-block;margin-left:8px;font-size:11px;font-weight:600;padding:3px 8px;border-radius:10px;background:#2a8be0;vertical-align:middle}
+#day{font-size:12px;color:#8fa3b3;margin-top:2px}
+#track{position:relative;height:28px;margin-top:10px;touch-action:none}
+#rail{position:absolute;left:0;right:0;top:12px;height:5px;border-radius:3px;background:rgba(255,255,255,.14);overflow:hidden}
+#fill{height:100%;width:0;background:linear-gradient(90deg,#3c8cff,#7ad3ff);border-radius:3px}
+#future{position:absolute;top:0;bottom:0;right:0;background:repeating-linear-gradient(45deg,rgba(166,140,255,.45) 0 4px,rgba(166,140,255,.15) 4px 8px)}
+#knob{position:absolute;top:5px;width:19px;height:19px;margin-left:-9px;border-radius:50%;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.5);transition:left .25s}
+#nowmark{position:absolute;top:6px;width:2px;height:17px;background:#fff;opacity:.6}
+#legend{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:11px;color:#8fa3b3}
+#legend b{flex:1;height:6px;border-radius:3px;background:linear-gradient(90deg,#8fe3f5,#2f8fe8,#f2c94c,#eb5757)}
+#msg{position:absolute;top:50%;left:30px;right:30px;z-index:999;text-align:center;font-size:14px;color:#cfd9e0}
+.me{width:16px;height:16px;border-radius:50%;background:#7ad3ff;border:3px solid #fff;box-shadow:0 0 0 0 rgba(122,211,255,.6);animation:pulse 2s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(122,211,255,.6)}100%{box-shadow:0 0 0 22px rgba(122,211,255,0)}}
+.leaflet-control-attribution{font-size:8px;background:transparent!important;color:#667!important;margin-bottom:178px!important}
+.leaflet-control-attribution a{color:#778!important}
+.leaflet-control-zoom{display:none}
 </style></head><body>
 <div id="map"></div>
-<div id="top" class="glass"><div id="title">📡 Radar de lluvia</div><div id="summary">Calculando lluvia en tu ubicación…</div><div id="chart"><div id="bars"></div><div id="ticks"><span>Ahora</span><span>+30 min</span><span>+1 h</span><span>+1,5 h</span><span>+2 h</span></div></div><div id="src"></div></div>
-<div id="legend" class="glass">
-  <div><i style="background:#8fe3f5"></i>Débil</div>
-  <div><i style="background:#2f8fe8"></i>Moderada</div>
-  <div><i style="background:#f2c94c"></i>Fuerte</div>
-  <div><i style="background:#eb5757"></i>Tormenta</div>
-</div>
+<div id="top" class="card"><div id="kicker"><span>☔ Lluvia donde estás</span><span id="srcTag"></span></div>
+  <div id="summary">Calculando…</div>
+  <div id="chart"><div id="bars"></div><div id="ticks"><span>Ahora</span><span>30 min</span><span>1 h</span><span>1½ h</span><span>2 h</span></div></div>
+  <div id="src"></div></div>
+<div id="side"><button id="zin">＋</button><button id="zout">－</button><button id="me">◎</button></div>
 <div id="msg">Cargando radar…</div>
-<div id="bottom" class="glass">
-  <div id="now">--:--</div>
-  <div id="row"><button id="play">▶</button><div id="strip"></div></div>
-  <div id="day"></div>
+<div id="bottom" class="card">
+  <div id="row"><button id="play">▶</button><div id="info"><div><span id="now">--:--</span><span id="tag">Ahora</span></div><div id="day"></div></div></div>
+  <div id="track"><div id="rail"><div id="future"></div><div id="fill"></div></div><div id="nowmark"></div><div id="knob"></div></div>
+  <div id="legend"><span>Débil</span><b></b><span>Tormenta</span></div>
 </div>
 <script>
 var LAT=__LAT__, LON=__LON__;
-var map=L.map('map',{zoomControl:true,attributionControl:true}).setView([LAT,LON],9);
-var ESRI='https://server.arcgisonline.com/ArcGIS/rest/services/';
-L.tileLayer(ESRI+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:14,zIndex:1,attribution:'Imágenes © Esri · Radar © SIATA / RainViewer · Datos © Open-Meteo'}).addTo(map);
-L.tileLayer(ESRI+'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:13,zIndex:30}).addTo(map);
+var map=L.map('map',{zoomControl:false,attributionControl:true}).setView([LAT,LON],9);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png',{maxZoom:14,zIndex:1,attribution:'© OpenStreetMap · © CARTO · Radar © SIATA / RainViewer · Open-Meteo'}).addTo(map);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png',{maxZoom:14,zIndex:30}).addTo(map);
+document.getElementById('zin').onclick=function(){map.zoomIn();};
+document.getElementById('zout').onclick=function(){map.zoomOut();};
+document.getElementById('me').onclick=function(){map.flyTo([LAT,LON],Math.max(map.getZoom(),10),{duration:.6});};
 L.marker([LAT,LON],{icon:L.divIcon({className:'',html:'<div class="me"></div>',iconSize:[18,18],iconAnchor:[9,9]}),zIndexOffset:1000}).addTo(map);
 
 var frames=[],layers={},pos=0,timer=null,host='',nowIdx=0;
-var strip=document.getElementById('strip'),playBtn=document.getElementById('play'),nowEl=document.getElementById('now'),dayEl=document.getElementById('day'),msg=document.getElementById('msg');
+var track=document.getElementById('track'),knob=document.getElementById('knob'),fill=document.getElementById('fill'),tag=document.getElementById('tag'),playBtn=document.getElementById('play'),nowEl=document.getElementById('now'),dayEl=document.getElementById('day'),msg=document.getElementById('msg');
 function hhmm(d){return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);}
 var DAYS=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
 var siataBounds=null;
@@ -77,22 +83,24 @@ function show(i){
   layer(frames[(pos+1)%frames.length]).setOpacity(0);
   for(var p in layers) if(p!==f.path && layers[p].options.opacity!==0) layers[p].setOpacity(0);
   var d=new Date(f.time*1000);
-  nowEl.textContent=pos===nowIdx?'Ahora · '+hhmm(d):(f.nowcast?'Predicción · ':'')+hhmm(d);
-  nowEl.style.background=nowEl.style.borderTopColor=f.nowcast?'#7b61ff':'#2a8be0';
-  dayEl.textContent=DAYS[d.getDay()]+' '+d.getDate();
-  var kids=strip.children; for(var k=0;k<kids.length;k++) kids[k].classList.toggle('sel',k===pos);
-  var el=kids[pos]; if(el) strip.scrollTo({left:el.offsetLeft-strip.clientWidth/2+el.clientWidth/2,behavior:'smooth'});
+  nowEl.textContent=hhmm(d);
+  var diff=Math.round((f.time*1000-Date.now())/60000);
+  tag.textContent=pos===nowIdx?'Ahora':f.nowcast?'Pronóstico':'Hace '+Math.max(1,-diff)+' min';
+  tag.style.background=pos===nowIdx?'#2a8be0':f.nowcast?'#7b61ff':'rgba(255,255,255,.16)';
+  dayEl.textContent=DAYS[d.getDay()]+' '+d.getDate()+' · desliza la barra para ver otras horas';
+  var pc=frames.length>1?pos/(frames.length-1)*100:0; knob.style.left=pc+'%'; fill.style.width=pc+'%';
 }
 function stop(){ if(timer){clearInterval(timer);timer=null;playBtn.textContent='▶';} }
 function toggle(){ if(timer) stop(); else { if(pos===frames.length-1) show(0); timer=setInterval(function(){ if(pos===frames.length-1){stop();return;} show(pos+1); },650); playBtn.textContent='⏸'; } }
 playBtn.onclick=toggle;
+function scrub(e){ var r=track.getBoundingClientRect(), x=(e.touches?e.touches[0].clientX:e.clientX)-r.left; stop(); show(Math.round(Math.max(0,Math.min(1,x/r.width))*(frames.length-1))); }
+track.addEventListener('touchstart',scrub,{passive:true}); track.addEventListener('touchmove',scrub,{passive:true}); track.addEventListener('mousedown',scrub);
 
 function start(list,label){
-  frames=list; nowIdx=frames.length-1; strip.innerHTML='';
-  frames.forEach(function(f,i){
-    var b=document.createElement('div'); b.className='t'+(f.nowcast?' f':'');
-    b.textContent=hhmm(new Date(f.time*1000)); b.onclick=function(){stop();show(i);}; strip.appendChild(b);
-  });
+  frames=list; nowIdx=0; frames.forEach(function(f,i){ if(!f.nowcast) nowIdx=i; });
+  var np=frames.length>1?nowIdx/(frames.length-1)*100:100;
+  document.getElementById('future').style.left=np+'%'; document.getElementById('nowmark').style.left=np+'%';
+  document.getElementById('srcTag').textContent=label.indexOf('SIATA')>=0?'SIATA':'RainViewer';
   document.getElementById('src').textContent=label;
   msg.style.display='none'; show(nowIdx);
 }
@@ -144,9 +152,9 @@ fetch('https://api.open-meteo.com/v1/forecast?latitude='+LAT+'&longitude='+LON+'
   bars.innerHTML='';
   for(var k=i;k<i+9&&k<p.length;k++){
     var v=p[k]||0, b=document.createElement('i');
-    b.style.background=v<0.5?'#8fe3f5':v<2?'#2f8fe8':v<8?'#f2c94c':'#eb5757';
+    b.style.background=v<0.05?'rgba(255,255,255,.12)':v<0.5?'linear-gradient(#bff1fb,#8fe3f5)':v<2?'linear-gradient(#6fb6ff,#2f8fe8)':v<8?'linear-gradient(#ffe08a,#f2c94c)':'linear-gradient(#ff8d8d,#eb5757)';
     b.style.height='2px'; bars.appendChild(b);
-    (function(b,h){ setTimeout(function(){ b.style.height=h; },60); })(b, (v<0.05?2:Math.max(6,Math.round(42*v/top)))+'px');
+    (function(b,h){ setTimeout(function(){ b.style.height=h; },60); })(b, (v<0.05?3:Math.max(8,Math.round(54*v/top)))+'px');
   }
   document.getElementById('chart').style.display='block';
 }).catch(function(){ document.getElementById('summary').textContent='No se pudo calcular la lluvia en tu ubicación.'; });

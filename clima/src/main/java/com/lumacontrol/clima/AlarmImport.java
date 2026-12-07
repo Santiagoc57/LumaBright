@@ -21,6 +21,7 @@ public class AlarmImport extends BroadcastReceiver {
         e.putInt("alarmVol", i.getIntExtra("alarmVol", 70));
         e.putInt("alarmStart", i.getIntExtra("alarmStart", 20)).putInt("alarmFadeSec", i.getIntExtra("alarmFadeSec", 60));
         e.apply();
+        e.remove("alarms"); e.commit();
         LumaAlarm.schedule(c);
         ClockWidget.update(c);
     }

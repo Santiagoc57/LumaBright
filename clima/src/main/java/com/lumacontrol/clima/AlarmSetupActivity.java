@@ -17,8 +17,9 @@ import java.util.Locale;
 public class AlarmSetupActivity extends Activity {
     private static final int BG = 0xff0f141a, ROW = 0xff19222c, FG = 0xfff1f5f6, MUTED = 0xff9fb0bd, ACC = 0xffa8e6b8;
     private SharedPreferences p;
-    private TextView next, time, warn;
-    private Runnable paintSrc, paintCard;
+    private TextView next, warn;
+    private Runnable paintSrc;
+    private LinearLayout list;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -28,53 +29,21 @@ public class AlarmSetupActivity extends Activity {
         LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setPadding(dp(18), dp(28), dp(18), dp(28));
         sv.addView(c);
 
-        TextView title = text("⏰ Alarma con YouTube", 24, FG); title.setTypeface(Typeface.DEFAULT_BOLD); c.addView(title);
+        TextView title = text("⏰ Alarmas", 24, FG); title.setTypeface(Typeface.DEFAULT_BOLD); c.addView(title);
         TextView sub = text("Suena un video que empieza suave y sube en menos de un minuto. Apaga la alarma del Reloj para que no suenen las dos.", 14, MUTED);
         sub.setPadding(0, dp(6), 0, dp(14)); c.addView(sub);
 
-        // Google Clock-style alarm card: day summary, big time + switch, day circles; tinted when it's on.
-        LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL); card.setPadding(dp(20), dp(16), dp(16), dp(18));
-        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-1, -2); cl.topMargin = dp(6); c.addView(card, cl);
-        TextView sum = text("", 15, FG); card.addView(sum);
-        LinearLayout tr = new LinearLayout(this); tr.setGravity(Gravity.CENTER_VERTICAL);
-        time = text("", 58, FG); time.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL)); time.setIncludeFontPadding(false);
-        time.setOnClickListener(v -> new TimePickerDialog(this, (tp, hh, mm) -> { p.edit().putInt("alarmH", hh).putInt("alarmM", mm).apply(); changed(); },
-            p.getInt("alarmH", 6), p.getInt("alarmM", 0), true).show());
-        tr.addView(time, new LinearLayout.LayoutParams(0, -2, 1));
-        Switch on = new Switch(this); on.setScaleX(1.25f); on.setScaleY(1.25f);
-        on.setChecked(p.getBoolean("alarmOn", false));
-        tr.addView(on);
-        card.addView(tr);
-        LinearLayout days = new LinearLayout(this); days.setPadding(0, dp(12), 0, 0);
-        String[] names = {"L", "M", "X", "J", "V", "S", "D"};
-        TextView[] dv = new TextView[7];
-        for (int i = 0; i < 7; i++) {
-            final int idx = i;
-            TextView d = text(names[i], 14, FG); d.setGravity(Gravity.CENTER); d.setTypeface(Typeface.DEFAULT_BOLD); dv[i] = d;
-            d.setOnClickListener(v -> {
-                char[] a = p.getString("alarmDays", "1111100").toCharArray(); a[idx] = a[idx] == '1' ? '0' : '1';
-                p.edit().putString("alarmDays", new String(a)).apply(); paintCard.run(); changed();
-            });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(38), 1); lp.leftMargin = lp.rightMargin = dp(3);
-            days.addView(d, lp);
-        }
-        card.addView(days);
-        paintCard = () -> {
-            boolean onNow = p.getBoolean("alarmOn", false);
-            int ink = onNow ? 0xff3b1f1f : FG;
-            GradientDrawable g = new GradientDrawable(); g.setCornerRadius(dp(28)); g.setColor(onNow ? 0xfff0b8b3 : ROW); card.setBackground(g);
-            String ds = p.getString("alarmDays", "1111100");
-            sum.setText(ds.equals("1111111") ? "Todos los días" : ds.equals("1111100") ? "Lun-vie" : ds.equals("0000011") ? "Fines de semana" : ds.contains("1") ? "Días elegidos" : "Sin días");
-            sum.setTextColor(ink); time.setTextColor(ink);
-            for (int i = 0; i < 7; i++) {
-                boolean sel = ds.charAt(i) == '1';
-                GradientDrawable gd = new GradientDrawable(); gd.setShape(GradientDrawable.OVAL);
-                gd.setColor(sel ? (onNow ? 0xff6e3434 : ACC) : (onNow ? 0x22000000 : 0x22ffffff));
-                dv[i].setBackground(gd); dv[i].setTextColor(sel ? (onNow ? 0xfffbe9e7 : BG) : ink);
-            }
-        };
-        on.setOnCheckedChangeListener((v, x) -> { p.edit().putBoolean("alarmOn", x).apply(); paintCard.run(); changed(); });
-        paintCard.run();
+        // One Google Clock-style card per alarm + «Add alarm».
+        list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL); c.addView(list);
+        TextView add = text("＋  Agregar alarma", 16, ACC); add.setGravity(Gravity.CENTER); add.setTypeface(Typeface.DEFAULT_BOLD);
+        GradientDrawable ag = new GradientDrawable(); ag.setCornerRadius(dp(28)); ag.setStroke(dp(2), ACC); add.setBackground(ag);
+        add.setOnClickListener(v -> new TimePickerDialog(this, (tp, hh, mm) -> {
+            org.json.JSONArray l = LumaAlarm.list(this);
+            try { l.put(new org.json.JSONObject().put("on", true).put("h", hh).put("m", mm).put("days", "1111100").put("label", "")); } catch (Exception ignored) {}
+            LumaAlarm.save(this, l); renderList(); changed();
+        }, 7, 0, true).show());
+        LinearLayout.LayoutParams adl = new LinearLayout.LayoutParams(-1, dp(52)); adl.topMargin = dp(12); c.addView(add, adl);
+        renderList();
 
         next = text("", 14, ACC); next.setGravity(Gravity.CENTER); next.setPadding(0, dp(4), 0, dp(10)); c.addView(next);
         warn = text("", 14, 0xffffb4ab); warn.setGravity(Gravity.CENTER); warn.setPadding(dp(8), dp(4), dp(8), dp(10)); c.addView(warn);
@@ -153,9 +122,68 @@ public class AlarmSetupActivity extends Activity {
     @Override public void onRequestPermissionsResult(int r, String[] p2, int[] g) { super.onRequestPermissionsResult(r, p2, g); onResume(); }
 
     private void changed() {
-        time.setText(String.format(Locale.US, "%02d:%02d", p.getInt("alarmH", 6), p.getInt("alarmM", 0)));
         LumaAlarm.schedule(this);
         next.setText(LumaAlarm.describe(this));
+    }
+
+    private void renderList() {
+        list.removeAllViews();
+        org.json.JSONArray l = LumaAlarm.list(this);
+        if (l.length() == 0) { TextView e = text("No tienes alarmas. Agrega una abajo.", 14, MUTED); e.setGravity(Gravity.CENTER); e.setPadding(0, dp(16), 0, dp(4)); list.addView(e); }
+        for (int i = 0; i < l.length(); i++) list.addView(alarmCard(l, i));
+    }
+    /** Google Clock-style card: label/days, big time + switch, day circles, delete. Pink when on. */
+    private LinearLayout alarmCard(org.json.JSONArray l, int i) {
+        org.json.JSONObject a = l.optJSONObject(i);
+        Runnable save = () -> { LumaAlarm.save(this, l); changed(); };
+        boolean onNow = a.optBoolean("on");
+        int ink = onNow ? 0xff3b1f1f : FG;
+        LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL); card.setPadding(dp(20), dp(14), dp(14), dp(16));
+        GradientDrawable g = new GradientDrawable(); g.setCornerRadius(dp(28)); g.setColor(onNow ? 0xfff0b8b3 : ROW); card.setBackground(g);
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-1, -2); cl.topMargin = dp(10); card.setLayoutParams(cl);
+        String ds = a.optString("days", "1111100");
+        LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
+        String sumTxt = ds.equals("1111111") ? "Todos los días" : ds.equals("1111100") ? "Lun-vie" : ds.equals("0000011") ? "Fines de semana" : ds.contains("1") ? "Días elegidos" : "Una vez";
+        String lab = a.optString("label", "");
+        TextView sum = text((lab.isEmpty() ? "" : lab + " · ") + sumTxt, 15, ink);
+        sum.setOnClickListener(v -> {
+            EditText e = new EditText(this); e.setText(lab); e.setHint("Ej.: Gimnasio");
+            new android.app.AlertDialog.Builder(this).setTitle("Nombre de la alarma").setView(e)
+                .setPositiveButton("Listo", (d, w) -> { try { a.put("label", e.getText().toString().trim()); } catch (Exception ignored) {} save.run(); renderList(); })
+                .setNegativeButton("Cancelar", null).show();
+        });
+        top.addView(sum, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView del = text("🗑", 18, ink); del.setPadding(dp(10), dp(4), dp(8), dp(4));
+        del.setOnClickListener(v -> new android.app.AlertDialog.Builder(this).setTitle("¿Borrar esta alarma?")
+            .setPositiveButton("Borrar", (d, w) -> { l.remove(i); save.run(); renderList(); }).setNegativeButton("Cancelar", null).show());
+        top.addView(del);
+        card.addView(top);
+        LinearLayout tr = new LinearLayout(this); tr.setGravity(Gravity.CENTER_VERTICAL);
+        TextView time = text(String.format(Locale.US, "%02d:%02d", a.optInt("h", 6), a.optInt("m", 0)), 58, ink);
+        time.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL)); time.setIncludeFontPadding(false);
+        time.setOnClickListener(v -> new TimePickerDialog(this, (tp, hh, mm) -> { try { a.put("h", hh).put("m", mm).put("on", true); } catch (Exception ignored) {} save.run(); renderList(); },
+            a.optInt("h", 6), a.optInt("m", 0), true).show());
+        tr.addView(time, new LinearLayout.LayoutParams(0, -2, 1));
+        Switch on = new Switch(this); on.setScaleX(1.25f); on.setScaleY(1.25f); on.setChecked(onNow);
+        on.setOnCheckedChangeListener((v, x) -> { try { a.put("on", x); } catch (Exception ignored) {} save.run(); renderList(); });
+        tr.addView(on);
+        card.addView(tr);
+        LinearLayout days = new LinearLayout(this); days.setPadding(0, dp(12), 0, 0);
+        String[] names = {"L", "M", "X", "J", "V", "S", "D"};
+        for (int k = 0; k < 7; k++) {
+            final int idx = k; boolean sel = ds.charAt(k) == '1';
+            TextView d = text(names[k], 14, sel ? (onNow ? 0xfffbe9e7 : BG) : ink); d.setGravity(Gravity.CENTER); d.setTypeface(Typeface.DEFAULT_BOLD);
+            GradientDrawable gd = new GradientDrawable(); gd.setShape(GradientDrawable.OVAL);
+            gd.setColor(sel ? (onNow ? 0xff6e3434 : ACC) : (onNow ? 0x22000000 : 0x22ffffff)); d.setBackground(gd);
+            d.setOnClickListener(v -> {
+                char[] c2 = ds.toCharArray(); c2[idx] = c2[idx] == '1' ? '0' : '1';
+                try { a.put("days", new String(c2)); } catch (Exception ignored) {} save.run(); renderList();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(38), 1); lp.leftMargin = lp.rightMargin = dp(3);
+            days.addView(d, lp);
+        }
+        card.addView(days);
+        return card;
     }
 
     private interface Fmt { String f(int v); }

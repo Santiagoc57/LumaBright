@@ -21,21 +21,49 @@ final class LumaAlarm {
 
     static SharedPreferences prefs(Context c) { return Weather.prefs(c); }
 
-    /** Next time the repeating alarm should ring, or -1 when it's off or has no days. */
-    static long next(Context c) {
+    /** All alarms: [{on,h,m,days("1111100" Mon..Sun, all 0 = once),label}]. Migrates the old single alarm the first time. */
+    static org.json.JSONArray list(Context c) {
         SharedPreferences p = prefs(c);
-        if (!p.getBoolean("alarmOn", false)) return -1;
-        String days = p.getString("alarmDays", "1111100");
-        if (!days.contains("1")) return -1;
+        try { if (p.contains("alarms")) return new org.json.JSONArray(p.getString("alarms", "[]")); } catch (Exception ignored) {}
+        org.json.JSONArray l = new org.json.JSONArray();
+        try {
+            l.put(new org.json.JSONObject().put("on", p.getBoolean("alarmOn", false)).put("h", p.getInt("alarmH", 6)).put("m", p.getInt("alarmM", 0))
+                .put("days", p.getString("alarmDays", "1111100")).put("label", ""));
+        } catch (Exception ignored) {}
+        save(c, l);
+        return l;
+    }
+    static void save(Context c, org.json.JSONArray l) { prefs(c).edit().putString("alarms", l.toString()).apply(); }
+
+    /** Next ring time of one alarm, or -1. */
+    static long nextOf(org.json.JSONObject a) {
+        if (!a.optBoolean("on")) return -1;
+        String days = a.optString("days", "1111100");
+        boolean once = !days.contains("1");
         Calendar now = Calendar.getInstance(), t = Calendar.getInstance();
-        t.set(Calendar.HOUR_OF_DAY, p.getInt("alarmH", 6)); t.set(Calendar.MINUTE, p.getInt("alarmM", 0));
+        t.set(Calendar.HOUR_OF_DAY, a.optInt("h", 6)); t.set(Calendar.MINUTE, a.optInt("m", 0));
         t.set(Calendar.SECOND, 0); t.set(Calendar.MILLISECOND, 0);
         for (int i = 0; i < 8; i++) {
             int idx = (t.get(Calendar.DAY_OF_WEEK) + 5) % 7; // Monday = 0
-            if (t.after(now) && idx < days.length() && days.charAt(idx) == '1') return t.getTimeInMillis();
+            if (t.after(now) && (once || idx < days.length() && days.charAt(idx) == '1')) return t.getTimeInMillis();
             t.add(Calendar.DAY_OF_MONTH, 1);
         }
         return -1;
+    }
+    /** Earliest ring among all alarms, or -1. Remembers which one in «alarmNextIdx». */
+    static long next(Context c) {
+        org.json.JSONArray l = list(c); long best = -1; int bi = -1;
+        for (int i = 0; i < l.length(); i++) { long t = nextOf(l.optJSONObject(i)); if (t > 0 && (best < 0 || t < best)) { best = t; bi = i; } }
+        prefs(c).edit().putInt("alarmNextIdx", bi).putLong("alarmNextAt", best).apply();
+        return best;
+    }
+    /** Called when the alarm actually rings: a one-time alarm switches itself off. */
+    static void fired(Context c) {
+        SharedPreferences p = prefs(c);
+        long at = p.getLong("alarmNextAt", -1); int i = p.getInt("alarmNextIdx", -1);
+        if (at < 0 || i < 0 || System.currentTimeMillis() < at - 60_000) return;
+        org.json.JSONArray l = list(c); org.json.JSONObject a = l.optJSONObject(i);
+        if (a != null && !a.optString("days", "").contains("1")) { try { a.put("on", false); } catch (Exception ignored) {} save(c, l); }
     }
 
     /** (Re)schedules the next ring: a snooze if one is pending and earlier, else the repeating alarm. */

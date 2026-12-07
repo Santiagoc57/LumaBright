@@ -51,6 +51,7 @@ public class AlarmRingActivity extends Activity {
         getSystemService(android.app.NotificationManager.class).cancel(AlarmFire.NOTIF); // the full-screen alarm notification did its job
         SharedPreferences p = LumaAlarm.prefs(this);
         // A snooze that just fired is used up; the repeating alarm moves to its next day.
+        LumaAlarm.fired(this);
         p.edit().putLong("alarmSnooze", 0).apply();
         LumaAlarm.schedule(this);
 

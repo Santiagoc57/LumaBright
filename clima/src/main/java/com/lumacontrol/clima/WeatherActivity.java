@@ -93,7 +93,7 @@ public class WeatherActivity extends Activity {
         head.addView(r, new LinearLayout.LayoutParams(dp(48), dp(48)));
         root.addView(head);
         Button al = new Button(this); al.setAllCaps(false); al.setTextSize(15); al.setTextColor(FG); al.setBackground(glass(16));
-        al.setText("⏰  Alarma con YouTube · " + LumaAlarm.describe(this).replace("Próxima: ", ""));
+        al.setText("⏰  Alarmas · " + LumaAlarm.describe(this).replace("Próxima: ", ""));
         al.setOnClickListener(v -> startActivity(new android.content.Intent(this, AlarmSetupActivity.class)));
         LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(-1, dp(48)); alp.topMargin = dp(14); root.addView(al, alp);
         if (Weather.hasLocation(this)) {
