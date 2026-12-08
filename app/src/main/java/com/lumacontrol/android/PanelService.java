@@ -293,24 +293,30 @@ public class PanelService extends AccessibilityService {
     void tiktokToLumina() {
         AccessibilityNodeInfo r = getRootInActiveWindow();
         AccessibilityNodeInfo share = r == null ? null : findNode(r, new String[]{"compartir", "share"}, true);
-        android.util.Log.i("LumaTT", "share node: " + (share == null ? "NONE" : share.getViewIdResourceName() + " " + share.getContentDescription()));
         if (share == null) { dumpTT(r); Toast.makeText(this, "No encontré Compartir en TikTok", Toast.LENGTH_SHORT).show(); return; }
         clickUp(share);
-        pollLumina(0, false);
+        pollCopy(0);
     }
-    private void pollLumina(int n, boolean opened) {
+    /** TikTok's share panel hides its app row from accessibility, but «Copiar ID del video» is there:
+     *  copy the ID, close the panel, and a tiny screen reads the clipboard and shares the link to Lumina. */
+    private void pollCopy(int n) {
         h.postDelayed(() -> {
             AccessibilityNodeInfo r = getRootInActiveWindow();
-            if (n == 3 || n == 8) dumpTT(r);
-            AccessibilityNodeInfo lum = r == null ? null : findNode(r, new String[]{"lumina"}, false);
-            if (lum != null) { clickUp(lum); return; }
-            if (!opened && n >= 4 && r != null) {
-                AccessibilityNodeInfo more = findNode(r, new String[]{"más", "more", "otras apps", "other apps"}, false);
-                if (more != null) { clickUp(more); pollLumina(0, true); return; }
+            AccessibilityNodeInfo cp = r == null ? null : findNode(r, new String[]{"copiar enlace", "copy link", "copiar id del video", "copy video id"}, false);
+            if (cp != null) {
+                boolean isId = String.valueOf(cp.getText()).toLowerCase(Locale.ROOT).contains("id");
+                clickUp(cp);
+                h.postDelayed(() -> {
+                    AccessibilityNodeInfo r2 = getRootInActiveWindow();
+                    AccessibilityNodeInfo close = r2 == null ? null : findNode(r2, new String[]{"cerrar", "close"}, true);
+                    if (close != null) clickUp(close);
+                    startActivity(new Intent(this, ClipShareActivity.class).putExtra("id", isId).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
+                }, 500);
+                return;
             }
-            if (opened && r != null && n % 3 == 2) r.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
-            if (n < 14) pollLumina(n + 1, opened);
-            else Toast.makeText(this, "No encontré Lumina para compartir", Toast.LENGTH_SHORT).show();
+            if (n == 6) dumpTT(r);
+            if (n < 12) pollCopy(n + 1);
+            else Toast.makeText(this, "No encontré «Copiar» en TikTok", Toast.LENGTH_SHORT).show();
         }, 300);
     }
     private static void dumpTT(AccessibilityNodeInfo r) {

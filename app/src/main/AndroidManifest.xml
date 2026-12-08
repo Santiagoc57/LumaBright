@@ -30,6 +30,7 @@
         </activity>
         <activity android:name=".PanelSettingsActivity" android:exported="false" android:label="Personalizar panel"/>
         <activity android:name=".ShotTrashActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true"/>
+        <activity android:name=".ClipShareActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" android:taskAffinity="com.lumacontrol.android.clip"/>
         <activity android:name=".ShotEditActivity" android:exported="false" android:label="Editar captura" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:excludeFromRecents="true" android:taskAffinity="com.lumacontrol.android.shot"/>
         <receiver android:name=".Extras$DimReceiver" android:exported="false"/>
         <receiver android:name=".BtVolume$Rx" android:exported="false"/>
