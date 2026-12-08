@@ -338,7 +338,7 @@ public class PanelService extends AccessibilityService {
                 // The bookmark shows its count («4233» → «4234»): +1 on the same button = just saved.
                 String num = String.valueOf(e.getText()).replaceAll("[^0-9]", "");
                 boolean plusOne = false;
-                if (!num.isEmpty() && num.length() < 12) { long v = Long.parseLong(num); Long prev = ttCounts.put(vid, v); plusOne = prev != null && v == prev + 1 && (ttBookmarkId.equals(vid) || vid.endsWith("/ia1")); }
+                if (!num.isEmpty() && num.length() < 12) { long v = Long.parseLong(num); Long prev = ttCounts.put(vid, v); plusOne = (ttBookmarkId.equals(vid) || vid.endsWith("/ia1")) && (prev == null || v != prev - 1); }
                 boolean saveWord = (what.contains("favorit") || what.contains("bookmark") || what.contains("guardad") || what.contains("guardar"))
                     && !what.contains("quitar") && !what.contains("remove") && !what.contains("eliminar");
                 if (saveWord && !num.isEmpty()) ttBookmarkId = vid;
