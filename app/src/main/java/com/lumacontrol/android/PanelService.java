@@ -293,13 +293,15 @@ public class PanelService extends AccessibilityService {
     void tiktokToLumina() {
         AccessibilityNodeInfo r = getRootInActiveWindow();
         AccessibilityNodeInfo share = r == null ? null : findNode(r, new String[]{"compartir", "share"}, true);
-        if (share == null) { Toast.makeText(this, "No encontré Compartir en TikTok", Toast.LENGTH_SHORT).show(); return; }
+        android.util.Log.i("LumaTT", "share node: " + (share == null ? "NONE" : share.getViewIdResourceName() + " " + share.getContentDescription()));
+        if (share == null) { dumpTT(r); Toast.makeText(this, "No encontré Compartir en TikTok", Toast.LENGTH_SHORT).show(); return; }
         clickUp(share);
         pollLumina(0, false);
     }
     private void pollLumina(int n, boolean opened) {
         h.postDelayed(() -> {
             AccessibilityNodeInfo r = getRootInActiveWindow();
+            if (n == 3 || n == 8) dumpTT(r);
             AccessibilityNodeInfo lum = r == null ? null : findNode(r, new String[]{"lumina"}, false);
             if (lum != null) { clickUp(lum); return; }
             if (!opened && n >= 4 && r != null) {
@@ -310,6 +312,15 @@ public class PanelService extends AccessibilityService {
             if (n < 14) pollLumina(n + 1, opened);
             else Toast.makeText(this, "No encontré Lumina para compartir", Toast.LENGTH_SHORT).show();
         }, 300);
+    }
+    private static void dumpTT(AccessibilityNodeInfo r) {
+        StringBuilder b = new StringBuilder(); dumpInto(r, b, 0);
+        android.util.Log.i("LumaTT", "window " + (r == null ? "" : r.getPackageName()) + ": " + b);
+    }
+    private static void dumpInto(AccessibilityNodeInfo n, StringBuilder b, int d) {
+        if (n == null || b.length() > 3500 || d > 25) return;
+        if (n.getText() != null || n.getContentDescription() != null) b.append("[").append(n.getText()).append("/").append(n.getContentDescription()).append(n.isClickable() ? "*" : "").append("] ");
+        for (int i = 0; i < n.getChildCount(); i++) dumpInto(n.getChild(i), b, d + 1);
     }
     private static AccessibilityNodeInfo findNode(AccessibilityNodeInfo n, String[] keys, boolean descOnly) {
         if (n == null) return null;
