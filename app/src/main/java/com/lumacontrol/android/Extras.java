@@ -252,6 +252,23 @@ final class Extras {
             appBtn(whatsapp(c), R.drawable.ic_sh_chat, 0xff25d366, "WhatsApp", v -> { hideCard(); deleteAfterSend(u); share(c, u, "image/*", whatsapp(c)); }),
             round(R.drawable.ic_sh_folder, 0x33ffffff, "Capturas", v -> { hideCard(); openShots(c, u); })}, 7000);
     }
+    /** TikTok bookmark tapped: small pill «Enviar a Lumina» for a few seconds. */
+    static void tiktokSaved(String pkg) {
+        if (S == null) return;
+        Context c = S.svc; String lum = lumina(c, "text/plain");
+        if (lum == null) return;
+        LinearLayout box = new LinearLayout(c); box.setGravity(Gravity.CENTER_VERTICAL);
+        GradientDrawable bg = new GradientDrawable(); bg.setColor(0xeb1c1c1e); bg.setCornerRadius(dp(c, 24)); bg.setStroke(1, 0x1fffffff);
+        box.setBackground(bg); box.setElevation(dp(c, 12)); box.setPadding(dp(c, 6), dp(c, 6), dp(c, 16), dp(c, 6));
+        ImageView ic = new ImageView(c); try { ic.setImageDrawable(c.getPackageManager().getApplicationIcon(lum)); } catch (Exception ignored) {}
+        ic.setClipToOutline(true); GradientDrawable o = new GradientDrawable(); o.setShape(GradientDrawable.OVAL); ic.setBackground(o);
+        box.addView(ic, new LinearLayout.LayoutParams(dp(c, 36), dp(c, 36)));
+        TextView t = new TextView(c); t.setText("Enviar a Lumina"); t.setTextColor(0xffffffff); t.setTextSize(15); t.setPadding(dp(c, 10), 0, 0, 0);
+        box.addView(t);
+        box.setOnClickListener(v -> { hideCardNow(); PanelService s = PanelService.instance; if (s != null) S.h.postDelayed(s::tiktokToLumina, 250); });
+        FrameLayout wrap = new FrameLayout(c); wrap.setPadding(dp(c, 4), dp(c, 4), dp(c, 4), dp(c, 12)); wrap.addView(box);
+        present(wrap); hideSoon(6000);
+    }
     /** Open the folder with all the screenshots (Files app), or the gallery as a fallback. */
     static void openShots(Context c, Uri u) {
         Intent f = new Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("content://com.android.externalstorage.documents/document/primary%3APictures%2FScreenshots"), "vnd.android.document/directory")

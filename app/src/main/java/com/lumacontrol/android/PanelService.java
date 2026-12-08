@@ -288,8 +288,48 @@ public class PanelService extends AccessibilityService {
         } catch (Exception ignored) {}
         return false;
     }
+    // ---- TikTok › Lumina: tap «Compartir», then the Lumina icon (or «Más» › Lumina in Android's chooser) ----
+    void tiktokToLumina() {
+        AccessibilityNodeInfo r = getRootInActiveWindow();
+        AccessibilityNodeInfo share = r == null ? null : findNode(r, new String[]{"compartir", "share"}, true);
+        if (share == null) { Toast.makeText(this, "No encontré Compartir en TikTok", Toast.LENGTH_SHORT).show(); return; }
+        clickUp(share);
+        pollLumina(0, false);
+    }
+    private void pollLumina(int n, boolean opened) {
+        h.postDelayed(() -> {
+            AccessibilityNodeInfo r = getRootInActiveWindow();
+            AccessibilityNodeInfo lum = r == null ? null : findNode(r, new String[]{"lumina"}, false);
+            if (lum != null) { clickUp(lum); return; }
+            if (!opened && n >= 4 && r != null) {
+                AccessibilityNodeInfo more = findNode(r, new String[]{"más", "more", "otras apps", "other apps"}, false);
+                if (more != null) { clickUp(more); pollLumina(0, true); return; }
+            }
+            if (opened && r != null && n % 3 == 2) r.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
+            if (n < 14) pollLumina(n + 1, opened);
+            else Toast.makeText(this, "No encontré Lumina para compartir", Toast.LENGTH_SHORT).show();
+        }, 300);
+    }
+    private static AccessibilityNodeInfo findNode(AccessibilityNodeInfo n, String[] keys, boolean descOnly) {
+        if (n == null) return null;
+        String d = String.valueOf(n.getContentDescription()).toLowerCase(Locale.ROOT), t = String.valueOf(n.getText()).toLowerCase(Locale.ROOT);
+        for (String k : keys) if ((d.startsWith(k) || d.equals(k)) || (!descOnly && (t.equals(k) || t.startsWith(k + " ") || t.contains(k) && k.length() > 4))) if (n.isVisibleToUser()) return n;
+        for (int i = 0; i < n.getChildCount(); i++) { AccessibilityNodeInfo f = findNode(n.getChild(i), keys, descOnly); if (f != null) return f; }
+        return null;
+    }
+    private static void clickUp(AccessibilityNodeInfo n) {
+        for (AccessibilityNodeInfo x = n; x != null; x = x.getParent()) if (x.isClickable()) { x.performAction(AccessibilityNodeInfo.ACTION_CLICK); return; }
+    }
+
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
         if (e.getEventType() == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+            String cpk = e.getPackageName() == null ? "" : e.getPackageName().toString();
+            if (Arrays.asList(Extras.TIKTOK).contains(cpk)) {
+                String what = (e.getContentDescription() + " " + e.getText()).toLowerCase(Locale.ROOT);
+                android.util.Log.i("LumaTT", "click: " + what);
+                if ((what.contains("favorit") || what.contains("bookmark") || what.contains("guardar") || what.contains("añadir a"))
+                    && !what.contains("quitar") && !what.contains("remove") && !what.contains("eliminar")) Extras.tiktokSaved(cpk);
+            }
             if (Extras.pendingDel != null && e.getPackageName() != null && e.getPackageName().toString().startsWith("com.whatsapp"))
                 Extras.whatsappClick(e.getContentDescription() + " " + e.getText() + " " + (e.getSource() != null ? e.getSource().getViewIdResourceName() : ""));
             return;
