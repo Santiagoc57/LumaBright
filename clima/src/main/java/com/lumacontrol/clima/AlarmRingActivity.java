@@ -114,12 +114,16 @@ public class AlarmRingActivity extends Activity {
         root.addView(web, new LinearLayout.LayoutParams(dp(160), dp(90)));
         ((LinearLayout.LayoutParams) web.getLayoutParams()).topMargin = -dp(90);
         root.addView(new android.view.View(this), new LinearLayout.LayoutParams(1, 0, 1));
-        // Big "Posponer" pill and "desliza para detener", like the iPhone alarm.
-        TextView snooze = button("Posponer · 10 min", 0xffff9f43, 0xff1a1206, () -> { LumaAlarm.snooze(this, 10); finish(); });
-        snooze.setTextSize(19);
-        root.addView(snooze, new LinearLayout.LayoutParams(-1, dp(72)));
-        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, dp(72)); sl.topMargin = dp(14);
-        root.addView(slideToStop(), sl);
+        // Two pads: swipe UP on one to snooze or stop (no accidental taps).
+        LinearLayout pads = new LinearLayout(this);
+        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(0, dp(150), 1); pl.rightMargin = dp(7);
+        pads.addView(swipeUp("Posponer", "10 min", 0xffff9f43, 0xff1a1206, () -> { LumaAlarm.snooze(this, 10); finish(); }), pl);
+        LinearLayout.LayoutParams pr = new LinearLayout.LayoutParams(0, dp(150), 1); pr.leftMargin = dp(7);
+        pads.addView(swipeUp("Detener", "", 0xfff5f7f8, 0xff15191e, this::finish), pr);
+        root.addView(pads, new LinearLayout.LayoutParams(-1, -2));
+        TextView hint = new TextView(this); hint.setText("desliza hacia arriba"); hint.setTextColor(0xccffffff); hint.setTextSize(13); hint.setGravity(Gravity.CENTER);
+        hint.setShadowLayer(6, 0, 1, 0x80000000); hint.setPadding(0, dp(10), 0, 0);
+        root.addView(hint, new LinearLayout.LayoutParams(-1, -2));
         android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
         frame.addView(new SceneView(this), new android.widget.FrameLayout.LayoutParams(-1, -1));
         frame.addView(root, new android.widget.FrameLayout.LayoutParams(-1, -1));
@@ -216,6 +220,31 @@ public class AlarmRingActivity extends Activity {
         TextView tr = new TextView(this); tr.setText("🚗  Ver el tráfico ahora ›"); tr.setTextColor(0xff9fd3ff); tr.setTextSize(15.5f); tr.setPadding(0, dp(4), 0, dp(4));
         tr.setOnClickListener(v -> { try { startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("google.navigation:q=&mode=d")).setPackage("com.google.android.apps.maps")); } catch (Exception e) { try { startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com/maps/@?api=1&map_action=map&layer=traffic"))); } catch (Exception ignored) {} } });
         info.addView(tr);
+    }
+    /** A pad that follows the finger upward; past the threshold it fires, otherwise it springs back. */
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private android.view.View swipeUp(String title, String sub, int bg, int fg, Runnable r) {
+        LinearLayout v = new LinearLayout(this); v.setOrientation(LinearLayout.VERTICAL); v.setGravity(Gravity.CENTER);
+        GradientDrawable d = new GradientDrawable(); d.setColor(bg); d.setCornerRadius(dp(30)); v.setBackground(d);
+        TextView ar = new TextView(this); ar.setText("︿"); ar.setTextColor(fg); ar.setTextSize(26); ar.setGravity(Gravity.CENTER); v.addView(ar);
+        TextView t = new TextView(this); t.setText(title); t.setTextColor(fg); t.setTextSize(20); t.setTypeface(Typeface.DEFAULT_BOLD); t.setGravity(Gravity.CENTER); v.addView(t);
+        if (!sub.isEmpty()) { TextView s2 = new TextView(this); s2.setText(sub); s2.setTextColor(fg); s2.setAlpha(.7f); s2.setTextSize(14); s2.setGravity(Gravity.CENTER); v.addView(s2); }
+        ar.animate().translationY(-dp(6)).setDuration(700).withEndAction(new Runnable() { boolean up = true; public void run() { up = !up; ar.animate().translationY(up ? -dp(6) : 0).setDuration(700).withEndAction(this).start(); } }).start();
+        v.setOnTouchListener(new android.view.View.OnTouchListener() {
+            float sy; boolean done;
+            @Override public boolean onTouch(android.view.View x, android.view.MotionEvent e) {
+                switch (e.getActionMasked()) {
+                    case android.view.MotionEvent.ACTION_DOWN: sy = e.getRawY(); x.animate().cancel(); return true;
+                    case android.view.MotionEvent.ACTION_MOVE: { float dy = Math.min(0, e.getRawY() - sy); x.setTranslationY(dy); x.setAlpha(1f + dy / dp(400)); return true; }
+                    case android.view.MotionEvent.ACTION_UP: case android.view.MotionEvent.ACTION_CANCEL:
+                        if (!done && sy - e.getRawY() > dp(110)) { done = true; x.animate().translationY(-dp(600)).alpha(0).setDuration(200).withEndAction(r).start(); }
+                        else x.animate().translationY(0).alpha(1).setDuration(250).start();
+                        return true;
+                }
+                return false;
+            }
+        });
+        return v;
     }
     /** iPhone-style "slide to stop": drag the knob to the end to stop the alarm. */
     @android.annotation.SuppressLint("ClickableViewAccessibility")

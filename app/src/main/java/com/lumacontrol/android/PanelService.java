@@ -2538,10 +2538,10 @@ public class PanelService extends AccessibilityService {
     /** Grouping you decide: general rule (off / bursts / all of an app together) + per-app exceptions. */
     private boolean groups(String pkg) {
         if (prefs().getStringSet("noGroupApps", Collections.emptySet()).contains(pkg)) return false;
-        return prefs().getInt("groupMode", 1) != 0 || prefs().getStringSet("groupApps", Collections.emptySet()).contains(pkg);
+        return prefs().getInt("groupMode", 2) != 0 || prefs().getStringSet("groupApps", Collections.emptySet()).contains(pkg);
     }
     private boolean groupsAll(String pkg) {
-        return groups(pkg) && (prefs().getInt("groupMode", 1) == 2 || prefs().getStringSet("groupApps", Collections.emptySet()).contains(pkg));
+        return groups(pkg) && (prefs().getInt("groupMode", 2) == 2 || prefs().getStringSet("groupApps", Collections.emptySet()).contains(pkg));
     }
     private void setGroup(String pkg, boolean on) {
         Set<String> no = new HashSet<>(prefs().getStringSet("noGroupApps", Collections.emptySet()));

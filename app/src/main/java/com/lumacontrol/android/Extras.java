@@ -248,8 +248,8 @@ final class Extras {
         Runnable edit = () -> { hideCardNow(); c.startActivity(new Intent(c, ShotEditActivity.class).setData(u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK)); };
         String lum = lumina(c, "image/*");
         sheet(u, edit, new View[]{
-            lum == null ? null : round(R.drawable.ic_sh_spark, 0xff1d9e75, "Enviar a Lumina", v -> { hideCard(); share(c, u, "image/*", lum); }),
-            round(R.drawable.ic_sh_chat, 0xff25d366, "WhatsApp", v -> { hideCard(); deleteAfterSend(u); share(c, u, "image/*", whatsapp(c)); }),
+            lum == null ? null : appBtn(lum, R.drawable.ic_sh_spark, 0xff1d9e75, "Enviar a Lumina", v -> { hideCard(); share(c, u, "image/*", lum); }),
+            appBtn(whatsapp(c), R.drawable.ic_sh_chat, 0xff25d366, "WhatsApp", v -> { hideCard(); deleteAfterSend(u); share(c, u, "image/*", whatsapp(c)); }),
             round(R.drawable.ic_sh_folder, 0x33ffffff, "Capturas", v -> { hideCard(); openShots(c, u); })}, 7000);
     }
     /** Open the folder with all the screenshots (Files app), or the gallery as a fallback. */
@@ -285,8 +285,8 @@ final class Extras {
         Context c = S.svc; Uri u = vidUri(id);
         String lum = lumina(c, "video/*");
         sheet(u, null, new View[]{
-            lum == null ? null : round(R.drawable.ic_sh_spark, 0xff1d9e75, "Enviar a Lumina", v -> { hideCard(); share(c, u, "video/*", lum); }),
-            round(R.drawable.ic_sh_chat, 0xff25d366, "WhatsApp", v -> { hideCard(); share(c, u, "video/*", whatsapp(c)); }),
+            lum == null ? null : appBtn(lum, R.drawable.ic_sh_spark, 0xff1d9e75, "Enviar a Lumina", v -> { hideCard(); share(c, u, "video/*", lum); }),
+            appBtn(whatsapp(c), R.drawable.ic_sh_chat, 0xff25d366, "WhatsApp", v -> { hideCard(); share(c, u, "video/*", whatsapp(c)); }),
             round(R.drawable.ic_sh_share, 0x33ffffff, "Compartir", v -> { hideCard(); share(c, u, "video/*", null); })}, 10000);
     }
     /** iPhone-style card: thumbnail on the left (tap = edit), round icon buttons on the right. Swipe up to dismiss. */
@@ -302,6 +302,17 @@ final class Extras {
         box.addView(new View(c), new LinearLayout.LayoutParams(0, 1, 1));
         for (View b : btns) if (b != null) { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(c, 46), dp(c, 46)); p.leftMargin = dp(c, 10); box.addView(b, p); }
         present(box, true); hideSoon(ms);
+    }
+    /** The app's own launcher icon (WhatsApp, Lumina…), falling back to a coloured round icon. */
+    private static ImageView appBtn(String pkg, int fallback, int color, String what, View.OnClickListener l) {
+        Context c = S.svc;
+        android.graphics.drawable.Drawable d = null;
+        if (pkg != null) try { d = c.getPackageManager().getApplicationIcon(pkg); } catch (Exception ignored) {}
+        if (d == null) return round(fallback, color, what, l);
+        ImageView b = new ImageView(c); b.setImageDrawable(d); b.setScaleType(ImageView.ScaleType.FIT_CENTER); b.setContentDescription(what);
+        b.setClipToOutline(true); GradientDrawable g = new GradientDrawable(); g.setShape(GradientDrawable.OVAL); g.setColor(0); b.setBackground(g);
+        b.setOnClickListener(l);
+        return b;
     }
     private static ImageView round(int icon, int color, String what, View.OnClickListener l) {
         Context c = S.svc;
