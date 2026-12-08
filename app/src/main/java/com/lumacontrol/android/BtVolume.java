@@ -162,7 +162,7 @@ final class BtVolume {
             SharedPreferences p = prefs(c);
             switch (String.valueOf(i.getStringExtra("do"))) {
                 case "down": p.edit().putInt("btGain", Math.max(-30, gain(c) - 3)).apply(); break;
-                case "up": p.edit().putInt("btGain", Math.min(12, gain(c) + 3)).apply(); break;
+                case "up": p.edit().putInt("btGain", Math.max(gain(c), Math.min(0, gain(c) + 3))).apply(); break;  // from the notification it never boosts above normal
                 case "off": p.edit().putInt("btGain", 0).apply(); break;
             }
             if (on) { apply(); notifyNow(); }

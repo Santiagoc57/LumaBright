@@ -34,6 +34,7 @@ final class Extras {
         S = new AccessibilityServiceRef(); S.svc = s; S.wm = s.getSystemService(WindowManager.class);
         if (prefs(s).getBoolean("dimOn", false)) showDim();
         watchMedia();
+        S.h.post(nightTick);
         try { BtVolume.start(s); ThreeFinger.start(s); } catch (Exception ignored) {}
     }
     static void stop() {
@@ -42,6 +43,40 @@ final class Extras {
         removeDim(); hideCard();
         try { if (obs != null) S.svc.getContentResolver().unregisterContentObserver(obs); } catch (Exception ignored) {}
         obs = null; S = null;
+    }
+
+    // =============== automatic night mode ===============
+    // At «nightAt» the dimmer (dark + warm) turns on by itself; it turns off when the Luma Clima alarm is stopped,
+    // or at «dayAt» as a fallback. Only what the automation turned on is turned off by it.
+    private static final Runnable nightTick = new Runnable() { public void run() {
+        if (S == null) return;
+        try { nightCheck(S.svc); } catch (Exception ignored) {}
+        S.h.postDelayed(this, 60_000);
+    } };
+    static void nightCheck(Context c) {
+        SharedPreferences p = prefs(c);
+        if (!p.getBoolean("nightAuto", true)) return;
+        java.util.Calendar k = java.util.Calendar.getInstance();
+        int now = k.get(java.util.Calendar.HOUR_OF_DAY) * 60 + k.get(java.util.Calendar.MINUTE);
+        int night = p.getInt("nightAt", 22 * 60), day = p.getInt("dayAt", 8 * 60);
+        boolean isNight = night > day ? (now >= night || now < day) : (now >= night && now < day);
+        // One «night» per evening: keyed by the date the night started.
+        if (now < day) k.add(java.util.Calendar.DAY_OF_YEAR, -1);
+        String tag = k.get(java.util.Calendar.YEAR) + "-" + k.get(java.util.Calendar.DAY_OF_YEAR);
+        if (isNight && !tag.equals(p.getString("nightDone", ""))) {
+            p.edit().putString("nightDone", tag).putBoolean("nightAutoOn", true).apply();
+            if (!p.getBoolean("dimOn", false)) setDim(c, true);
+        } else if (!isNight && p.getBoolean("nightAutoOn", false)) morning(c);
+    }
+    /** Morning: the alarm was stopped (or it's «dayAt»): undo what the automation turned on. */
+    static void morning(Context c) {
+        SharedPreferences p = prefs(c);
+        if (!p.getBoolean("nightAutoOn", false)) return;
+        p.edit().putBoolean("nightAutoOn", false).apply();
+        if (p.getBoolean("dimOn", false)) setDim(c, false);
+    }
+    public static class MorningReceiver extends BroadcastReceiver {
+        @Override public void onReceive(Context c, Intent i) { morning(c); }
     }
 
     // =============== night dimmer ===============

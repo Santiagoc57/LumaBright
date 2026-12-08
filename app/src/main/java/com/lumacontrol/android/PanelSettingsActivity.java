@@ -91,6 +91,9 @@ public class PanelSettingsActivity extends Activity {
         sw(a, "Barra de brillo de Luma", null, "showBrightness", true);
         sw(a, "Volumen suave en audífonos Bluetooth", "Al conectarlos, baja (o sube) todo el audio para que el volumen sea cómodo; ajústalo desde la notificación", "btSoft", true);
         ch(a, "Ajuste para audífonos", null, "btGain", -12, new String[]{"Mucho más bajo (−24 dB)", "Más bajo (−18 dB)", "Bajo (−12 dB)", "Un poco bajo (−6 dB)", "Sin cambio", "Más alto (+6 dB)", "Mucho más alto (+12 dB)"}, new int[]{-24, -18, -12, -6, 0, 6, 12});
+        sw(a, "Modo noche automático", "El atenuador (oscuro y cálido) se enciende solo de noche y se apaga al detener la alarma de Luma Clima", "nightAuto", true);
+        ch(a, "Se enciende a las", null, "nightAt", 22 * 60, new String[]{"8:00 p. m.", "9:00 p. m.", "10:00 p. m.", "10:30 p. m.", "11:00 p. m.", "12:00 a. m."}, new int[]{20 * 60, 21 * 60, 22 * 60, 22 * 60 + 30, 23 * 60, 0});
+        ch(a, "Se apaga a más tardar", "Si no suena ninguna alarma", "dayAt", 8 * 60, new String[]{"6:00 a. m.", "7:00 a. m.", "8:00 a. m.", "9:00 a. m."}, new int[]{6 * 60, 7 * 60, 8 * 60, 9 * 60});
         sw(a, "Captura rápida (estilo Xiaomi)", "Al tomar una captura aparece arriba: recortar, compartir o borrar", "quickShot", true);
         sw(a, "Captura con 3 dedos", "Desliza 3 dedos hacia abajo (necesita Shizuku)", "threeShot", true);
         sw(a, "Compartir videos de TikTok", "Al descargar un video de TikTok te ofrece mandarlo por WhatsApp", "tiktokShare", true);
@@ -118,6 +121,7 @@ public class PanelSettingsActivity extends Activity {
         Cat r = cat("Resumen y limpieza", "Resumen programado, borrar viejas", R.drawable.qs_history);
         sec = "Resumen programado";
         info(r, "Las apps del resumen no salen al momento en el panel: se juntan en una tarjeta «Resumen» a las horas elegidas. (Android puede seguir sonando; silencia esas apps en Ajustes de Android si quieres calma total.)");
+        sw(r, "Guardar hasta la hora del resumen", "Las notificaciones de estas apps no interrumpen: desaparecen y vuelven juntas a la hora del resumen", "summaryHold", true);
         page(r, "Apps del resumen", "Tiendas, redes, promociones…", pg -> appsPage(pg, "summaryApps", "Apps del resumen"));
         chS(r, "Horas del resumen", null, "summaryTimes", "8,18",
             new String[]{"8:00 y 18:00", "7:00, 12:00 y 19:00", "9:00", "13:00", "20:00", "9:00 y 21:00"},

@@ -119,7 +119,10 @@ public class AlarmRingActivity extends Activity {
         LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(0, dp(150), 1); pl.rightMargin = dp(7);
         pads.addView(swipeUp("Posponer", "10 min", 0xffff9f43, 0xff1a1206, () -> { LumaAlarm.snooze(this, 10); finish(); }), pl);
         LinearLayout.LayoutParams pr = new LinearLayout.LayoutParams(0, dp(150), 1); pr.leftMargin = dp(7);
-        pads.addView(swipeUp("Detener", "", 0xfff5f7f8, 0xff15191e, this::finish), pr);
+        pads.addView(swipeUp("Detener", "", 0xfff5f7f8, 0xff15191e, () -> {
+            // Good morning: Luma Control turns off the automatic night mode.
+            try { sendBroadcast(new android.content.Intent("com.lumacontrol.android.MORNING").setPackage("com.lumacontrol.android")); } catch (Exception ignored) {}
+            finish(); }), pr);
         root.addView(pads, new LinearLayout.LayoutParams(-1, -2));
         TextView hint = new TextView(this); hint.setText("desliza hacia arriba"); hint.setTextColor(0xccffffff); hint.setTextSize(13); hint.setGravity(Gravity.CENTER);
         hint.setShadowLayer(6, 0, 1, 0x80000000); hint.setPadding(0, dp(10), 0, 0);

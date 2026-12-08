@@ -12,6 +12,7 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Only apps signed with the Luma key (Luma Control) may hand over the alarm. -->
     <permission android:name="com.lumacontrol.clima.permission.IMPORT_ALARM" android:protectionLevel="signature" />
+    <queries><package android:name="com.lumacontrol.android"/></queries>
     <application android:theme="@style/AppTheme" android:label="Luma Clima" android:icon="@drawable/ic_cloud" android:allowBackup="false" android:supportsRtl="true">
         <activity android:name=".WeatherActivity" android:exported="true" android:label="Luma Clima">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>

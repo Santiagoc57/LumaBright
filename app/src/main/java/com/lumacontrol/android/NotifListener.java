@@ -16,10 +16,30 @@ public class NotifListener extends NotificationListenerService {
     @Override public void onListenerDisconnected() { instance = null; }
     private long lastClean;
     @Override public void onNotificationPosted(StatusBarNotification sbn) {
+        if (holdForSummary(sbn)) return;
         record(this, sbn);
         if (System.currentTimeMillis() - lastClean > 10 * 60_000L) { lastClean = System.currentTimeMillis(); autoClean(this); }
         PanelService.changed();
         PanelService.islandChanged();
+    }
+
+    /** Summary apps (Zapia, shops, promos…): the notification is put away until the next summary hour and comes back then. */
+    private boolean holdForSummary(StatusBarNotification s) {
+        android.content.SharedPreferences p = getSharedPreferences(BrightnessService.PREF, MODE_PRIVATE);
+        if (!p.getBoolean("summarySeeded", false)) {
+            java.util.Set<String> m = new java.util.HashSet<>(p.getStringSet("summaryApps", java.util.Collections.emptySet()));
+            for (String pk : new String[]{"com.brainlogic.zapia", "com.alibaba.aliexpresshd", "com.exito.appcompania", "com.mercadolibre", "com.einnovation.temu", "com.shein.android"})
+                try { getPackageManager().getPackageInfo(pk, 0); m.add(pk); } catch (Exception ignored) {}
+            p.edit().putStringSet("summaryApps", m).putBoolean("summarySeeded", true).apply();
+        }
+        if (!p.getBoolean("summaryHold", true) || !p.getStringSet("summaryApps", java.util.Collections.emptySet()).contains(s.getPackageName())) return false;
+        android.app.Notification n = s.getNotification();
+        if (!s.isClearable() || (n.flags & (android.app.Notification.FLAG_ONGOING_EVENT | android.app.Notification.FLAG_GROUP_SUMMARY)) != 0) return false;
+        long[] slot = PanelService.summarySlots(p);
+        long wait = slot[1] - System.currentTimeMillis();
+        // Already returned from a previous hold (posted around the summary hour): let it through.
+        if (System.currentTimeMillis() - slot[0] < 2 * 60_000L || wait <= 0 || wait == Long.MAX_VALUE) return false;
+        try { snoozeNotification(s.getKey(), wait); return true; } catch (Exception e) { return false; }
     }
 
     /** Clears old notifications of non-important apps after the chosen hours (3 h by default). */
