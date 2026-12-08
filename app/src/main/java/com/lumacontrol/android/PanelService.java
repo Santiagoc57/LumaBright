@@ -288,6 +288,7 @@ public class PanelService extends AccessibilityService {
         } catch (Exception ignored) {}
         return false;
     }
+    private final Map<String, Long> ttCounts = new HashMap<>(); private String ttBookmarkId = "~";
     // ---- TikTok › Lumina: tap «Compartir», then the Lumina icon (or «Más» › Lumina in Android's chooser) ----
     void tiktokToLumina() {
         AccessibilityNodeInfo r = getRootInActiveWindow();
@@ -325,10 +326,23 @@ public class PanelService extends AccessibilityService {
         if (e.getEventType() == AccessibilityEvent.TYPE_VIEW_CLICKED) {
             String cpk = e.getPackageName() == null ? "" : e.getPackageName().toString();
             if (Arrays.asList(Extras.TIKTOK).contains(cpk)) {
-                String what = (e.getContentDescription() + " " + e.getText()).toLowerCase(Locale.ROOT);
-                android.util.Log.i("LumaTT", "click: " + what);
-                if ((what.contains("favorit") || what.contains("bookmark") || what.contains("guardar") || what.contains("añadir a"))
-                    && !what.contains("quitar") && !what.contains("remove") && !what.contains("eliminar")) Extras.tiktokSaved(cpk);
+                StringBuilder sb = new StringBuilder(e.getContentDescription() + " " + e.getText());
+                AccessibilityNodeInfo src = e.getSource(); String vid = "";
+                for (AccessibilityNodeInfo x = src; x != null && sb.length() < 400; x = x.getParent()) {
+                    if (x == src) vid = String.valueOf(x.getViewIdResourceName());
+                    sb.append(" | ").append(x.getContentDescription()).append(" ").append(x.isSelected() ? "[sel]" : "");
+                    if (x != src && x.getChildCount() > 4) break;
+                }
+                String what = sb.toString().toLowerCase(Locale.ROOT);
+                android.util.Log.i("LumaTT", "click " + vid + ": " + what);
+                // The bookmark shows its count («4233» → «4234»): +1 on the same button = just saved.
+                String num = String.valueOf(e.getText()).replaceAll("[^0-9]", "");
+                boolean plusOne = false;
+                if (!num.isEmpty() && num.length() < 12) { long v = Long.parseLong(num); Long prev = ttCounts.put(vid, v); plusOne = prev != null && v == prev + 1 && ttBookmarkId.equals(vid); }
+                boolean saveWord = (what.contains("favorit") || what.contains("bookmark") || what.contains("guardad") || what.contains("guardar"))
+                    && !what.contains("quitar") && !what.contains("remove") && !what.contains("eliminar");
+                if (saveWord && !num.isEmpty()) ttBookmarkId = vid;
+                if (saveWord || plusOne) Extras.tiktokSaved(cpk);
             }
             if (Extras.pendingDel != null && e.getPackageName() != null && e.getPackageName().toString().startsWith("com.whatsapp"))
                 Extras.whatsappClick(e.getContentDescription() + " " + e.getText() + " " + (e.getSource() != null ? e.getSource().getViewIdResourceName() : ""));
