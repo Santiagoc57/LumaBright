@@ -1,0 +1,867 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+  <Document>
+    <name>Cámaras de Fotodetección</name>
+    <description>Observe las cámaras de fotodetección ubicadas en la ciudad de Medellín.</description>
+    <Style id="icon-503-DB4436-normal">
+      <IconStyle>
+        <color>ff3644db</color>
+        <scale>1.1</scale>
+        <Icon>
+          <href>https://www.gstatic.com/mapspro/images/stock/503-wht-blank_maps.png</href>
+        </Icon>
+        <hotSpot x="16" xunits="pixels" y="32" yunits="insetPixels"/>
+      </IconStyle>
+      <LabelStyle>
+        <scale>0</scale>
+      </LabelStyle>
+    </Style>
+    <Style id="icon-503-DB4436-highlight">
+      <IconStyle>
+        <color>ff3644db</color>
+        <scale>1.1</scale>
+        <Icon>
+          <href>https://www.gstatic.com/mapspro/images/stock/503-wht-blank_maps.png</href>
+        </Icon>
+        <hotSpot x="16" xunits="pixels" y="32" yunits="insetPixels"/>
+      </IconStyle>
+      <LabelStyle>
+        <scale>1.1</scale>
+      </LabelStyle>
+    </Style>
+    <StyleMap id="icon-503-DB4436">
+      <Pair>
+        <key>normal</key>
+        <styleUrl>#icon-503-DB4436-normal</styleUrl>
+      </Pair>
+      <Pair>
+        <key>highlight</key>
+        <styleUrl>#icon-503-DB4436-highlight</styleUrl>
+      </Pair>
+    </StyleMap>
+    <Folder>
+      <name>Untitled layer</name>
+      <Placemark>
+        <name>CFD Servientrega ( Cra 49 x Cll 18)</name>
+        <description>CFD Servientrega ( Cra 49 x Cll 18) (Activa)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.576936,6.220247,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Mall Campestre ( Cra 34 x Cll 16 A Sur)</name>
+        <description>Ubicación en Carrera 34 con Calle 16A Sur - Mall Campestre (Inactiva)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.570048,6.185881,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Castilla ( Cll 89 x Cra 65)</name>
+        <description>Ubicación CFD Castilla ( Cll 89 x Cra 65) (Inactiva)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.572288,6.282125,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Cementerio Universal ( Cra 65 x Cll 80)</name>
+        <description>Ubicación CFD Cementerio Universal ( Cra 65 x Cll 80) (activa)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.5734948,6.276414,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Transito Medellín - Regional Norte ( Cra 64 x Cll 72)</name>
+        <description>CFD Transito Medellín - Regional Norte ( Cra 64 x Cll 72) (Inactiva)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.5715926,6.269774,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Hospital San Vicente ( Cra 51 x Cll 64)</name>
+        <description>Ubicación en Carrera 51 por Calle 64 (Hospital San Vicente) (Inactiva)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.564437,6.26146,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Bulerías ( Diag 74B x Cll 32F)</name>
+        <description>CFD Bulerías ( Diag 74B x Cll 32F)  (Inactiva)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.590723,6.238589,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Simón Bolívar ( Cll 35 x Cra 84)</name>
+        <description>CFD Simón Bolívar ( Cll 35 x Cra 84) (Inactiva)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.6066231,6.2443903,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Estación Metro Estadio ( Cra 70 x Cll 47 D)</name>
+        <description>CFD Estación Metro Estadio ( Cra 70 x Cll 47 D)  (Inactiva)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.587901,6.253189,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Teatro América ( Cll 44 x Cra 78)</name>
+        <description>CFD Teatro América ( Cll 44 x Cra 78) (Inactiva)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.596988,6.250171,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Colombia x Tenerife (Láser) ( Cll 50 x Cra 55)</name>
+        <description>Ubicación CFD Colombia x Tenerife (Láser) ( Cll 50 x Cra 55) (Inactiva)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.5717544,6.2513387,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Tenerífe - Autónoma (Cra 55 x Cll 49)</name>
+        <description>CFD Tenerífe - Autónoma (Cra 55 x Cll 49) (Inactiva)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.5727036,6.2504293,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Alpujarra ( Cll 44 x Cra 53 A)</name>
+        <description>CFD Alpujarra ( Cll 44 x Cra 53 A) (Inactiva)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.573117,6.245766,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Alpujarra -R ( Cll 44 x Cra 53 )</name>
+        <description>CFD Alpujarra ( Cll 44 x Cra 53 ) (Activa)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.5734009,6.245686,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD La Mota ( Av 80 x Cra 76)</name>
+        <description>Avenida 80 por Carrera 76 (La Mota) (Activa)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.59922,6.218442,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Metroplus Belén ( Cra 76 x Cll 30)</name>
+        <description>Ubicación por Carrera 76 por Calle 30 - Metroplus Belén (Inactiva)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.5962884,6.231144,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Fábrica de Licores ( Cll 12Sur x Cra 50FF)</name>
+        <description>Ubicación en Calle 12 Sur por Carrera 50FF, Fábrica de Licores - Sentido Norte - Sur (Inactiva)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.585278,6.19647,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Tugo ( Cra 49 x Cll 17 Sur)</name>
+        <description><![CDATA[<img src="https://mymaps.usercontent.google.com/hostedimage/m/*/3ABkJAZgK2Dwk9NoVf29Z8kV9TmpNXDDX54nnhEgpBLYzrKaQbeAH525laOPneJ0ncXjV7yDdB2ImP1K0hk3i4l8TTlUng9mXx6gszYrAS8499D8vWmDPhZIUAxM1mgw9wLb1sW8m7auVOxiKz6fPv4S85ftBPNZJT4gylIQ7wJKgD-rkIaFyZjjZ10GeMFM6Ej84c5yh74cX0U_qKCuGbvDieWIxTmwoYHy1GrGUkpHKXHkpTHAk?fife=s16383" height="200" width="auto" /><br><br>CFD Tugo ( Cra 49 x Cll 17 Sur) (Activa)]]></description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <ExtendedData>
+          <Data name="gx_media_links">
+            <value>https://mymaps.usercontent.google.com/hostedimage/m/*/3ABkJAZgK2Dwk9NoVf29Z8kV9TmpNXDDX54nnhEgpBLYzrKaQbeAH525laOPneJ0ncXjV7yDdB2ImP1K0hk3i4l8TTlUng9mXx6gszYrAS8499D8vWmDPhZIUAxM1mgw9wLb1sW8m7auVOxiKz6fPv4S85ftBPNZJT4gylIQ7wJKgD-rkIaFyZjjZ10GeMFM6Ej84c5yh74cX0U_qKCuGbvDieWIxTmwoYHy1GrGUkpHKXHkpTHAk?fife=s16383</value>
+          </Data>
+        </ExtendedData>
+        <Point>
+          <coordinates>
+            -75.583143,6.188513,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Parque del Poblado ( Cra 43 A x Cll 9)</name>
+        <description>CFD Parque del Poblado ( Cra 43 A x Cll 9) (Activa)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.570815,6.209794,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Monterrey ( Cll 10 x Cra 48)</name>
+        <description>CFD Monterrey ( Cll 10 x Cra 48) (Inactiva)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.576593,6.212981,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Exposiciones ( Cll 37 x Cra 51)</name>
+        <description>CFD Exposiciones ( Cll 37 x Cra 51) (Activa)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.573256,6.238386,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Carrefour Apolo - Puente 4 Sur ( Cra 50 x Cll 4 Sur)</name>
+        <description>Ubicación CFD Carrefour Apolo - Puente 4 Sur ( Cra 50 x Cll 4 Sur) (Activa)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.580037,6.202955,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Regional Bomberos Caribe ( Cra 64 x Cll 76)</name>
+        <description>CFD Regional Bomberos Caribe ( Cra 64 x Cll 76). (Inactiva)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.570681,6.274135,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Estación Metro Tricentenario ( Cra 63 x Cll 94 A)</name>
+        <description>CFD Estación Metro Tricentenario ( Cra 63 x Cll 94 A) (Inactiva)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.564909,6.2906222,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD La Iguana ( Cll 55 x Cra 67B)</name>
+        <description>Calle 55 por Carrera 67 B - Sentido Occidente - Oriente (Inactiva)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.5828127,6.2598388,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Vía Túnel de Occidente - Occ / Ori ( Km 7 Tramo +300)</name>
+        <description>CFD Vía Túnel de Occidente - Occ / Ori ( Km 7 Tramo +300) (Activa)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.6377792,6.2754147,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Vía Túnel de Occidente - Ori / Occ ( Km 7 Tramo +300)</name>
+        <description>CFD Vía Túnel de Occidente - Ori / Occ ( Km 7 Tramo +300) (Activa)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.6377429,6.2752502,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Aeroparque Juan Pablo II ( Cra 70 x Cll 19)</name>
+        <description>Carrera 70 por Calle 19 - Sentido Sur -Norte (Activa)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.5919993,6.2226798,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Tugo II ( Cra 49 x Cll 17 A Sur)</name>
+        <description>CFD Tugo II ( Cra 49 x Cll 17 A Sur) (inactiva)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.5826706,6.1897023,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Av. Bolivariana x La 65 ( Cra 66B x Cra 65)</name>
+        <description>CFD Av. Bolivariana x La 65 ( Cra 66B x Cra 65) (Inactiva)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.583918,6.245184,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Deprimido de la 33 ( Deprimido Cll 33 – Ori/Occ)</name>
+        <description>CFD Deprimido de la 33 ( Deprimido Cll 33 – Ori/Occ) (Inactiva)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.589314,6.239238,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Puente 4 sur (Cra 48 x Cll 4Sur)</name>
+        <description>CFD Puente 4 sur (Cra 48 x Cll 4Sur)  (Inactiva)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.5772,6.2029,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD San Juan x La 65 (Cll 44 x Cra 65)</name>
+        <description>CFD San Juan x La 65 (Cll 44 x Cra 65)  (Inactiva)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.5833,6.2482,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Vía Tunel de Occidente Km 4,1 - Occ/Ori </name>
+        <description>CFD Vía Tuenl de Occidente Km 4,1 - Occ/Ori (Inactiva)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.6061,6.2767,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>Radar Aguacatala ( Cra 48 x Cll 10Sur)</name>
+        <description><![CDATA[<img src="https://mymaps.usercontent.google.com/hostedimage/m/*/3ABkJAZhqgo5fHIMKoyS1L51gOt_AwDClFtdUPYzQIPchiciXZGfIAouumRXXMoUSjU3FNjgz41F_OAKMj6sFtsww1rvtukWBzgaejqV57dkBt2Kaxeg-QQQ3jvY6VLnUeHzuu6G0uYH7S1UI65X-1OfpL-4E1ek5oneiB00MV7w0cO3CtjKvkJEbuQo0ZdVs8uBwKQKnWYIvv0SVx8Z6Qvy-LvXno_q5MDr7WLF3rUxA6Cgfh76d?fife=s16383" height="200" width="auto" /><br><br>Radar Aguacatala ( Cra 48 x Cll 10Sur)]]></description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <ExtendedData>
+          <Data name="gx_media_links">
+            <value>https://mymaps.usercontent.google.com/hostedimage/m/*/3ABkJAZhqgo5fHIMKoyS1L51gOt_AwDClFtdUPYzQIPchiciXZGfIAouumRXXMoUSjU3FNjgz41F_OAKMj6sFtsww1rvtukWBzgaejqV57dkBt2Kaxeg-QQQ3jvY6VLnUeHzuu6G0uYH7S1UI65X-1OfpL-4E1ek5oneiB00MV7w0cO3CtjKvkJEbuQo0ZdVs8uBwKQKnWYIvv0SVx8Z6Qvy-LvXno_q5MDr7WLF3rUxA6Cgfh76d?fife=s16383</value>
+          </Data>
+        </ExtendedData>
+        <Point>
+          <coordinates>
+            -75.578542,6.1967645,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>Radar La Visitación ( Cra 32 x Cll 5 Sur)</name>
+        <description>Radar La Visitación ( Cra 32 x Cll 5 Sur)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.5660033,6.1956441,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>Radar Politécnico JIC ( Cra 48 x Cll 7)</name>
+        <description>Radar Politécnico JIC ( Cra 48 x Cll 7)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.576476,6.2102584,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>Radar Punto Clave ( Cra 48 x Cll 29)</name>
+        <description>Radar Punto Clave ( Cra 48 x Cll 29)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.5745795,6.2307335,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>Radar Ivesur (puente Guayabal) ( Cra 52 x Cll 6 Sur)</name>
+        <description>Radar Ivesur (puente Guayabal) ( Cra 52 x Cll 6 Sur)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.587151,6.2044014,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>Radar Aeroparque ( Cra 70 x Cll 25)</name>
+        <description>Radar Aeroparque ( Cra 70 x Cll 25)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.5914611,6.225879,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>Radar Terminal Sur ( Cra 65 x Cll 8B)</name>
+        <description>Radar Terminal Sur ( Cra 65 x Cll 8B)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.5863262,6.2154328,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>Radar Las Américas (La Motta) ( Diag 75B x Cll 2A)</name>
+        <description><![CDATA[<img src="https://mymaps.usercontent.google.com/hostedimage/m/*/3ABkJAZhjvSqFlTXBxKDhNSdbkjWYGmQzoiBp55eRA11GiE2PJNPHIHnmOh6WwhoVP0hDq1cAoTVDpAbcrWLyfZR9YYKlpP0jY9mNEbg79Y2S9Eosmb49qp97bzXRhjGqf35L6GUAxfET7HUpxy2CKOQVW-k0miHujnsoYDGPnlZCvwmzxEJQRVarJng_2k1wcP9AWn3VLrG4lWqJg5ISqqJdBUvtFD4Wy_jJqXGJKptVnMXKHhdd?fife=s16383" height="200" width="auto" /><br><br>Ubicación: Radar Las Américas (La Motta) ( Diag 75B x Cll 2A)]]></description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <ExtendedData>
+          <Data name="gx_media_links">
+            <value>https://mymaps.usercontent.google.com/hostedimage/m/*/3ABkJAZhjvSqFlTXBxKDhNSdbkjWYGmQzoiBp55eRA11GiE2PJNPHIHnmOh6WwhoVP0hDq1cAoTVDpAbcrWLyfZR9YYKlpP0jY9mNEbg79Y2S9Eosmb49qp97bzXRhjGqf35L6GUAxfET7HUpxy2CKOQVW-k0miHujnsoYDGPnlZCvwmzxEJQRVarJng_2k1wcP9AWn3VLrG4lWqJg5ISqqJdBUvtFD4Wy_jJqXGJKptVnMXKHhdd?fife=s16383</value>
+          </Data>
+        </ExtendedData>
+        <Point>
+          <coordinates>
+            -75.5963621,6.2134783,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>Radar CC Florida ( Cra 65 x Cll 71)</name>
+        <description>Ubicación: Cra.65 con Cl.71</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.57549,6.2716778,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>Radar UNAL ( Cra 65 x Cll 59A)</name>
+        <description>Radar UNAL ( Cra 65 x Cll 59A)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.5783641,6.2641065,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>Radar Proenvases ( Cra 64 C x Cal 97A)</name>
+        <description>Radar Proenvases ( Cra 64 C x Cal 97A)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.5684205,6.2921519,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD - Triada Receptora (Láser) - Calle 38 x Carrera 52</name>
+        <description>CFD - Triada Receptora (Láser) - Calle 38 x Carrera 52 (Inactiva)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.5734594,6.2392401,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD - 10 hotel - Calle 10 A x Carrera 36</name>
+        <description>CFD - 10 hotel - Calle 10 A x Carrera 36 (Inactiva)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.56575,6.2097039,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD - Argos - Carrera 50 x Calle 14 </name>
+        <description>CFD - Argos - Carrera 50 x Calle 14 (Inactiva)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.5775317,6.2196286,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>Radar La Macarena (Autopista Sur x Calle 44A)</name>
+        <description>Radar La Macarena</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.5801,6.2498,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>Radar Terminal del Norte l (Puente del Mico Avenida del Rio x Cll 77)</name>
+        <description>Radar Terminal del Norte l (Puente del Mico Avenida del Rio x Cll 77)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.57,6.2771,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>Radar Terminal del norte II (Av del rio por Cll 77)</name>
+        <description>Radar Terminal del norte II (Av del rio por Cll 77)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.5703,6.2761,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Mondongos</name>
+        <description>Cl 10 por Cr 40 sentido occidente - oriente</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.568393,6.209746,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Éxito del Poblado</name>
+        <description>Cl 10 por Cr 43F calzada norte, sentido occidente-oriente</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.574997,6.212694,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Premium Plaza</name>
+        <description>CL 29 por Cr 44 calzada norte, sentido oriente - occidente</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.57109,6.228898,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Los Almendros</name>
+        <description>Cll33 por Cr 76 calzada sur, sentido occidente - oriente</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.597072,6.238947,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Éxito de la 70</name>
+        <description>Cl 44 por Cr 70 calzada sur, sentido occidente - oriente</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.589174,6.24928,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Palos Verdes</name>
+        <description>Cl 66/Cl 67 por Carrera 45 calzada sur, sentido occidente - oriente</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.556563,6.261714,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Carnevale</name>
+        <description>Cr 43A por Cl 31 calzada occidental, sentido norte - sur</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.57006,6.231547,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Palo x Huevo</name>
+        <description>Cr 45 por Cl 46 calzada oriental, sentido sur - norte</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.566521,6.244673,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Bomba Esso - Las Vegas</name>
+        <description>Cr 48 por Cl 16A calzada occidental, sentido norte - sur</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.575846,6.218205,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Turantioquia</name>
+        <description>Car 48 por Cl 58 sentido norte - sur</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.562689,6.255434,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Guayabal</name>
+        <description>Cr 52 por Cl 12 Sur calzada oriental, sentido sur - norte</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.58997,6.197346,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Cristo Rey S-N</name>
+        <description>Cr52 por Cl 2 Sur calzada oriental, sentido sur - norte</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.586144,6.206407,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Cristo Rey N-S</name>
+        <description>Cr 52 por Cl 2 Sur, calzada occidental, sentido norte - sur</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.58608,6.207168,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Campos de paz</name>
+        <description>Avenida 80 por Carrera 65 calzada oriental, sentido sur - norte</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.589147,6.207326,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Barrio Antioquia</name>
+        <description>Cr 65 por Cl 25 calzada oriental, sentido sur - norte</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.583637,6.226311,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Parque Juanes</name>
+        <description>Cr 65 por Cl 95 calzada occidental, sentido norte - sur</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.570145,6.2897,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Mediterráneo</name>
+        <description>Avenida 80 por Cl 55 calzada oriental, sentido sur - norte</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.595306,6.269188,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Doña María</name>
+        <description>Avenida 80 por Cl 76 calzada occidental, sentido norte - sur</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.589245,6.277602,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Fátima</name>
+        <description>Calle 30 por Carrera 66B calzada norte, sentido oriente - occidente</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.586986,6.231884,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Don Quijote</name>
+        <description>Avenida 80 por Calle 35 calzada occidental, sentido norte - sur</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.602869,6.243754,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Chuscalito las palmas
+(Cr 22 por Cl 16 calzada sur)</name>
+        <description>Cr 22 por Cl 16 calzada sur, sentido norte - sur</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.552547,6.215941,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Sauces(Cl 50 por Cr 65)</name>
+        <description>Cl 50 por Cr 65 calzada sur, sentido occidente - oriente</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.581439,6.256153,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Minorista(Cl 57 por Cr 57, sentido norte - sur )</name>
+        <description>Cl 57 por Cr 57, sentido norte - sur (CAI Minorista)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.572341,6.258198,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Transversal Superior(Cr 25 por Cl 9A Sur sentido sur - norte)
+</name>
+        <description>Cr 25 por Cl 9A Sur sentido sur - norte</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.56084,6.189708,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Las Palmas(Cr 38 por Cl 19 calzada occidental, sentido norte - sur)
+</name>
+        <description>Cr 38 por Cl 19 calzada occidental, sentido norte - sur</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.565254,6.222488,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Aeroparque Juan Pablo II N-S
+</name>
+        <description>Cr 70 por Cl 19 calzada occidental, sentido norte - sur</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.59194,6.223103,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Bodegas Olaya(Av. Guayabal)
+</name>
+        <description>Av. Guayabal (vía arteria) por Cl 17 calzada oriental, sentido sur - norte</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.580229,6.22011,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Zoologico Santa Fe(Avenida Guayabal calzada occidental (vía arteria))
+</name>
+        <description>Avenida Guayabal calzada occidental (vía arteria) por Cl 20 , sentido norte - sur</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.5796,6.2224,0
+          </coordinates>
+        </Point>
+      </Placemark>
+      <Placemark>
+        <name>CFD Motomarina ( Cll 50 x Cra 65)</name>
+        <description>CFD Motomarina ( Cll 50 x Cra 65) (Activa)</description>
+        <styleUrl>#icon-503-DB4436</styleUrl>
+        <Point>
+          <coordinates>
+            -75.580725,6.255948,0
+          </coordinates>
+        </Point>
+      </Placemark>
+    </Folder>
+  </Document>
+</kml>

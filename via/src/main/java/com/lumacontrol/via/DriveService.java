@@ -1,0 +1,223 @@
+package com.lumacontrol.via;
+
+import android.app.*;
+import android.content.*;
+import android.location.*;
+import android.media.*;
+import android.os.*;
+import android.speech.tts.TextToSpeech;
+import java.util.*;
+
+/**
+ * Driving mode: follows the GPS, looks only at cameras ahead of you and in your direction,
+ * and speaks at ~1 km and ~300 m (ducking Google Maps for a moment). Also warns if you're over the limit near one.
+ */
+public class DriveService extends Service implements LocationListener, TextToSpeech.OnInitListener {
+    static volatile boolean running;
+    static volatile Location last;
+    static final String STOP = "stop", ADD = "add";
+    private static final String CH = "drive", CH_ALERT = "alert";
+
+    private LocationManager lm;
+    private TextToSpeech tts; private boolean ttsReady;
+    private AudioManager am; private AudioFocusRequest focus;
+    private ToneGenerator tone;
+    private final Map<String, Integer> stage = new HashMap<>();   // 1 = far warning said, 2 = near warning said, 3 = passed
+    private final Map<String, Float> minDist = new HashMap<>();
+    private final Set<String> overWarned = new HashSet<>();
+    private long startedAt; private int passed, overCount; private float maxKmh; private double km; private Location prev;
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private String lastNote = "";
+
+    static void start(Context c) {
+        Intent i = new Intent(c, DriveService.class);
+        if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
+    }
+    static void stop(Context c) { c.startService(new Intent(c, DriveService.class).setAction(STOP)); }
+
+    @Override public IBinder onBind(Intent i) { return null; }
+
+    @Override public void onCreate() {
+        super.onCreate();
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        nm.createNotificationChannel(new NotificationChannel(CH, "Modo manejo", NotificationManager.IMPORTANCE_LOW));
+        NotificationChannel a = new NotificationChannel(CH_ALERT, "Cámara cerca", NotificationManager.IMPORTANCE_HIGH);
+        a.setSound(null, null); a.enableVibration(true); nm.createNotificationChannel(a);
+        am = getSystemService(AudioManager.class);
+        tts = new TextToSpeech(this, this);
+        try { tone = new ToneGenerator(AudioManager.STREAM_NOTIFICATION, 90); } catch (Exception ignored) {}
+    }
+
+    @Override public int onStartCommand(Intent i, int flags, int id) {
+        String act = i == null ? null : i.getAction();
+        if (STOP.equals(act)) { finish(); return START_NOT_STICKY; }
+        if (ADD.equals(act)) { addHere(); return START_STICKY; }
+        if (Build.VERSION.SDK_INT >= 29) startForeground(1, note("Buscando GPS…", null), android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
+        else startForeground(1, note("Buscando GPS…", null));
+        if (!running) {
+            running = true; startedAt = System.currentTimeMillis();
+            lm = getSystemService(LocationManager.class);
+            try { lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0, this, Looper.getMainLooper()); }
+            catch (SecurityException e) { notifyText("Luma Vía necesita permiso de ubicación"); finish(); return START_NOT_STICKY; }
+            DriveTile.refresh(this);
+            // Weekly refresh of the official list.
+            if (System.currentTimeMillis() - Cams.prefs(this).getLong("updated", 0) > 7 * 86400_000L) new Thread(() -> Cams.update(this)).start();
+        }
+        return START_STICKY;
+    }
+
+    @Override public void onInit(int status) {
+        if (status != TextToSpeech.SUCCESS) return;
+        tts.setLanguage(new Locale("es", "CO"));
+        tts.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+        tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+            @Override public void onStart(String u) {}
+            @Override public void onDone(String u) { release(); }
+            @Override public void onError(String u) { release(); }
+        });
+        ttsReady = true;
+        if (Cams.prefs(this).getBoolean("hello", true)) say("Luma Vía activo. Te aviso de las cámaras.");
+    }
+
+    private SharedPreferences p() { return Cams.prefs(this); }
+
+    @Override public void onLocationChanged(Location l) {
+        last = l;
+        if (prev != null) km += prev.distanceTo(l) / 1000.0;
+        prev = l;
+        float kmh = l.hasSpeed() ? l.getSpeed() * 3.6f : 0;
+        if (kmh > maxKmh && kmh < 200) maxKmh = kmh;
+        boolean moving = l.hasSpeed() && l.getSpeed() > 2.5f && l.hasBearing();
+        float hd = l.getBearing();
+        int far = p().getInt("far", 1000), near = 300;
+        boolean inactive = p().getBoolean("inactive", false);
+        int defLimit = p().getInt("limit", 50);
+
+        Cams.Cam next = null; float nextD = Float.MAX_VALUE;
+        float[] r = new float[2];
+        for (Cams.Cam k : Cams.all(this)) {
+            if (!k.active && !inactive) continue;
+            Location.distanceBetween(l.getLatitude(), l.getLongitude(), k.lat, k.lon, r);
+            float d = r[0], toCam = r[1];
+            if (d > far + 600) { if (stage.containsKey(k.id) && d > far + 800) { stage.remove(k.id); minDist.remove(k.id); overWarned.remove(k.id); } continue; }
+            Float md = minDist.get(k.id);
+            if (md == null || d < md) minDist.put(k.id, d);
+            int st = stage.containsKey(k.id) ? stage.get(k.id) : 0;
+            // Passed it: we got close and now it's falling behind.
+            if (md != null && md < 120 && d > md + 60 && st < 3) { stage.put(k.id, 3); if (st >= 1) passed++; continue; }
+            if (st >= 3 || !moving) continue;
+            boolean ahead = d < 60 || angle(hd, toCam) < 40;
+            boolean sameWay = k.heading < 0 || angle(hd, k.heading) < 60;
+            if (!ahead || !sameWay) continue;
+            if (d < nextD) { nextD = d; next = k; }
+            int limit = k.limit > 0 ? k.limit : defLimit;
+            if (st < 1 && d <= far && d > near + 150) {
+                stage.put(k.id, 1);
+                alert(k, "En " + distText(d) + ", " + kindSpoken(k) + " " + k.spoken() + ". " + limitSpoken(k, limit));
+            } else if (st < 2 && d <= near) {
+                stage.put(k.id, 2);
+                String s = (k.kind.equals("radar") ? "Radar" : "Cámara") + " en " + distText(d) + ".";
+                if (kmh > limit + 3) { s += " Vas a " + Math.round(kmh) + ", baja a " + limit + "."; overWarned.add(k.id); overCount++; }
+                else if (st < 1) s = "En " + distText(d) + ", " + kindSpoken(k) + " " + k.spoken() + ". " + limitSpoken(k, limit);
+                alert(k, s);
+            } else if (st == 2 && d < near && kmh > limit + 5 && !overWarned.contains(k.id)) {
+                overWarned.add(k.id); overCount++;
+                beep(); say("Baja a " + limit + ".");
+            }
+        }
+        String txt = next == null ? (moving ? "Sin cámaras cerca · " + Math.round(kmh) + " km/h" : "Esperando movimiento…")
+            : next.kindLabel() + " en " + distText(nextD) + " · " + (next.place == null || next.place.isEmpty() ? next.name : next.place);
+        if (!txt.equals(lastNote)) { lastNote = txt; getSystemService(NotificationManager.class).notify(1, note(txt, next)); }
+    }
+
+    private String kindSpoken(Cams.Cam k) { return k.kind.equals("radar") ? "radar de velocidad" : "cámara de fotodetección"; }
+    private String limitSpoken(Cams.Cam k, int limit) {
+        return k.kind.equals("radar") ? "Pasa a menos de " + limit + "." : "Respeta el semáforo y pasa a menos de " + limit + ".";
+    }
+    static String distText(float d) {
+        if (d >= 950) return "1 kilómetro";
+        if (d >= 100) return (Math.round(d / 50f) * 50) + " metros";
+        return "unos metros";
+    }
+    private static float angle(float a, float b) { float x = Math.abs(((a - b) % 360 + 360) % 360); return x > 180 ? 360 - x : x; }
+
+    private void alert(Cams.Cam k, String text) {
+        if (p().getBoolean("beep", true)) beep();
+        if (p().getBoolean("voice", true)) h.postDelayed(() -> say(text), 250);
+        Vibrator v = getSystemService(Vibrator.class);
+        if (v != null && p().getBoolean("vibrate", false)) v.vibrate(VibrationEffect.createWaveform(new long[]{0, 120, 80, 120}, -1));
+        Notification n = new Notification.Builder(this, CH_ALERT).setSmallIcon(R.drawable.ic_cam)
+            .setContentTitle(k.kindLabel()).setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text))
+            .setTimeoutAfter(25000).setAutoCancel(true).setCategory(Notification.CATEGORY_NAVIGATION).build();
+        getSystemService(NotificationManager.class).notify(2, n);
+    }
+    private void beep() { try { if (tone != null) tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 180); } catch (Exception ignored) {} }
+    private void say(String s) {
+        if (!ttsReady) return;
+        if (Build.VERSION.SDK_INT >= 26) {
+            focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).build();
+            am.requestAudioFocus(focus);
+        }
+        tts.speak(s, TextToSpeech.QUEUE_ADD, null, "v" + SystemClock.uptimeMillis());
+    }
+    private void release() { if (focus != null && Build.VERSION.SDK_INT >= 26) am.abandonAudioFocusRequest(focus); }
+
+    /** "➕ Cámara aquí": saves the spot (and your direction) to your own list. */
+    private void addHere() {
+        Location l = last;
+        if (l == null) { notifyText("Aún no hay GPS para guardar la cámara"); return; }
+        Cams.addMine(this, l.getLatitude(), l.getLongitude(), l.hasBearing() && l.getSpeed() > 2 ? l.getBearing() : -1, null, null);
+        say("Cámara guardada.");
+        new Thread(() -> {
+            // Name it after the street, so later alerts can say where it is.
+            try {
+                List<Address> a = new Geocoder(this, new Locale("es", "CO")).getFromLocation(l.getLatitude(), l.getLongitude(), 1);
+                if (a != null && !a.isEmpty()) {
+                    List<Cams.Cam> m = Cams.mine(this); Cams.Cam k = m.get(m.size() - 1);
+                    Cams.remove(this, k);
+                    Cams.addMine(this, k.lat, k.lon, k.heading, a.get(0).getFeatureName(), a.get(0).getThoroughfare());
+                }
+            } catch (Exception ignored) {}
+        }).start();
+    }
+
+    private Notification note(String text, Cams.Cam next) {
+        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent stop = PendingIntent.getService(this, 1, new Intent(this, DriveService.class).setAction(STOP), PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent add = PendingIntent.getService(this, 2, new Intent(this, DriveService.class).setAction(ADD), PendingIntent.FLAG_IMMUTABLE);
+        return new Notification.Builder(this, CH).setSmallIcon(R.drawable.ic_cam).setContentTitle("Luma Vía · manejando")
+            .setContentText(text).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open)
+            .addAction(new Notification.Action.Builder(null, "➕ Cámara aquí", add).build())
+            .addAction(new Notification.Action.Builder(null, "Terminar", stop).build()).build();
+    }
+    private void notifyText(String s) {
+        getSystemService(NotificationManager.class).notify(3, new Notification.Builder(this, CH).setSmallIcon(R.drawable.ic_cam).setContentTitle("Luma Vía").setContentText(s).setAutoCancel(true).build());
+    }
+
+    private void finish() {
+        if (running && km > 0.5) {
+            long min = (System.currentTimeMillis() - startedAt) / 60000;
+            String s = String.format(Locale.getDefault(), "%.1f km en %d min · %d cámaras · máx %d km/h%s", km, min, passed, Math.round(maxKmh),
+                overCount > 0 ? " · " + overCount + " veces por encima del límite" : " · siempre dentro del límite 👏");
+            Cams.prefs(this).edit().putString("lastTrip", s).apply();
+            getSystemService(NotificationManager.class).notify(4, new Notification.Builder(this, CH).setSmallIcon(R.drawable.ic_cam)
+                .setContentTitle("Resumen del viaje").setContentText(s).setStyle(new Notification.BigTextStyle().bigText(s)).setAutoCancel(true).build());
+        }
+        running = false;
+        if (lm != null) lm.removeUpdates(this);
+        DriveTile.refresh(this);
+        stopForeground(true); stopSelf();
+    }
+    @Override public void onDestroy() {
+        running = false;
+        if (lm != null) lm.removeUpdates(this);
+        if (tts != null) tts.shutdown();
+        if (tone != null) tone.release();
+        release();
+        super.onDestroy();
+    }
+    @Override public void onProviderDisabled(String p) {}
+    @Override public void onProviderEnabled(String p) {}
+    @Override public void onStatusChanged(String p, int s, Bundle b) {}
+}
