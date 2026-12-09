@@ -304,6 +304,28 @@ final class Extras {
         FrameLayout wrap = new FrameLayout(c); wrap.setPadding(dp(c, 4), dp(c, 4), dp(c, 4), dp(c, 12)); wrap.addView(box);
         present(wrap); hideSoon(6000);
     }
+    /** Verification code arrived (SMS, mail…): a pill on top, tap = copy it. */
+    static void codePill(String code, String from) {
+        if (S == null) return;
+        Context c = S.svc; S.h.post(() -> {
+            LinearLayout box = new LinearLayout(c); box.setGravity(Gravity.CENTER_VERTICAL);
+            GradientDrawable bg = new GradientDrawable(); bg.setColor(0xeb1c1c1e); bg.setCornerRadius(dp(c, 24)); bg.setStroke(1, 0x1fffffff);
+            box.setBackground(bg); box.setElevation(dp(c, 12)); box.setPadding(dp(c, 18), dp(c, 10), dp(c, 18), dp(c, 10));
+            TextView t = new TextView(c); t.setText("📋  Copiar código " + code); t.setTextColor(0xffffffff); t.setTextSize(15);
+            box.addView(t);
+            TextView f = new TextView(c); f.setText("  · " + from); f.setTextColor(0x99ffffff); f.setTextSize(13); f.setSingleLine(true);
+            box.addView(f);
+            box.setOnClickListener(v -> {
+                android.content.ClipboardManager cm = c.getSystemService(android.content.ClipboardManager.class);
+                android.content.ClipData d = android.content.ClipData.newPlainText("Código", code);
+                if (android.os.Build.VERSION.SDK_INT >= 33) { android.os.PersistableBundle e = new android.os.PersistableBundle(); e.putBoolean("android.content.extra.IS_SENSITIVE", true); d.getDescription().setExtras(e); }
+                cm.setPrimaryClip(d);
+                t.setText("✓  Código copiado"); f.setText(""); hideSoon(900);
+            });
+            FrameLayout wrap = new FrameLayout(c); wrap.setPadding(dp(c, 4), dp(c, 4), dp(c, 4), dp(c, 12)); wrap.addView(box);
+            present(wrap); hideSoon(15000);
+        });
+    }
     /** Open the folder with all the screenshots (Files app), or the gallery as a fallback. */
     static void openShots(Context c, Uri u) {
         Intent f = new Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("content://com.android.externalstorage.documents/document/primary%3APictures%2FScreenshots"), "vnd.android.document/directory")

@@ -1180,6 +1180,9 @@ public class PanelService extends AccessibilityService {
         int winH = ViewGroup.LayoutParams.MATCH_PARENT;
         if (Build.VERSION.SDK_INT >= 30) {
             android.view.WindowMetrics wmx = wm.getCurrentWindowMetrics();
+            // Cover the status bar too (no empty strip on top); the content starts just below it.
+            int sb = wmx.getWindowInsets().getInsetsIgnoringVisibility(android.view.WindowInsets.Type.statusBars()).top;
+            col.setPadding(dp(14), sb + dp(6), dp(14), dp(24));
             android.graphics.Insets nav = wmx.getWindowInsets().getInsetsIgnoringVisibility(android.view.WindowInsets.Type.navigationBars());
             if (nav.bottom > 0) winH = wmx.getBounds().height() - nav.bottom;
         }
@@ -1189,6 +1192,7 @@ public class PanelService extends AccessibilityService {
             PixelFormat.TRANSLUCENT);
         lp.dimAmount = bg == 0 ? 0.25f : 0.1f;
         lp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE;
+        if (Build.VERSION.SDK_INT >= 30) lp.setFitInsetsTypes(0);
         if (Build.VERSION.SDK_INT >= 28) lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         if (Build.VERSION.SDK_INT >= 31 && bg == 0 && prefs().getBoolean("blur", true)) { lp.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND; lp.setBlurBehindRadius(dp(28)); }
         build();

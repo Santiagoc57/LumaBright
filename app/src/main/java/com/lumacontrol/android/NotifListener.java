@@ -17,10 +17,30 @@ public class NotifListener extends NotificationListenerService {
     private long lastClean;
     @Override public void onNotificationPosted(StatusBarNotification sbn) {
         if (holdForSummary(sbn)) return;
+        verificationCode(sbn);
         record(this, sbn);
         if (System.currentTimeMillis() - lastClean > 10 * 60_000L) { lastClean = System.currentTimeMillis(); autoClean(this); }
         PanelService.changed();
         PanelService.islandChanged();
+    }
+
+    private final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final java.util.Set<String> codeKeys = new java.util.HashSet<>();
+    /** Code in an SMS/mail: pill to copy it, and the notification clears itself after 10 minutes. */
+    private void verificationCode(StatusBarNotification s) {
+        android.app.Notification n = s.getNotification();
+        if (s.getPackageName().equals(getPackageName()) || (n.flags & android.app.Notification.FLAG_GROUP_SUMMARY) != 0) return;
+        CharSequence t = n.extras.getCharSequence(android.app.Notification.EXTRA_TITLE), b = n.extras.getCharSequence(android.app.Notification.EXTRA_BIG_TEXT);
+        if (b == null) b = n.extras.getCharSequence(android.app.Notification.EXTRA_TEXT);
+        String code = PanelService.findCode(t, b);
+        if (code == null) return;
+        String key = s.getKey();
+        if (codeKeys.add(key + code)) {
+            String from;
+            try { from = getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(s.getPackageName(), 0)).toString(); } catch (Exception e) { from = ""; }
+            Extras.codePill(code, from);
+        }
+        if (s.isClearable()) { h.removeCallbacksAndMessages(key); h.postAtTime(() -> { try { cancelNotification(key); } catch (Exception ignored) {} codeKeys.removeIf(x -> x.startsWith(key)); }, key, android.os.SystemClock.uptimeMillis() + 10 * 60_000L); }
     }
 
     /** Summary apps (Zapia, shops, promos…): the notification is put away until the next summary hour and comes back then. */
