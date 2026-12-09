@@ -1182,9 +1182,9 @@ public class PanelService extends AccessibilityService {
             android.view.WindowMetrics wmx = wm.getCurrentWindowMetrics();
             // Cover the status bar too (no empty strip on top); the content starts just below it.
             int sb = wmx.getWindowInsets().getInsetsIgnoringVisibility(android.view.WindowInsets.Type.statusBars()).top;
-            col.setPadding(dp(14), sb + dp(6), dp(14), dp(24));
+            col.setPadding(dp(14), sb + dp(6), dp(14), nav.bottom + dp(4));
             android.graphics.Insets nav = wmx.getWindowInsets().getInsetsIgnoringVisibility(android.view.WindowInsets.Type.navigationBars());
-            if (nav.bottom > 0) winH = wmx.getBounds().height() - nav.bottom;
+            // Full height (behind the navigation bar too); the content just keeps clear of it.
         }
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, winH,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -1397,9 +1397,7 @@ public class PanelService extends AccessibilityService {
         toggles();
         if (p.getBoolean("showBrightness", true)) brightness();
         notifications();
-        TextView close = text("︿", 22, MUTED, false); close.setGravity(Gravity.CENTER); close.setPadding(0, dp(22), 0, dp(30)); close.setMinHeight(dp(72));
-        close.setOnClickListener(v -> hide());
-        col.addView(close, new LinearLayout.LayoutParams(-1, -2));
+
         String an = anchor; int ao = anchorOff;
         if (scroll != null) scroll.post(() -> {
             if (scroll == null || col == null) return;
@@ -2197,11 +2195,14 @@ public class PanelService extends AccessibilityService {
 
         LinearLayout foot = new LinearLayout(this); foot.setGravity(Gravity.CENTER_VERTICAL); foot.setPadding(dp(4), dp(10), dp(4), 0);
         foot.addView(roundBtn(R.drawable.qs_history, FG, 0x1affffff, v -> history()), new LinearLayout.LayoutParams(dp(44), dp(44)));
-        foot.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        // The whole strip between the two buttons closes the panel.
+        TextView close = text("︿", 22, MUTED, false); close.setGravity(Gravity.CENTER); close.setMinHeight(dp(56));
+        close.setOnClickListener(v -> hide());
+        foot.addView(close, new LinearLayout.LayoutParams(0, -2, 1));
         if (!fresh.isEmpty() || !old.isEmpty()) {
             List<StatusBarNotification> everything = new ArrayList<>(fresh); everything.addAll(old);
             foot.addView(roundBtn(R.drawable.ic_trash, onAcc, acc, v -> dismissAll(everything)), new LinearLayout.LayoutParams(dp(44), dp(44)));
-        }
+        } else foot.addView(new View(this), new LinearLayout.LayoutParams(dp(44), dp(44)));
         col.addView(foot);
     }
 
