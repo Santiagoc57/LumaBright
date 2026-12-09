@@ -29,6 +29,8 @@ public class ClockWidget extends AppWidgetProvider {
         super.onReceive(c, i);
         String a = i.getAction();
         if (REFRESH.equals(a)) refreshAsync(c);
+        // Every half-hour redraw also catches a missed 4 h refresh (phone asleep, app restarted…).
+        else if (REDRAW.equals(a) && Weather.hasPermission(c) && Weather.age(c) > Weather.PERIOD) refreshAsync(c);
         else if (REDRAW.equals(a) || AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED.equals(a) || Intent.ACTION_LOCALE_CHANGED.equals(a)) update(c);
     }
 
@@ -49,7 +51,7 @@ public class ClockWidget extends AppWidgetProvider {
         PendingIntent tick = PendingIntent.getBroadcast(c, 44, new Intent(REDRAW).setClass(c, ClockWidget.class), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         am.cancel(pi); am.cancel(tick);
         if (on) {
-            am.setInexactRepeating(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + Weather.PERIOD, Weather.PERIOD, pi);
+            am.setInexactRepeating(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + Weather.PERIOD, Weather.PERIOD, pi);
             am.setInexactRepeating(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + AlarmManager.INTERVAL_HALF_HOUR, AlarmManager.INTERVAL_HALF_HOUR, tick);
         }
     }

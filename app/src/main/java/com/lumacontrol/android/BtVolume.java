@@ -23,7 +23,7 @@ final class BtVolume {
     private static final Handler h = new Handler(Looper.getMainLooper());
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences(BrightnessService.PREF, Context.MODE_PRIVATE); }
-    static int gain(Context c) { return prefs(c).getInt("btGain", -12); }
+    static int gain(Context c) { return prefs(c).getInt("btGain", 0); }
 
     private static boolean isBt(AudioDeviceInfo d) {
         int t = d.getType();

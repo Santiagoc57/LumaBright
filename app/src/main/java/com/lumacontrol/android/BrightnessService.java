@@ -40,7 +40,7 @@ public class BrightnessService extends Service implements SensorEventListener {
         int mode=prefs.getInt("mode",0);
         if(!Double.isNaN(jump)){ current=jump; jump=Double.NaN; }
         if (mode==0 && !Double.isNaN(filtered) || mode==1) {
-            double target=mode==1 ? Math.max(min,Math.min(max,prefs.getInt("fixed",35))) : Curve.target(filtered,min,max,prefs.getInt("bias",0));
+            double target=mode==1 ? Math.max(min,Math.min(max,prefs.getInt("fixed",35))) : Curve.target(filtered,min,max,bias(prefs,filtered));
             // Night: lit room keeps the normal curve; in darkness/penumbra brightness drops further.
             if(mode==0 && nightNow) target=Curve.nightDim(target,filtered,min,prefs.getInt("nightDim",70));
             // Rate limited, gradual changes; no abrupt jumps between sensor readings.
@@ -103,7 +103,7 @@ public class BrightnessService extends Service implements SensorEventListener {
         boolean fixed=prefs.getInt("mode",0)==1;
         StringBuilder b=new StringBuilder(fixed?"Fijo":"Auto").append(" · ").append(Math.round(current)).append('%');
         if(!fixed && !Float.isNaN(lux)) b.append(" · ").append(Math.round(lux)).append(" lux");
-        if(!fixed){ int bias=prefs.getInt("bias",0); if(bias!=0) b.append(" · ").append(bias>0?"+":"").append(bias); }
+        if(!fixed){ int bias=bias(prefs,lux); if(bias!=0) b.append(" · ").append(bias>0?"+":"").append(bias); }
         if(nightNow) b.append(" · 🌙");
         return b.toString();
     }
@@ -129,8 +129,12 @@ public class BrightnessService extends Service implements SensorEventListener {
     public static void nudge(Context c,int step){
         SharedPreferences p=c.getSharedPreferences(PREF,MODE_PRIVATE);
         if(p.getInt("mode",0)==1) p.edit().putInt("fixed",Math.max(0,Math.min(100,p.getInt("fixed",35)+step))).apply();
-        else p.edit().putInt("bias",Math.max(-40,Math.min(40,p.getInt("bias",0)+step))).apply();
+        else { int b=Math.max(-40,Math.min(40,bias(p,lux)+step)); p.edit().putInt(biasKey(lux),b).apply(); }
     }
+    /** Smart correction: what you set with the bar is remembered for this kind of light only
+     *  (dark room, indoor, bright indoor/shade, sun), so each situation learns its own level. */
+    static String biasKey(double lx){ if(Double.isNaN(lx)) return "bias"; return lx<15?"biasDark":lx<250?"biasIn":lx<3000?"biasBright":"biasSun"; }
+    static int bias(SharedPreferences p,double lx){ return p.getInt(biasKey(lx),p.getInt("bias",0)); }
     /** Starts or stops the service and remembers the choice for boot autostart. */
     public static void setEnabled(Context c, boolean on){
         c.getSharedPreferences(PREF,MODE_PRIVATE).edit().putBoolean("enabled",on).apply();

@@ -656,6 +656,25 @@ public class PanelService extends AccessibilityService {
                 long dur = md.getLong(MediaMetadata.METADATA_KEY_DURATION);
                 if (dur > 0 && st != null) { e.max = (int) (dur / 1000); e.prog = (int) (st.getPosition() / 1000); }
                 evs.add(e);
+                if (e.youtube) { prefs().edit().putString("lastYtPkg", mc.getPackageName()).apply(); saveLastYt(e); }
+            } else if (mc != null && wHidden.contains(mKey) && mc.getPackageName().toLowerCase(Locale.ROOT).contains("youtube")) {
+                prefs().edit().remove("lastYt").apply();
+            }
+            // YouTube closed but you didn't tap ✕: keep the last video on the widget so you can find it later.
+            if (evs.isEmpty() && prefs().contains("lastYt")) {
+                String t = prefs().getString("lastYt", ""), key = "m:last|" + t;
+                seen.add(key);
+                if (wHidden.contains(key)) prefs().edit().remove("lastYt").apply();
+                else {
+                    EventsWidget.Ev e = new EventsWidget.Ev(); e.key = key; e.media = true; e.playing = false;
+                    e.title = t; e.text = "Seguir viendo en YouTube";
+                    e.img = android.graphics.BitmapFactory.decodeFile(new java.io.File(getFilesDir(), "lastyt.png").getPath());
+                    String pkg = prefs().getString("lastYtPkg", "com.google.android.youtube");
+                    Intent si = new Intent(Intent.ACTION_SEARCH).setPackage(pkg).putExtra(android.app.SearchManager.QUERY, t).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    if (getPackageManager().resolveActivity(si, 0) == null) si = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/results?search_query=" + android.net.Uri.encode(t))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    e.open = PendingIntent.getActivity(this, 71, si, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+                    evs.add(e);
+                }
             }
             try {
                 List<StatusBarNotification> list = new ArrayList<>(Arrays.asList(nl.getActiveNotifications()));
@@ -701,6 +720,16 @@ public class PanelService extends AccessibilityService {
         EventsWidget.push(this, evs, speed);
     }
 
+    private String lastYtSaved;
+    private void saveLastYt(EventsWidget.Ev e) {
+        if (e.title == null) return;
+        String t = e.title.toString();
+        if (t.equals(lastYtSaved)) return;
+        lastYtSaved = t;
+        prefs().edit().putString("lastYt", t).apply();
+        Bitmap b = e.img;
+        if (b != null) new Thread(() -> { try (java.io.FileOutputStream o = new java.io.FileOutputStream(new java.io.File(getFilesDir(), "lastyt.png"))) { b.compress(Bitmap.CompressFormat.PNG, 90, o); } catch (Exception ignored) {} }).start();
+    }
     // ---------- YouTube speed through its own menus (it ignores external speed requests) ----------
     /** Sets speed: first the normal way; if YouTube ignores it, Luma opens YouTube's speed menu and taps the option. */
     void setSpeed(MediaController mc, float v) {
@@ -1144,7 +1173,7 @@ public class PanelService extends AccessibilityService {
         scroll.setVerticalScrollBarEnabled(false);
         col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(14), dp(34), dp(14), dp(24));
+        col.setPadding(dp(14), dp(8), dp(14), dp(24));
         col.setClickable(true);
         scroll.addView(col);
         panel.addView(scroll, new FrameLayout.LayoutParams(-1, -2));
@@ -1424,12 +1453,14 @@ public class PanelService extends AccessibilityService {
         FrameLayout gear = new FrameLayout(this);
         gear.addView(icon(R.drawable.qs_settings, FG, 22), new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
         gear.setBackground(solid(0x1affffff, 20));
-        gear.setOnClickListener(v -> open(new Intent(this, PanelSettingsActivity.class)));
-        gear.setOnLongClickListener(v -> { open(new Intent(this, MainActivity.class)); return true; });
+        // Gear = edit the toggles (hold = panel settings); pencil = new note.
+        if (editTiles) gear.setBackground(solid(acc, 20));
+        gear.setOnClickListener(v -> { editTiles = !editTiles; editSel = null; build(); });
+        gear.setOnLongClickListener(v -> { open(new Intent(this, PanelSettingsActivity.class)); return true; });
         FrameLayout pen = new FrameLayout(this);
-        pen.addView(icon(R.drawable.qs_edit, editTiles ? onAcc : FG, 20), new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
-        pen.setBackground(solid(editTiles ? acc : 0x1affffff, 20));
-        pen.setOnClickListener(v -> { editTiles = !editTiles; editSel = null; build(); });
+        pen.addView(icon(R.drawable.qs_edit, FG, 20), new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
+        pen.setBackground(solid(0x1affffff, 20));
+        pen.setOnClickListener(v -> { replyKey = NOTE_KEY; build(); });
         LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(dp(40), dp(40)); pl.rightMargin = dp(8);
         r.addView(pen, pl);
         r.addView(gear, new LinearLayout.LayoutParams(dp(40), dp(40)));
@@ -1447,6 +1478,10 @@ public class PanelService extends AccessibilityService {
         top.addView(text(editSel == null ? "Mantén y arrastra, o toca uno y luego su nuevo sitio" : "Toca dónde ponerlo", 13, MUTED, false), new LinearLayout.LayoutParams(0, -2, 1));
         TextView done = pill("Listo", onAcc); done.setBackground(solid(acc, 16));
         done.setOnClickListener(v -> { editTiles = false; editSel = null; build(); });
+        TextView set = pill("Ajustes", FG);
+        set.setOnClickListener(v -> { editTiles = false; open(new Intent(this, PanelSettingsActivity.class)); });
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-2, -2); sl.rightMargin = dp(6);
+        top.addView(set, sl);
         top.addView(done);
         box.addView(top);
         LinearLayout row = null;
@@ -1895,12 +1930,12 @@ public class PanelService extends AccessibilityService {
         if (auto) ad.setColor(acc); else { ad.setColor(B(0x26ffffff)); ad.setStroke(dp(1), B(0x33ffffff)); }
         a.setBackground(ad);
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            int startPct, startBias;
+            int startPct, startBias; String bk = "bias";
             @Override public void onProgressChanged(SeekBar s, int v, boolean user) {
                 if (!user) return;
                 pctT.setText(v + "%");
                 // Auto stays on (like Android/iPhone): the bar only makes the automatic level brighter/darker.
-                if (auto) p.edit().putInt("bias", Math.max(-40, Math.min(40, startBias + (v - startPct)))).apply();
+                if (auto) { int b = Math.max(-40, Math.min(40, startBias + (v - startPct))); p.edit().putInt(bk, b).apply(); }
                 else p.edit().putInt("mode", 1).putInt("fixed", v).apply();
                 BrightnessService.jump = v;
                 if (Settings.System.canWrite(PanelService.this)) {
@@ -1910,7 +1945,7 @@ public class PanelService extends AccessibilityService {
                     } catch (SecurityException ignored) {}
                 }
             }
-            @Override public void onStartTrackingTouch(SeekBar s) { startPct = s.getProgress(); startBias = p.getInt("bias", 0); }
+            @Override public void onStartTrackingTouch(SeekBar s) { startPct = s.getProgress(); bk = BrightnessService.biasKey(BrightnessService.lux); startBias = BrightnessService.bias(p, BrightnessService.lux); }
             @Override public void onStopTrackingTouch(SeekBar s) { build(); LumaWidget.update(PanelService.this); }
         });
         c.addView(bar, new LinearLayout.LayoutParams(0, dp(41), 1));
@@ -2156,30 +2191,28 @@ public class PanelService extends AccessibilityService {
         if (!running.isEmpty() && p.getInt("runningMode", 0) == 0) runningPill(running, nl);
 
         LinearLayout foot = new LinearLayout(this); foot.setGravity(Gravity.CENTER_VERTICAL); foot.setPadding(dp(4), dp(10), dp(4), 0);
-        TextView hist = pill("Historial", FG);
-        hist.setOnClickListener(v -> history());
-        foot.addView(hist);
-        TextView note = pill("+ Nota", FG);
-        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(-2, -2); nlp.leftMargin = dp(6);
-        note.setOnClickListener(v -> { replyKey = NOTE_KEY; build(); });
-        foot.addView(note, nlp);
+        foot.addView(roundBtn(R.drawable.qs_history, FG, 0x1affffff, v -> history()), new LinearLayout.LayoutParams(dp(44), dp(44)));
         foot.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
         if (!fresh.isEmpty() || !old.isEmpty()) {
             List<StatusBarNotification> everything = new ArrayList<>(fresh); everything.addAll(old);
-            TextView clear = pill("Borrar todo", acc);
-            clear.setOnClickListener(v -> dismissAll(everything));
-            foot.addView(clear);
+            foot.addView(roundBtn(R.drawable.ic_trash, onAcc, acc, v -> dismissAll(everything)), new LinearLayout.LayoutParams(dp(44), dp(44)));
         }
         col.addView(foot);
     }
 
+    private View roundBtn(int res, int fg, int bg, View.OnClickListener l) {
+        FrameLayout b = new FrameLayout(this);
+        b.addView(icon(res, fg, 22), new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
+        b.setBackground(solid(bg, 22)); b.setOnClickListener(l); pressable(b, 0.9f);
+        return b;
+    }
     /** Row of app icons (with counts) to show only one app's notifications. */
     private void appFilter(List<StatusBarNotification> a, List<StatusBarNotification> b) {
         LinkedHashMap<String, Integer> apps = new LinkedHashMap<>();
         for (StatusBarNotification s : a) apps.merge(s.getPackageName(), 1, Integer::sum);
         for (StatusBarNotification s : b) apps.merge(s.getPackageName(), 1, Integer::sum);
         if (filterPkg != null && !apps.containsKey(filterPkg)) filterPkg = null;
-        if (apps.size() < 2 || !prefs().getBoolean("appFilter", true)) return;
+        if (apps.size() < 2 || !prefs().getBoolean("appFilter", false)) return;
         LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(dp(2), dp(12), dp(2), 0);
         TextView all = text("Todas", 13, filterPkg == null ? onAcc : FG, true); all.setPadding(dp(14), dp(8), dp(14), dp(8));
         all.setBackground(solid(filterPkg == null ? acc : 0x1fffffff, 18));
@@ -2647,7 +2680,7 @@ public class PanelService extends AccessibilityService {
             group.setTag(key);
             col.addView(group, glp);
             boolean huawei = !open && prefs().getInt("stackStyle", 1) == 1;
-            if (huawei) { group.addView(stackCard(stack, key)); i = j; continue; }
+            if (huawei) { group.addView(stackCard(stack, key, nl)); i = j; continue; }
             for (int k = 0; k < (open ? stack.size() : 1); k++) {
                 View card = item(stack.get(k), nl, dim, open ? 0 : stack.size() - 1);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); if (k > 0) lp.topMargin = dp(4);
@@ -2667,14 +2700,20 @@ public class PanelService extends AccessibilityService {
                 TextView more = text(open ? "Mostrar menos" : "+" + (stack.size() - 1) + " más de " + appName(top.getPackageName()), 12, acc, true);
                 more.setPadding(dp(14), dp(6), dp(14), dp(2));
                 more.setOnClickListener(v -> { if (openGroups.contains(key)) openGroups.remove(key); else openGroups.add(key); build(); });
-                group.addView(more);
+                if (open) {
+                    LinearLayout mr = new LinearLayout(this); mr.setGravity(Gravity.CENTER_VERTICAL);
+                    mr.addView(more, new LinearLayout.LayoutParams(0, -2, 1));
+                    TextView del = text("Borrar grupo", 12, MUTED, true); del.setPadding(dp(14), dp(6), dp(14), dp(2));
+                    del.setOnClickListener(v -> dismissAll(stack));
+                    mr.addView(del); group.addView(mr);
+                } else group.addView(more);
             }
             i = j;
         }
     }
 
     /** Huawei/EMUI-style pile: one card «WhatsApp · 4 mensajes de 2 chats · hace 1 min ⌄» with one line per notification. Tap = open the pile. */
-    private View stackCard(List<StatusBarNotification> stack, String key) {
+    private View stackCard(List<StatusBarNotification> stack, String key, NotifListener nl) {
         StatusBarNotification top = stack.get(0);
         LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(solid(cardBg, 20)); card.setPadding(dp(14), dp(11), dp(14), dp(12));
@@ -2703,8 +2742,9 @@ public class PanelService extends AccessibilityService {
             shown++;
         }
         if (stack.size() > shown) { TextView m = text("+" + (stack.size() - shown) + " más", 12, MUTED, false); m.setPadding(dp(2), dp(3), 0, 0); card.addView(m); }
-        card.setOnClickListener(v -> { openGroups.add(key); build(); });
-        pressable(card, 0.97f);
+        boolean any = false; for (StatusBarNotification x : stack) if (x.isClearable()) { any = true; break; }
+        // Swipe sideways = dismiss the whole pile (with Deshacer), tap = open it, hold = preview the newest.
+        swipeable(card, () -> { openGroups.add(key); build(); }, () -> preview(top, nl), dir -> dismissAll(stack), any);
         return card;
     }
 
@@ -3180,8 +3220,9 @@ public class PanelService extends AccessibilityService {
         card.setPadding(dp(12), dp(11), dp(12), dp(11));
         // Header like One UI / HyperOS: small app icon + app name · time, above the content.
         boolean appHeader = prefs().getBoolean("appHeader", true);
+        LinearLayout hd = null;
         if (appHeader) {
-            LinearLayout hd = new LinearLayout(this); hd.setGravity(Gravity.CENTER_VERTICAL); hd.setPadding(dp(2), 0, 0, dp(7));
+            hd = new LinearLayout(this); hd.setGravity(Gravity.CENTER_VERTICAL); hd.setPadding(dp(2), 0, 0, dp(7));
             ImageView ai = new ImageView(this); Drawable aic = appIcon(s.getPackageName()); if (aic != null) ai.setImageDrawable(aic);
             hd.addView(ai, new LinearLayout.LayoutParams(dp(16), dp(16)));
             TextView an = text(appName(s.getPackageName()) + "  ·  " + ago(s.getPostTime()), 12.5f, MUTED, false);
@@ -3253,8 +3294,11 @@ public class PanelService extends AccessibilityService {
                 if (hidden) { revealed.add(s.getKey()); build(); return; }
                 if (big) expanded.remove(s.getKey()); else expanded.add(s.getKey()); build();
             });
-            // Wide, tall tap zone (whole right edge of the card) so a near miss doesn't open the app.
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(52), dp(56)); lp.leftMargin = -dp(6); lp.rightMargin = -dp(12); r.addView(chev, lp);
+            if (hd != null) { // top right, on the app name line
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(48), dp(40)); lp.topMargin = -dp(10); lp.bottomMargin = -dp(8); lp.rightMargin = -dp(10); hd.addView(chev, lp);
+            } else {
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(52), dp(56)); lp.leftMargin = -dp(6); lp.rightMargin = -dp(12); r.addView(chev, lp);
+            }
         }
 
         if (big && !hidden) {
