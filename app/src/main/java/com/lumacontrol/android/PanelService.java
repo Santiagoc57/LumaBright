@@ -237,7 +237,7 @@ public class PanelService extends AccessibilityService {
     /** Leaves the settings screens we walked into, one Back each, then reopens Luma Panel. */
     private void backThenShow(int left) {
         ownActionAt = SystemClock.uptimeMillis();
-        if (left <= 0) { show(false); return; }
+        if (left <= 0) { performGlobalAction(GLOBAL_ACTION_HOME); return; } // end on the home screen, not back in the panel
         performGlobalAction(GLOBAL_ACTION_BACK);
         h.postDelayed(() -> backThenShow(left - 1), left == 1 ? 450 : 280);
     }
@@ -1193,6 +1193,7 @@ public class PanelService extends AccessibilityService {
         lp.dimAmount = bg == 0 ? 0.25f : 0.1f;
         lp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE;
         if (Build.VERSION.SDK_INT >= 30) lp.setFitInsetsTypes(0);
+        lp.gravity = Gravity.TOP; lp.y = 0;
         if (Build.VERSION.SDK_INT >= 28) lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         if (Build.VERSION.SDK_INT >= 31 && bg == 0 && prefs().getBoolean("blur", true)) { lp.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND; lp.setBlurBehindRadius(dp(28)); }
         build();
@@ -1396,7 +1397,7 @@ public class PanelService extends AccessibilityService {
         toggles();
         if (p.getBoolean("showBrightness", true)) brightness();
         notifications();
-        TextView close = text("︿", 22, MUTED, false); close.setGravity(Gravity.CENTER); close.setPadding(0, dp(14), 0, dp(6));
+        TextView close = text("︿", 22, MUTED, false); close.setGravity(Gravity.CENTER); close.setPadding(0, dp(22), 0, dp(30)); close.setMinHeight(dp(72));
         close.setOnClickListener(v -> hide());
         col.addView(close, new LinearLayout.LayoutParams(-1, -2));
         String an = anchor; int ao = anchorOff;
@@ -2685,6 +2686,17 @@ public class PanelService extends AccessibilityService {
             col.addView(group, glp);
             boolean huawei = !open && prefs().getInt("stackStyle", 1) == 1;
             if (huawei) { group.addView(stackCard(stack, key, nl)); i = j; continue; }
+            if (open && stack.size() > 1 && prefs().getInt("listMode", 0) == 0) {
+                LinearLayout gh = new LinearLayout(this); gh.setGravity(Gravity.CENTER_VERTICAL); gh.setPadding(dp(12), 0, 0, dp(4));
+                gh.addView(text(appName(tp) + "  ·  " + stack.size(), 13, MUTED, true), new LinearLayout.LayoutParams(0, -2, 1));
+                TextView del = text("Borrar", 12, MUTED, true); del.setPadding(dp(12), dp(6), dp(12), dp(6));
+                del.setOnClickListener(v -> dismissAll(stack)); gh.addView(del);
+                FrameLayout cb = new FrameLayout(this); cb.setBackground(solid(0x1fffffff, 16));
+                cb.addView(icon(R.drawable.qs_collapse, FG, 20), new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
+                cb.setOnClickListener(v -> { openGroups.remove(key); build(); });
+                gh.addView(cb, new LinearLayout.LayoutParams(dp(32), dp(32)));
+                group.addView(gh);
+            }
             for (int k = 0; k < (open ? stack.size() : 1); k++) {
                 View card = item(stack.get(k), nl, dim, open ? 0 : stack.size() - 1);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); if (k > 0) lp.topMargin = dp(4);
@@ -2704,13 +2716,7 @@ public class PanelService extends AccessibilityService {
                 TextView more = text(open ? "Mostrar menos" : "+" + (stack.size() - 1) + " más de " + appName(top.getPackageName()), 12, acc, true);
                 more.setPadding(dp(14), dp(6), dp(14), dp(2));
                 more.setOnClickListener(v -> { if (openGroups.contains(key)) openGroups.remove(key); else openGroups.add(key); build(); });
-                if (open) {
-                    LinearLayout mr = new LinearLayout(this); mr.setGravity(Gravity.CENTER_VERTICAL);
-                    mr.addView(more, new LinearLayout.LayoutParams(0, -2, 1));
-                    TextView del = text("Borrar grupo", 12, MUTED, true); del.setPadding(dp(14), dp(6), dp(14), dp(2));
-                    del.setOnClickListener(v -> dismissAll(stack));
-                    mr.addView(del); group.addView(mr);
-                } else group.addView(more);
+                if (!open) group.addView(more);
             }
             i = j;
         }
@@ -2731,7 +2737,10 @@ public class PanelService extends AccessibilityService {
         TextView an = text(appName(top.getPackageName()) + "  ·  " + count + "  ·  " + ago(top.getPostTime()), 12.5f, MUTED, false);
         an.setPadding(dp(8), 0, 0, 0); an.setSingleLine(true); an.setEllipsize(TextUtils.TruncateAt.END);
         hd.addView(an, new LinearLayout.LayoutParams(0, -2, 1));
-        hd.addView(text("⌄", 16, MUTED, false));
+        FrameLayout ex = new FrameLayout(this); ex.setBackground(solid(0x14ffffff, 14));
+        ex.addView(icon(R.drawable.qs_expand, MUTED, 20), new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
+        LinearLayout.LayoutParams exl = new LinearLayout.LayoutParams(dp(28), dp(28)); exl.topMargin = -dp(4); exl.bottomMargin = -dp(4);
+        hd.addView(ex, exl);
         card.addView(hd);
         int shown = 0;
         for (StatusBarNotification x : stack) {
