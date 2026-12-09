@@ -1182,8 +1182,8 @@ public class PanelService extends AccessibilityService {
             android.view.WindowMetrics wmx = wm.getCurrentWindowMetrics();
             // Cover the status bar too (no empty strip on top); the content starts just below it.
             int sb = wmx.getWindowInsets().getInsetsIgnoringVisibility(android.view.WindowInsets.Type.statusBars()).top;
-            col.setPadding(dp(14), sb + dp(6), dp(14), nav.bottom + dp(4));
             android.graphics.Insets nav = wmx.getWindowInsets().getInsetsIgnoringVisibility(android.view.WindowInsets.Type.navigationBars());
+            col.setPadding(dp(14), sb + dp(6), dp(14), nav.bottom + dp(4));
             // Full height (behind the navigation bar too); the content just keeps clear of it.
         }
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, winH,
