@@ -43,6 +43,13 @@ public class Cams {
         try { if (f.exists()) kml = read(new FileInputStream(f)); } catch (Exception ignored) {}
         if (kml == null) try { kml = read(c.getAssets().open("cams.kml")); } catch (Exception ignored) {}
         if (kml != null) out.addAll(parse(kml));
+        // Speed limit of each camera (list published by semaforo.com.co), matched by place name: longest name wins.
+        Map<String, Integer> lim = new LinkedHashMap<>();
+        try { for (String line : read(c.getAssets().open("limits.txt")).split("\n")) { String[] x = line.split("\\|"); if (x.length == 2) lim.put(norm(x[0]), Integer.parseInt(x[1].trim())); } } catch (Exception ignored) {}
+        for (Cam k : out) {
+            String n = norm(k.name); int best = 0;
+            for (Map.Entry<String, Integer> e : lim.entrySet()) if (n.contains(e.getKey()) && e.getKey().length() > best) { best = e.getKey().length(); k.limit = e.getValue(); }
+        }
         Set<String> removed = prefs(c).getStringSet("removed", Collections.emptySet());
         out.removeIf(x -> removed.contains(x.id));
         out.addAll(mine(c));
@@ -162,6 +169,9 @@ public class Cams {
         } catch (Exception e) { return -1; }
     }
 
+    static String norm(String s) {
+        return java.text.Normalizer.normalize(s.toLowerCase(Locale.ROOT), java.text.Normalizer.Form.NFD).replaceAll("[^a-z0-9]", "");
+    }
     private static String tag(String s, String t) {
         Matcher m = Pattern.compile("<" + t + ">(.*?)</" + t + ">", Pattern.DOTALL).matcher(s);
         if (!m.find()) return null;

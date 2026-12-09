@@ -1,0 +1,80 @@
+Servientrega|80
+Cementerio Universal|60
+Alpujarra -R|60
+La Mota|50
+Tugo|80
+Parque del Poblado|60
+Exposiciones|60
+Carrefour Apolo - Puente 4 Sur|80
+Vía Túnel de Occidente - Occ / Ori|60
+Vía Túnel de Occidente - Ori / Occ|60
+Aeroparque Juan Pablo II|60
+Mondongos|50
+Éxito del Poblado|50
+Premium Plaza|50
+Los Almendros|50
+Éxito de la 70|50
+Palos Verdes|50
+Carnevale|50
+Palo x Huevo|50
+Bomba Esso - Las Vegas|50
+Turantioquia|50
+Guayabal|50
+Cristo Rey S-N|50
+Cristo Rey N-S|50
+Campos de paz|50
+Barrio Antioquia|50
+Parque Juanes|50
+Mediterráneo|60
+Doña María|50
+Fátima|50
+Don Quijote|50
+Chuscalito las palmas|50
+Sauces|50
+Minorista|50
+Transversal Superior|50
+Las Palmas|50
+Aeroparque Juan Pablo II N-S|50
+Bodegas Olaya|50
+Zoologico Santa Fe|50
+Motomarina|50
+Aguacatala|60
+La Visitación|60
+Politécnico JIC|60
+Punto Clave|60
+Ivesur (puente Guayabal)|60
+Aeroparque|60
+Terminal Sur|60
+Las Américas|60
+CC Florida|60
+UNAL|60
+Proenvases|60
+La Macarena|60
+Terminal del Norte l|60
+Terminal del norte II|60
+Mall Campestre|60
+Castilla|60
+Transito Medellín - Regional Norte|60
+Hospital San Vicente|60
+Bulerías|60
+Simón Bolívar|60
+Estación Metro Estadio|60
+Teatro América|60
+Colombia x Tenerife|60
+Tenerífe - Autónoma|60
+Alpujarra|60
+Metroplus Belén|60
+Fábrica de Licores|60
+Monterrey|60
+Regional Bomberos Caribe|80
+Estación Metro Tricentenario|60
+La Iguana|60
+Tugo II|80
+Av. Bolivariana x La 65|60
+Deprimido de la 33|60
+Puente 4 sur|60
+San Juan x La 65|60
+Vía Tunel de Occidente Km 4,1|80
+Triada Receptora|60
+10 hotel|60
+Argos|80

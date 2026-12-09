@@ -72,7 +72,7 @@ public class MainActivity extends Activity {
         toggle("Vibrar", null, "vibrate", false);
         toggle("Incluir cámaras inactivas", "La Alcaldía las marca inactivas, pero pueden volver a prenderse", "inactive", false);
         choice("Primer aviso", "far", 1000, new int[]{500, 1000, 1500}, new String[]{"500 m", "1 km", "1,5 km"});
-        choice("Límite que te recuerda", "limit", 50, new int[]{30, 50, 60, 80}, new String[]{"30", "50", "60", "80"});
+        choice("Límite si la cámara no tiene uno", "limit", 50, new int[]{30, 50, 60, 80}, new String[]{"30", "50", "60", "80"});
         toggle("Saludo al empezar", null, "hello", true);
 
         section("Mi carro");
@@ -103,7 +103,7 @@ public class MainActivity extends Activity {
         LinearLayout b = new LinearLayout(this); b.setOrientation(LinearLayout.VERTICAL); b.setPadding(dp(12), 0, 0, 0);
         TextView t = text(k.place == null || k.place.isEmpty() ? k.name : k.place, 15, k.active ? FG : MUTED, true); t.setSingleLine(true); t.setEllipsize(TextUtils.TruncateAt.END);
         b.addView(t);
-        String sub = (k.address == null ? "" : k.address) + (k.active ? "" : " · inactiva") + (k.heading >= 0 ? " · " + dirName(k.heading) : "");
+        String sub = (k.limit > 0 ? k.limit + " km/h · " : "") + (k.address == null ? "" : k.address) + (k.active ? "" : " · inactiva") + (k.heading >= 0 ? " · " + dirName(k.heading) : "");
         TextView s = text(sub.replaceFirst("^ · ", ""), 12.5f, MUTED, false); s.setSingleLine(true); s.setEllipsize(TextUtils.TruncateAt.END);
         b.addView(s);
         r.addView(b, new LinearLayout.LayoutParams(0, -2, 1));
