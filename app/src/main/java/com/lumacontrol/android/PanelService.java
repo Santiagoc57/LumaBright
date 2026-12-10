@@ -2154,7 +2154,7 @@ public class PanelService extends AccessibilityService {
             boolean ongoing = (n.flags & (Notification.FLAG_ONGOING_EVENT | Notification.FLAG_FOREGROUND_SERVICE)) != 0 || !s.isClearable();
             if (Notification.CATEGORY_CALL.equals(n.category) && ongoing) { calls.add(s); continue; }
             if (muted.contains(s.getPackageName())) continue;
-            if (isLive(n) && p.getBoolean("liveCards", true)) { live.add(s); continue; }
+            if ((isLive(n) || isSport(s) || isTrip(s)) && p.getBoolean("liveCards", true)) { live.add(s); continue; }
             if (ongoing) { running.add(s); continue; }
             if (s.getPackageName().equals(getPackageName()) && !"reminder".equals(n.getChannelId())) continue;
             if (n.extras.getCharSequence(Notification.EXTRA_TITLE) == null && n.extras.getCharSequence(Notification.EXTRA_TEXT) == null) continue;
@@ -2173,7 +2173,14 @@ public class PanelService extends AccessibilityService {
         digest.sort(newest); held.sort(newest);
 
         for (StatusBarNotification c : calls) callCard(c);
-        for (StatusBarNotification l : live) liveCard(l, nl);
+        // Newest first; one scoreboard per match (Sofascore posts one notification per event).
+        live.sort((x, y) -> Long.compare(y.getPostTime(), x.getPostTime()));
+        Set<String> matches = new HashSet<>();
+        for (StatusBarNotification l : live) {
+            if (isSport(l)) { if (matches.add(String.valueOf(l.getNotification().extras.getCharSequence(Notification.EXTRA_TITLE)))) scoreCard(l, nl); continue; }
+            if (isTrip(l)) { tripCard(l, nl); continue; }
+            liveCard(l, nl);
+        }
         if (p.getBoolean("showMedia", false)) media(); // off by default: music lives in the home widget
         notes();
         screenshots();
@@ -2265,6 +2272,183 @@ public class PanelService extends AccessibilityService {
             || Notification.CATEGORY_TRANSPORT.equals(n.category) && !x.containsKey(Notification.EXTRA_MEDIA_SESSION)
             || Notification.CATEGORY_STOPWATCH.equals(n.category) || Notification.CATEGORY_WORKOUT.equals(n.category);
     }
+    // ---------- richer live activities: match scoreboard, delivery / ride with stages ----------
+    static final Set<String> SPORT_APPS = new HashSet<>(Arrays.asList("com.sofascore.results", "com.fotmob.android", "com.espn.score_center", "com.onefootball.android.core"));
+    static final Set<String> TRIP_APPS = new HashSet<>(Arrays.asList("com.grability.rappi", "com.ubercab", "com.ubercab.eats", "com.didiglobal.passenger",
+        "sinet.startup.inDriver", "co.picap.passenger", "com.cabify.rider", "br.com.brainweb.ifood", "com.mercadolibre", "com.dlocal.picap"));
+    private static final java.util.regex.Pattern SCORE = java.util.regex.Pattern.compile("\\[?(\\d{1,2})\\]?\\s*[-–:]\\s*\\[?(\\d{1,2})\\]?");
+    static boolean isSport(StatusBarNotification s) {
+        if (!SPORT_APPS.contains(s.getPackageName())) return false;
+        Bundle x = s.getNotification().extras;
+        CharSequence t = x.getCharSequence(Notification.EXTRA_TITLE), b = x.getCharSequence(Notification.EXTRA_TEXT);
+        return t != null && b != null && t.toString().contains(" - ") && SCORE.matcher(b).find()
+            && System.currentTimeMillis() - s.getPostTime() < 3 * 3600_000L;
+    }
+    static boolean isTrip(StatusBarNotification s) {
+        if (!TRIP_APPS.contains(s.getPackageName())) return false;
+        Notification n = s.getNotification();
+        return (n.flags & Notification.FLAG_ONGOING_EVENT) != 0 || !s.isClearable() || "order_tracking".equals(n.getChannelId());
+    }
+    /** Texts (and a progress bar, if any) out of an app's custom notification layout (Rappi draws everything itself). */
+    private List<String> customTexts(Notification n, int[] progress) {
+        List<String> out = new ArrayList<>();
+        android.widget.RemoteViews rv = n.bigContentView != null ? n.bigContentView : n.contentView;
+        if (rv == null) return out;
+        try {
+            View v = rv.apply(this, new FrameLayout(this));
+            collectTexts(v, out, progress);
+        } catch (Throwable ignored) {}
+        return out;
+    }
+    private void collectTexts(View v, List<String> out, int[] progress) {
+        if (v.getVisibility() != View.VISIBLE) return;
+        if (v instanceof ProgressBar && !((ProgressBar) v).isIndeterminate() && ((ProgressBar) v).getMax() > 0) { progress[0] = ((ProgressBar) v).getProgress(); progress[1] = ((ProgressBar) v).getMax(); }
+        if (v instanceof TextView) { CharSequence t = ((TextView) v).getText(); if (t != null && t.toString().trim().length() > 0 && !out.contains(t.toString().trim())) out.add(t.toString().trim()); }
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) collectTexts(((ViewGroup) v).getChildAt(i), out, progress);
+    }
+    private static final String[][] STAGES = {
+        {"confirm", "recib", "acept", "buscando", "asign"},
+        {"prepar", "cocina", "shopper", "seleccion", "compr", "en camino a recoger", "va hacia ti", "llegando por ti"},
+        {"recog", "listo", "empac", "a bordo", "en viaje", "en curso", "viaje iniciado"},
+        {"camino", "en ruta", "rumbo", "va hacia", "cerca", "minutos"},
+        {"lleg", "entreg", "finaliz", "complet", "en la puerta", "afuera"}};
+    private static final String[] STAGE_NAMES = {"Confirmado", "Preparando", "Recogido", "En camino", "Llegó"};
+    private void tripCard(StatusBarNotification s, NotifListener nl) {
+        Notification n = s.getNotification(); Bundle x = n.extras;
+        int[] pr = {0, 0};
+        List<String> texts = new ArrayList<>();
+        CharSequence title = x.getCharSequence(Notification.EXTRA_TITLE), txt = x.getCharSequence(Notification.EXTRA_BIG_TEXT);
+        if (txt == null) txt = x.getCharSequence(Notification.EXTRA_TEXT);
+        if (title != null) texts.add(title.toString());
+        if (txt != null) texts.add(txt.toString());
+        if (texts.isEmpty() || x.getBoolean("android.contains.customView", false)) for (String t : customTexts(n, pr)) if (!texts.contains(t)) texts.add(t);
+        if (x.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0) { pr[0] = x.getInt(Notification.EXTRA_PROGRESS, 0); pr[1] = x.getInt(Notification.EXTRA_PROGRESS_MAX, 0); }
+        String all = TextUtils.join(" ", texts).toLowerCase(new Locale("es"));
+        int stage = -1;
+        for (int i = STAGES.length - 1; i >= 0 && stage < 0; i--) for (String w : STAGES[i]) if (all.contains(w)) { stage = i; break; }
+        java.util.regex.Matcher eta = java.util.regex.Pattern.compile("(\\d{1,3})\\s*(min|minutos)").matcher(all);
+        String etaTxt = eta.find() ? eta.group(1) + " min" : null;
+        java.util.regex.Matcher clock = java.util.regex.Pattern.compile("(\\d{1,2}:\\d{2}\\s*(a\\.?\\s*m\\.?|p\\.?\\s*m\\.?|am|pm)?)").matcher(all);
+        if (etaTxt == null && clock.find()) etaTxt = clock.group(1);
+
+        int col1 = appColor(n, s.getPackageName());
+        if (s.getPackageName().contains("rappi")) col1 = 0xffff441f; else if (s.getPackageName().contains("uber")) col1 = 0xff3a3a3a; else if (s.getPackageName().contains("didi")) col1 = 0xffff7d41;
+        LinearLayout c = card(); c.setPadding(dp(16), dp(14), dp(16), dp(14));
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{(col1 & 0x00ffffff) | 0x66000000, (col1 & 0x00ffffff) | 0x22000000});
+        g.setCornerRadius(dp(24)); c.setBackground(g);
+        LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
+        top.addView(appBadge(s, 40));
+        LinearLayout b = new LinearLayout(this); b.setOrientation(LinearLayout.VERTICAL); b.setPadding(dp(12), 0, dp(8), 0);
+        TextView an = text(appName(s.getPackageName()).toUpperCase(new Locale("es")) + (stage >= 0 ? "  ·  " + STAGE_NAMES[stage].toUpperCase(new Locale("es")) : ""), 11, 0xccffffff, true); an.setLetterSpacing(0.06f);
+        b.addView(an);
+        String head = texts.isEmpty() ? appName(s.getPackageName()) : texts.get(0);
+        TextView tt = text(head, 17, FG, true); tt.setMaxLines(2); tt.setEllipsize(TextUtils.TruncateAt.END); b.addView(tt);
+        if (texts.size() > 1) { TextView t2 = text(texts.get(1), 13.5f, 0xffdde6ec, false); t2.setMaxLines(2); t2.setEllipsize(TextUtils.TruncateAt.END); b.addView(t2); }
+        top.addView(b, new LinearLayout.LayoutParams(0, -2, 1));
+        if (etaTxt != null) {
+            LinearLayout e = new LinearLayout(this); e.setOrientation(LinearLayout.VERTICAL); e.setGravity(Gravity.CENTER);
+            e.addView(text(etaTxt, 22, FG, true));
+            e.addView(text("llega", 11, 0xccffffff, false));
+            top.addView(e);
+        }
+        c.addView(top);
+        // Stages: 5 dots joined by a line (like iOS delivery live activities); or the app's own progress bar.
+        if (pr[1] > 0 || stage >= 0) {
+            float frac = pr[1] > 0 ? (float) pr[0] / pr[1] : (stage + 0.5f) / STAGES.length;
+            final float f = Math.max(0.04f, Math.min(1f, frac)); final int stg = stage; final int accent = 0xffffffff;
+            View bar = new View(this) {
+                @Override protected void onDraw(android.graphics.Canvas cv) {
+                    android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                    float w = getWidth(), h = getHeight(), y = h / 2f, r = dp(3);
+                    p.setColor(0x40ffffff); cv.drawRoundRect(0, y - r, w, y + r, r, r, p);
+                    p.setColor(accent); cv.drawRoundRect(0, y - r, w * f, y + r, r, r, p);
+                    if (stg >= 0) for (int i = 0; i < STAGES.length; i++) {
+                        float cx = dp(6) + (w - dp(12)) * i / (STAGES.length - 1);
+                        p.setColor(i <= stg ? accent : 0x66ffffff); cv.drawCircle(cx, y, i == stg ? dp(7) : dp(4.5f), p);
+                    }
+                }
+            };
+            LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, dp(18)); bl.topMargin = dp(12);
+            c.addView(bar, bl);
+            if (stage >= 0) {
+                LinearLayout labels = new LinearLayout(this);
+                for (int i = 0; i < STAGE_NAMES.length; i++) {
+                    TextView l = text(STAGE_NAMES[i], 10, i <= stage ? FG : 0x99ffffff, i == stage);
+                    l.setGravity(i == 0 ? Gravity.START : i == STAGE_NAMES.length - 1 ? Gravity.END : Gravity.CENTER);
+                    labels.addView(l, new LinearLayout.LayoutParams(0, -2, 1));
+                }
+                c.addView(labels);
+            }
+        }
+        if (n.actions != null && n.actions.length > 0) {
+            LinearLayout acts = new LinearLayout(this); acts.setPadding(0, dp(6), 0, 0);
+            for (Notification.Action a : n.actions) if (a.title != null) actionChip(acts, a.title.toString(), FG, () -> { send(a.actionIntent); h.postDelayed(this::build, 300); });
+            HorizontalScrollView hs = new HorizontalScrollView(this); hs.setHorizontalScrollBarEnabled(false); hs.addView(acts); c.addView(hs);
+        }
+        PendingIntent open = n.contentIntent != null ? n.contentIntent : n.fullScreenIntent;
+        c.setOnClickListener(v -> { if (open != null) send(open); else { Intent li = getPackageManager().getLaunchIntentForPackage(s.getPackageName()); if (li != null) open(li); } hide(); });
+        c.setOnLongClickListener(v -> { preview(s, nl); return true; });
+    }
+    /** Match scoreboard: crests, both teams, big score, minute with a 90' bar; «Finalizado» at the end. */
+    private void scoreCard(StatusBarNotification s, NotifListener nl) {
+        Notification n = s.getNotification(); Bundle x = n.extras;
+        String title = String.valueOf(x.getCharSequence(Notification.EXTRA_TITLE)), body = String.valueOf(x.getCharSequence(Notification.EXTRA_TEXT));
+        String[] teams = title.split(" - ", 2);
+        java.util.regex.Matcher m = SCORE.matcher(body); m.find();
+        String g1 = m.group(1), g2 = m.group(2);
+        boolean scored1 = m.group().startsWith("["), scored2 = m.group().trim().endsWith("]");
+        java.util.regex.Matcher mm = java.util.regex.Pattern.compile("(\\d{1,3})(\\+\\d+)?'").matcher(body);
+        String minute = mm.find() ? mm.group() : null;
+        String low = body.toLowerCase(new Locale("es"));
+        boolean over = low.contains("finaliz") || low.contains("terminad") || low.contains("final del partido");
+        boolean half = low.contains("descanso") || low.contains("medio tiempo") || low.contains("entretiempo");
+        String event = body.replace(m.group(), "").replaceAll("\\d{1,3}(\\+\\d+)?'", "").replaceAll("[:.…\\s]+$", "").replaceAll("^[\\s:]+", "").trim();
+
+        LinearLayout c = card(); c.setPadding(dp(16), dp(12), dp(16), dp(14));
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0x552c6bed, 0x22101820}); g.setCornerRadius(dp(24)); c.setBackground(g);
+        LinearLayout hd = new LinearLayout(this); hd.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView ai = new ImageView(this); Drawable aic = appIcon(s.getPackageName()); if (aic != null) ai.setImageDrawable(aic);
+        hd.addView(ai, new LinearLayout.LayoutParams(dp(16), dp(16)));
+        TextView an = text("  " + appName(s.getPackageName()), 12, MUTED, false); hd.addView(an, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView st = text(over ? "FINALIZADO" : half ? "DESCANSO" : "● EN VIVO", 11, over ? MUTED : 0xffff5a5a, true); st.setLetterSpacing(0.06f); hd.addView(st);
+        c.addView(hd);
+        Icon li = n.getLargeIcon();
+        if (li != null) {
+            ImageView crest = new ImageView(this); crest.setImageIcon(li); crest.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-1, dp(40)); cl.topMargin = dp(8); c.addView(crest, cl);
+        }
+        LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(0, dp(6), 0, 0);
+        TextView t1 = text(teams[0].trim(), 15, FG, true); t1.setGravity(Gravity.END); t1.setMaxLines(2);
+        row.addView(t1, new LinearLayout.LayoutParams(0, -2, 1));
+        android.text.SpannableStringBuilder sc = new android.text.SpannableStringBuilder();
+        sc.append(g1); if (scored1 && !over) sc.setSpan(new android.text.style.ForegroundColorSpan(acc), 0, sc.length(), 0);
+        sc.append("  -  "); int k = sc.length(); sc.append(g2); if (scored2 && !over) sc.setSpan(new android.text.style.ForegroundColorSpan(acc), k, sc.length(), 0);
+        TextView score = text(sc, 34, FG, true); score.setGravity(Gravity.CENTER); score.setPadding(dp(14), 0, dp(14), 0);
+        row.addView(score);
+        TextView t2 = text(teams.length > 1 ? teams[1].trim() : "", 15, FG, true); t2.setMaxLines(2);
+        row.addView(t2, new LinearLayout.LayoutParams(0, -2, 1));
+        c.addView(row);
+        if (!over && minute != null) {
+            int mins = 0; try { mins = Integer.parseInt(minute.replaceAll("[^0-9+].*", "").replace("'", "")); } catch (Exception ignored) {}
+            ProgressBar pb = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+            pb.setMax(90); pb.setProgress(Math.min(90, mins));
+            pb.setProgressTintList(android.content.res.ColorStateList.valueOf(acc));
+            pb.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x40ffffff));
+            LinearLayout pr = new LinearLayout(this); pr.setGravity(Gravity.CENTER_VERTICAL); pr.setPadding(0, dp(8), 0, 0);
+            pr.addView(pb, new LinearLayout.LayoutParams(0, dp(6), 1));
+            pr.addView(text("  " + minute, 13, FG, true));
+            c.addView(pr);
+        }
+        if (!event.isEmpty() && !over) { TextView ev = text(event, 13, 0xffdde6ec, false); ev.setGravity(Gravity.CENTER); ev.setPadding(0, dp(6), 0, 0); ev.setMaxLines(1); ev.setEllipsize(TextUtils.TruncateAt.END); c.addView(ev, new LinearLayout.LayoutParams(-1, -2)); }
+        c.setOnClickListener(v -> { if (n.contentIntent != null) send(n.contentIntent); hide(); });
+        c.setOnLongClickListener(v -> {
+            // Hold = done with this match: clears every notification of it.
+            List<StatusBarNotification> same = new ArrayList<>();
+            try { for (StatusBarNotification y : nl.getActiveNotifications()) if (y.getPackageName().equals(s.getPackageName()) && title.equals(String.valueOf(y.getNotification().extras.getCharSequence(Notification.EXTRA_TITLE)))) same.add(y); } catch (Exception ignored) {}
+            dismissAll(same); return true;
+        });
+    }
+
     private void liveCard(StatusBarNotification s, NotifListener nl) {
         Notification n = s.getNotification(); Bundle x = n.extras;
         LinearLayout c = card(); c.setPadding(dp(14), dp(12), dp(14), dp(12));
