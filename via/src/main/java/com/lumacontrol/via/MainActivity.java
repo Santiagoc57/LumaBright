@@ -127,13 +127,6 @@ public class MainActivity extends Activity {
     }
 
     private final Set<String> openCams = new HashSet<>();
-    private Cams.Cam photoFor;
-    @Override protected void onActivityResult(int req, int res, Intent data) {
-        super.onActivityResult(req, res, data);
-        if (req != 9 || res != RESULT_OK || data == null || data.getData() == null || photoFor == null) return;
-        Cams.Cam k = photoFor; Uri u = data.getData();
-        new Thread(() -> { boolean ok = MapShot.setOwn(this, k, u); runOnUiThread(() -> { Toast.makeText(this, ok ? "Foto guardada: saldrá en el aviso" : "No se pudo usar esa imagen", Toast.LENGTH_SHORT).show(); build(); }); }).start();
-    }
     private void camRow(Cams.Cam k, Location me) {
         LinearLayout r = new LinearLayout(this); r.setGravity(Gravity.CENTER_VERTICAL); r.setPadding(dp(14), dp(12), dp(14), dp(12));
         r.setBackground(round(CARD, 16));
@@ -163,15 +156,7 @@ public class MainActivity extends Activity {
                 Uri u = Uri.parse("geo:" + k.lat + "," + k.lon + "?q=" + k.lat + "," + k.lon + "(" + Uri.encode(k.kindLabel() + " · " + (k.place == null ? "" : k.place)) + ")");
                 try { startActivity(new Intent(Intent.ACTION_VIEW, u).setPackage("com.google.android.apps.maps")); } catch (Exception e) { startActivity(new Intent(Intent.ACTION_VIEW, u)); }
             });
-            LinearLayout acts = new LinearLayout(this);
-            acts.addView(go, new LinearLayout.LayoutParams(0, -2, 1));
-            TextView sv = text("Street View", 14, ACC, true); sv.setPadding(dp(14), dp(12), dp(14), dp(12));
-            sv.setOnClickListener(v -> MapShot.streetView(this, k));
-            acts.addView(sv);
-            TextView ph = text(MapShot.hasOwn(this, k) ? "Cambiar foto" : "Poner foto", 14, ACC, true); ph.setPadding(dp(14), dp(12), dp(14), dp(12));
-            ph.setOnClickListener(v -> { photoFor = k; startActivityForResult(new Intent(Intent.ACTION_PICK).setType("image/*"), 9); });
-            acts.addView(ph);
-            box.addView(acts);
+            box.addView(go);
         }
         r.setOnClickListener(v -> { if (!openCams.remove(k.id)) openCams.add(k.id); build(); });
         r.setOnLongClickListener(v -> {

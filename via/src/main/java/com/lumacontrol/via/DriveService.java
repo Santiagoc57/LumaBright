@@ -192,8 +192,6 @@ public class DriveService extends Service implements LocationListener, TextToSpe
             android.graphics.Bitmap b = MapShot.get(this, k);
             if (b == null) return;
             nb.setStyle(new Notification.BigPictureStyle().bigPicture(b).setSummaryText(text)).setLargeIcon(b);
-            Intent sv = new Intent(this, StreetViewActivity.class).putExtra("lat", k.lat).putExtra("lon", k.lon).putExtra("h", k.heading);
-            nb.addAction(new Notification.Action.Builder(null, "Street View", PendingIntent.getActivity(this, 5, sv, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)).build());
             h.post(() -> getSystemService(NotificationManager.class).notify(2, nb.build()));
         }).start();
     }
