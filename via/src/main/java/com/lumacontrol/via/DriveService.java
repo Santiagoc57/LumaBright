@@ -15,6 +15,8 @@ import java.util.*;
 public class DriveService extends Service implements LocationListener, TextToSpeech.OnInitListener {
     static volatile boolean running;
     static volatile Location last;
+    // Live state for the driving screen.
+    static volatile float liveKmh, liveNextD, liveKm; static volatile Cams.Cam liveNext; static volatile int liveLimit, livePassed, liveOver, liveFar = 1000;
     static final String STOP = "stop", ADD = "add";
     private static final String CH = "drive", CH_ALERT = "alert";
 
@@ -158,6 +160,8 @@ public class DriveService extends Service implements LocationListener, TextToSpe
                 beep(); say("Baja a " + limit + ".");
             }
         }
+        liveKmh = kmh; liveNext = next; liveNextD = nextD; liveKm = (float) km; livePassed = passed; liveOver = overCount; liveFar = far;
+        liveLimit = next == null ? 0 : next.limit > 0 ? next.limit : defLimit;
         String txt = next == null ? (moving ? "Sin cámaras cerca · " + Math.round(kmh) + " km/h" : "Esperando movimiento…")
             : next.kindLabel() + " en " + distText(nextD) + " · " + (next.place == null || next.place.isEmpty() ? next.name : next.place);
         if (!txt.equals(lastNote)) { lastNote = txt; getSystemService(NotificationManager.class).notify(1, note(txt, next)); }

@@ -43,6 +43,28 @@ class Trips {
             w[0] += t.optDouble("km"); w[1] += t.optLong("mv"); w[2]++; w[3] += t.optInt("over"); w[4] += t.optInt("cams"); w[5] = Math.max(w[5], t.optInt("max"));
         }
         long thisWeek = weekStart(System.currentTimeMillis());
+        // This week's km per day as bars (One UI style).
+        double[] day = new double[7]; double top = 0, tot = 0;
+        for (JSONObject t : trips) { long ts = t.optLong("t"); if (ts >= thisWeek) { int i = (int) Math.min(6, (ts - thisWeek) / 86400_000L); day[i] += t.optDouble("km"); } }
+        for (double v : day) { top = Math.max(top, v); tot += v; }
+        LinearLayout bc = new LinearLayout(a); bc.setOrientation(LinearLayout.VERTICAL);
+        bc.addView(text(a, String.format(Locale.getDefault(), "Esta semana · %.0f km", tot), 13, MainActivity.MUTED, false));
+        LinearLayout bars = new LinearLayout(a); bars.setGravity(android.view.Gravity.BOTTOM);
+        LinearLayout labels = new LinearLayout(a);
+        String[] dn = {"L", "M", "M", "J", "V", "S", "D"};
+        int todayIdx = (int) Math.min(6, (System.currentTimeMillis() - thisWeek) / 86400_000L);
+        for (int i = 0; i < 7; i++) {
+            android.view.View b = new android.view.View(a);
+            GradientDrawable g = new GradientDrawable(); g.setCornerRadius(a.dp(6)); g.setColor(day[i] > 0 ? MainActivity.ACC : 0xff2a3644); b.setBackground(g);
+            int hh = top > 0 ? (int) Math.max(a.dp(8), a.dp(80) * day[i] / top) : a.dp(8);
+            LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, hh, 1); l.leftMargin = l.rightMargin = a.dp(5);
+            bars.addView(b, l);
+            TextView t = text(a, dn[i], 11.5f, i == todayIdx ? MainActivity.FG : MainActivity.MUTED, i == todayIdx); t.setGravity(android.view.Gravity.CENTER);
+            labels.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, a.dp(84)); bl.topMargin = a.dp(10);
+        bc.addView(bars, bl); bc.addView(labels);
+        col.addView(card(a, bc), lp(a, 8));
         int shown = 0;
         for (Map.Entry<Long, double[]> e : weeks.entrySet()) {
             if (shown++ >= 6) break;
@@ -81,7 +103,7 @@ class Trips {
     }
     private static LinearLayout card(MainActivity a, android.view.View v) {
         LinearLayout c = new LinearLayout(a); c.setPadding(a.dp(14), a.dp(12), a.dp(14), a.dp(12));
-        GradientDrawable g = new GradientDrawable(); g.setColor(MainActivity.CARD); g.setCornerRadius(a.dp(16)); c.setBackground(g);
+        GradientDrawable g = new GradientDrawable(); g.setColor(MainActivity.CARD); g.setCornerRadius(a.dp(24)); c.setBackground(g);
         c.addView(v, new LinearLayout.LayoutParams(-1, -2)); return c;
     }
     private static TextView text(Context c, String s, float sp, int color, boolean bold) {
