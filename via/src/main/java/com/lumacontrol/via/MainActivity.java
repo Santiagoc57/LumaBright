@@ -81,8 +81,7 @@ public class MainActivity extends Activity {
         });
         col.addView(go, lp(-1, -2, 18));
         if (on) col.addView(text("Abre Google Maps normal: Luma Vía te habla por encima. Desde la notificación puedes marcar «➕ Cámara aquí».", 13, MUTED, false), lp(-1, -2, 8));
-        String trip = p().getString("lastTrip", null);
-        if (trip != null && !on) col.addView(text("Último viaje: " + trip, 13, MUTED, false), lp(-1, -2, 8));
+        Trips.show(this, col);
 
         if (Build.VERSION.SDK_INT >= 29 && checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED && !p().getStringSet("cars", Collections.emptySet()).isEmpty())
             col.addView(warn("Para arrancar solo con el Bluetooth del carro, permite la ubicación «Todo el tiempo».", () ->
@@ -234,5 +233,5 @@ public class MainActivity extends Activity {
     }
     private GradientDrawable round(int c, int r) { GradientDrawable g = new GradientDrawable(); g.setColor(c); g.setCornerRadius(dp(r)); return g; }
     private LinearLayout.LayoutParams lp(int w, int h, int top) { LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(w, h); l.topMargin = dp(top); return l; }
-    private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+    int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 }

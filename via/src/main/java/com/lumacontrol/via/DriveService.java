@@ -25,7 +25,7 @@ public class DriveService extends Service implements LocationListener, TextToSpe
     private final Map<String, Integer> stage = new HashMap<>();   // 1 = far warning said, 2 = near warning said, 3 = passed
     private final Map<String, Float> minDist = new HashMap<>();
     private final Set<String> overWarned = new HashSet<>();
-    private long startedAt; private int passed, overCount; private float maxKmh; private double km; private Location prev;
+    private long startedAt; private int passed, overCount; private float maxKmh; private double km; private long movingMs; private Location prev;
     private final Handler h = new Handler(Looper.getMainLooper());
     private String lastNote = "";
 
@@ -112,7 +112,11 @@ public class DriveService extends Service implements LocationListener, TextToSpe
 
     @Override public void onLocationChanged(Location l) {
         last = l;
-        if (prev != null) km += prev.distanceTo(l) / 1000.0;
+        if (prev != null) {
+            km += prev.distanceTo(l) / 1000.0;
+            long dt = l.getTime() - prev.getTime();
+            if (l.hasSpeed() && l.getSpeed() > 1.5f && dt > 0 && dt < 10_000) movingMs += dt; // average speed counts only time in motion
+        }
         prev = l;
         float kmh = l.hasSpeed() ? l.getSpeed() * 3.6f : 0;
         if (kmh > maxKmh && kmh < 200) maxKmh = kmh;
@@ -234,6 +238,7 @@ public class DriveService extends Service implements LocationListener, TextToSpe
             String s = String.format(Locale.getDefault(), "%.1f km en %d min · %d cámaras · máx %d km/h%s", km, min, passed, Math.round(maxKmh),
                 overCount > 0 ? " · " + overCount + " veces por encima del límite" : " · siempre dentro del límite 👏");
             Cams.prefs(this).edit().putString("lastTrip", s).apply();
+            Trips.add(this, startedAt, km, min, movingMs, maxKmh, passed, overCount);
             getSystemService(NotificationManager.class).notify(4, new Notification.Builder(this, CH).setSmallIcon(R.drawable.ic_cam)
                 .setContentTitle("Resumen del viaje").setContentText(s).setStyle(new Notification.BigTextStyle().bigText(s)).setAutoCancel(true).build());
         }
