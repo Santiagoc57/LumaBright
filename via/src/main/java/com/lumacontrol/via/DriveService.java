@@ -183,10 +183,17 @@ public class DriveService extends Service implements LocationListener, TextToSpe
         if (p().getBoolean("voice", true)) h.postDelayed(() -> say(text), 250);
         Vibrator v = getSystemService(Vibrator.class);
         if (v != null && p().getBoolean("vibrate", false)) v.vibrate(VibrationEffect.createWaveform(new long[]{0, 120, 80, 120}, -1));
-        Notification n = new Notification.Builder(this, CH_ALERT).setSmallIcon(R.drawable.ic_cam)
-            .setContentTitle(k.kindLabel()).setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text))
-            .setTimeoutAfter(25000).setAutoCancel(true).setCategory(Notification.CATEGORY_NAVIGATION).build();
-        getSystemService(NotificationManager.class).notify(2, n);
+        Notification.Builder nb = new Notification.Builder(this, CH_ALERT).setSmallIcon(R.drawable.ic_cam)
+            .setContentTitle(k.kindLabel() + (k.limit > 0 ? " · " + k.limit + " km/h" : "")).setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text))
+            .setTimeoutAfter(25000).setAutoCancel(true).setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_NAVIGATION);
+        getSystemService(NotificationManager.class).notify(2, nb.build());
+        // Then the same notification with the picture of the spot (photo if the city published one, else a map with the camera and its direction).
+        if (p().getBoolean("picture", true)) new Thread(() -> {
+            android.graphics.Bitmap b = MapShot.get(this, k);
+            if (b == null) return;
+            nb.setStyle(new Notification.BigPictureStyle().bigPicture(b).setSummaryText(text)).setLargeIcon(b);
+            h.post(() -> getSystemService(NotificationManager.class).notify(2, nb.build()));
+        }).start();
     }
     private void beep() { try { if (tone != null) tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 180); } catch (Exception ignored) {} }
     private void say(String s) {

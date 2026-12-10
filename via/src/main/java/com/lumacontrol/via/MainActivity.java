@@ -91,6 +91,7 @@ public class MainActivity extends Activity {
         toggle("Voz", "Te dice dónde está la cámara y el límite", "voice", true);
         toggle("Pitido", "Un sonido corto antes de cada aviso", "beep", true);
         toggle("Vibrar", null, "vibrate", false);
+        toggle("Imagen del punto en la notificación", "Foto de la cámara o un mapa con su ubicación y sentido", "picture", true);
         toggle("Incluir cámaras inactivas", "La Alcaldía las marca inactivas, pero pueden volver a prenderse", "inactive", false);
         choice("Primer aviso", "far", 1000, new int[]{500, 1000, 1500}, new String[]{"500 m", "1 km", "1,5 km"});
         choice("Límite si la cámara no tiene uno", "limit", 50, new int[]{30, 50, 60, 80}, new String[]{"30", "50", "60", "80"});

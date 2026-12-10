@@ -19,7 +19,7 @@ public class Cams {
     static final String PREF = "via";
 
     public static class Cam {
-        String id, name, place, address, kind, town; // kind: "radar" (speed) or "cfd" (photo-detection: light, speed, pico y placa)
+        String id, name, place, address, kind, town, photo; // kind: "radar" (speed) or "cfd" (photo-detection: light, speed, pico y placa)
         double lat, lon;
         float heading = -1;   // direction of travel it watches (0 = north); -1 = unknown
         boolean active = true, mine;
@@ -85,6 +85,7 @@ public class Cams {
             if (xy.length < 2) continue;
             Cam k = new Cam();
             try { k.lon = Double.parseDouble(xy[0].trim()); k.lat = Double.parseDouble(xy[1].trim()); } catch (Exception e) { continue; }
+            if (desc != null) { Matcher im = Pattern.compile("<img src=\\\\?\"([^\"\\\\]+)").matcher(desc); if (im.find()) k.photo = im.group(1).replace("&amp;", "&"); }
             name = clean(name); desc = desc == null ? "" : clean(desc.replaceAll("<[^>]+>", " "));
             k.id = String.format(Locale.US, "o:%.5f,%.5f", k.lat, k.lon);
             k.name = name;
