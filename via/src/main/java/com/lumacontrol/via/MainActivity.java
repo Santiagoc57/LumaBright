@@ -68,7 +68,7 @@ public class MainActivity extends Activity {
         int act = 0; for (Cams.Cam k : cams) if (k.active) act++;
         col.addView(text("Luma Vía", 30, FG, true));
         long up = p().getLong("updated", 0);
-        col.addView(text(act + " cámaras activas en Medellín · " + (cams.size() - act) + " inactivas" + (up > 0 ? "\nLista oficial (SIMM) del " + new SimpleDateFormat("d MMM", new Locale("es")).format(new Date(up)) : "\nLista oficial incluida en la app"), 14, MUTED, false));
+        col.addView(text(act + " cámaras activas · " + (cams.size() - act) + " inactivas" + (up > 0 ? "\nMedellín (SIMM) y área metropolitana (ANSV) · actualizada el " + new SimpleDateFormat("d MMM", new Locale("es")).format(new Date(up)) : "\nMedellín, Bello, Itagüí, Envigado, Sabaneta, Caldas, Oriente…"), 14, MUTED, false));
 
         boolean on = DriveService.running;
         TextView go = text(on ? "Terminar viaje" : "Empezar a manejar", 18, on ? FG : BG, true);
@@ -112,8 +112,8 @@ public class MainActivity extends Activity {
         car.setOnClickListener(v -> pickCar());
 
         section("Lista");
-        TextView upd = row("Actualizar desde la Alcaldía", "Baja de nuevo el mapa oficial de fotodetección");
-        upd.setOnClickListener(v -> { Toast.makeText(this, "Actualizando…", Toast.LENGTH_SHORT).show(); new Thread(() -> { int n = Cams.update(this); runOnUiThread(() -> { Toast.makeText(this, n > 0 ? n + " cámaras en la lista oficial" : "No se pudo actualizar", Toast.LENGTH_SHORT).show(); build(); }); }).start(); });
+        TextView upd = row("Actualizar listas oficiales", "Alcaldía de Medellín y Agencia Nacional de Seguridad Vial (todo el país)");
+        upd.setOnClickListener(v -> { Toast.makeText(this, "Actualizando…", Toast.LENGTH_SHORT).show(); new Thread(() -> { int n = Cams.update(this); runOnUiThread(() -> { Toast.makeText(this, n > 0 ? n + " cámaras en las listas oficiales" : "No se pudo actualizar", Toast.LENGTH_SHORT).show(); build(); }); }).start(); });
 
         Location here = DriveService.last;
         if (here == null) try { here = getSystemService(LocationManager.class).getLastKnownLocation(LocationManager.GPS_PROVIDER); } catch (SecurityException ignored) {}
