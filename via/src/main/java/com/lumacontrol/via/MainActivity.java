@@ -126,6 +126,7 @@ public class MainActivity extends Activity {
         for (Cams.Cam k : sorted) camRow(k, me);
     }
 
+    private final Set<String> openCams = new HashSet<>();
     private void camRow(Cams.Cam k, Location me) {
         LinearLayout r = new LinearLayout(this); r.setGravity(Gravity.CENTER_VERTICAL); r.setPadding(dp(14), dp(12), dp(14), dp(12));
         r.setBackground(round(CARD, 16));
@@ -140,16 +141,30 @@ public class MainActivity extends Activity {
         b.addView(s);
         r.addView(b, new LinearLayout.LayoutParams(0, -2, 1));
         if (me != null) { float d = dist(me, k); r.addView(text(d >= 1000 ? String.format(Locale.getDefault(), "%.1f km", d / 1000) : Math.round(d) + " m", 13, FG, false)); }
-        r.setOnClickListener(v -> {
-            Uri u = Uri.parse("geo:" + k.lat + "," + k.lon + "?q=" + k.lat + "," + k.lon + "(" + Uri.encode(k.kindLabel() + " · " + (k.place == null ? "" : k.place)) + ")");
-            try { startActivity(new Intent(Intent.ACTION_VIEW, u).setPackage("com.google.android.apps.maps")); } catch (Exception e) { startActivity(new Intent(Intent.ACTION_VIEW, u)); }
-        });
+        // Tap = show the picture of the spot (photo or map with its direction) and a button to open it in Maps.
+        LinearLayout w = new LinearLayout(this); w.setOrientation(LinearLayout.VERTICAL); w.setBackground(round(CARD, 16));
+        r.setBackground(null);
+        w.addView(r);
+        if (openCams.contains(k.id)) {
+            ImageView iv = new ImageView(this); iv.setScaleType(ImageView.ScaleType.CENTER_CROP); iv.setAdjustViewBounds(true);
+            iv.setClipToOutline(true); iv.setBackground(round(0xff24313e, 12));
+            LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(-1, dp(170)); il.leftMargin = il.rightMargin = dp(12);
+            w.addView(iv, il);
+            new Thread(() -> { android.graphics.Bitmap b = MapShot.get(this, k); runOnUiThread(() -> { if (b != null) iv.setImageBitmap(b); else Toast.makeText(this, "Sin internet para cargar la imagen", Toast.LENGTH_SHORT).show(); }); }).start();
+            TextView go = text("Ver en Google Maps", 14, ACC, true); go.setPadding(dp(14), dp(12), dp(14), dp(12));
+            go.setOnClickListener(v -> {
+                Uri u = Uri.parse("geo:" + k.lat + "," + k.lon + "?q=" + k.lat + "," + k.lon + "(" + Uri.encode(k.kindLabel() + " · " + (k.place == null ? "" : k.place)) + ")");
+                try { startActivity(new Intent(Intent.ACTION_VIEW, u).setPackage("com.google.android.apps.maps")); } catch (Exception e) { startActivity(new Intent(Intent.ACTION_VIEW, u)); }
+            });
+            w.addView(go);
+        }
+        r.setOnClickListener(v -> { if (!openCams.remove(k.id)) openCams.add(k.id); build(); });
         r.setOnLongClickListener(v -> {
             new AlertDialog.Builder(this).setTitle(k.place).setMessage(k.mine ? "¿Borrar esta cámara que agregaste?" : "¿Quitar esta cámara de tus avisos? (ya no existe, está mal ubicada…)")
                 .setPositiveButton("Quitar", (d, w) -> { Cams.remove(this, k); build(); }).setNegativeButton("Cancelar", null).show();
             return true;
         });
-        col.addView(r, lp(-1, -2, 8));
+        col.addView(w, lp(-1, -2, 8));
     }
     private static float dist(Location me, Cams.Cam k) { float[] r = new float[1]; Location.distanceBetween(me.getLatitude(), me.getLongitude(), k.lat, k.lon, r); return r[0]; }
     private static String dirName(float h) { String[] n = {"hacia el norte", "hacia el oriente", "hacia el sur", "hacia el occidente"}; return n[Math.round(h / 90f) % 4]; }
