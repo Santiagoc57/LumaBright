@@ -31,12 +31,34 @@ public class MainActivity extends Activity {
         List<String> need = new ArrayList<>();
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.ACCESS_FINE_LOCATION);
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.POST_NOTIFICATIONS);
+        if (Build.VERSION.SDK_INT >= 29 && checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.ACTIVITY_RECOGNITION);
         if (!need.isEmpty()) requestPermissions(need.toArray(new String[0]), 1);
+        MotionReceiver.register(this);
         if (Cams.prefs(this).getLong("updated", 0) == 0) new Thread(() -> { Cams.update(this); runOnUiThread(this::build); }).start();
     }
     @Override protected void onResume() { super.onResume(); build(); h.postDelayed(tick, 10000); }
     @Override protected void onPause() { super.onPause(); h.removeCallbacks(tick); }
-    @Override public void onRequestPermissionsResult(int r, String[] p, int[] g) { build(); }
+    @Override public void onRequestPermissionsResult(int r, String[] p, int[] g) { MotionReceiver.register(this); build(); }
+    @Override protected void onDestroy() { if (tts != null) tts.shutdown(); super.onDestroy(); }
+    private android.speech.tts.TextToSpeech tts;
+    private void withTts(Runnable r) {
+        if (tts != null) { r.run(); return; }
+        tts = new android.speech.tts.TextToSpeech(this, st -> runOnUiThread(r));
+    }
+    private void preview() {
+        withTts(() -> { DriveService.applyVoice(tts, this); tts.speak("En un kilómetro, radar de velocidad a la altura de Aguacatala. Pasa a menos de 60.", android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "p"); });
+    }
+    private void pickVoice() {
+        withTts(() -> {
+            List<android.speech.tts.Voice> vs = DriveService.spanish(tts);
+            if (vs.isEmpty()) { Toast.makeText(this, "Instala voces en español en Ajustes › Texto a voz", Toast.LENGTH_LONG).show(); return; }
+            String[] names = new String[vs.size()];
+            for (int i = 0; i < vs.size(); i++) { android.speech.tts.Voice v = vs.get(i); names[i] = v.getLocale().getDisplayCountry(new Locale("es")) + " · " + v.getName().replaceAll("^[a-z]{2}-[a-z]{2}-x-", "").replace("-local", ""); }
+            new AlertDialog.Builder(this).setTitle("Voz (toca para escucharla)")
+                .setItems(names, (d, w) -> { p().edit().putString("voice_name", vs.get(w).getName()).apply(); preview(); build(); })
+                .setNegativeButton("Cerrar", null).show();
+        });
+    }
 
     private SharedPreferences p() { return Cams.prefs(this); }
 
@@ -74,6 +96,16 @@ public class MainActivity extends Activity {
         choice("Primer aviso", "far", 1000, new int[]{500, 1000, 1500}, new String[]{"500 m", "1 km", "1,5 km"});
         choice("Límite si la cámara no tiene uno", "limit", 50, new int[]{30, 50, 60, 80}, new String[]{"30", "50", "60", "80"});
         toggle("Saludo al empezar", null, "hello", true);
+        String vn = p().getString("voice_name", null);
+        TextView voice = row("Voz: " + (vn == null ? "femenina suave (automática)" : vn.replaceAll("^[a-z]{2}-[a-z]{2}-x-", "").replace("-local", "")), "Toca para elegir otra y escucharla");
+        voice.setOnClickListener(v -> pickVoice());
+        choiceF("Ritmo de la voz", "rate", 0.9f, new float[]{0.8f, 0.9f, 1.0f}, new String[]{"Calmado", "Suave", "Normal"});
+
+        section("Se activa sola");
+        toggle("Al navegar con Maps, Zaxor o Waze", "Empieza cuando arrancas una ruta y termina al acabarla", "autoNav", true);
+        if (!notifAccess()) col.addView(warn("Falta permitir a Luma Vía ver las notificaciones, para saber cuándo navegas.", () ->
+            startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))), lp(-1, -2, 8));
+        toggle("Al detectar que vas en carro", "Aunque no navegues ni tengas el Bluetooth del carro", "autoMotion", true);
 
         section("Mi carro");
         Set<String> cars = p().getStringSet("cars", Collections.emptySet());
@@ -152,7 +184,7 @@ public class MainActivity extends Activity {
         b.addView(text(title, 15, FG, false)); if (sub != null) b.addView(text(sub, 12.5f, MUTED, false));
         r.addView(b, new LinearLayout.LayoutParams(0, -2, 1));
         Switch sw = new Switch(this); sw.setChecked(p().getBoolean(key, def));
-        sw.setOnCheckedChangeListener((v, c) -> p().edit().putBoolean(key, c).apply());
+        sw.setOnCheckedChangeListener((v, c) -> { p().edit().putBoolean(key, c).apply(); if (key.equals("autoMotion")) MotionReceiver.register(this); });
         r.addView(sw); r.setOnClickListener(v -> sw.toggle());
         col.addView(r, lp(-1, -2, 8));
     }
@@ -166,6 +198,25 @@ public class MainActivity extends Activity {
             TextView c = text(labels[i], 14, sel ? BG : FG, true); c.setGravity(Gravity.CENTER); c.setPadding(0, dp(8), 0, dp(8));
             c.setBackground(round(sel ? ACC : 0xff24313e, 12));
             c.setOnClickListener(x -> { p().edit().putInt(key, v).apply(); build(); });
+            LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, -2, 1); if (i > 0) l.leftMargin = dp(6);
+            row.addView(c, l);
+        }
+        r.addView(row); col.addView(r, lp(-1, -2, 8));
+    }
+    private boolean notifAccess() {
+        String l = Settings.Secure.getString(getContentResolver(), "enabled_notification_listeners");
+        return l != null && l.contains(getPackageName());
+    }
+    private void choiceF(String title, String key, float def, float[] vals, String[] labels) {
+        LinearLayout r = new LinearLayout(this); r.setOrientation(LinearLayout.VERTICAL); r.setPadding(dp(14), dp(10), dp(14), dp(12)); r.setBackground(round(CARD, 16));
+        r.addView(text(title, 15, FG, false));
+        LinearLayout row = new LinearLayout(this); row.setPadding(0, dp(8), 0, 0);
+        float cur = p().getFloat(key, def);
+        for (int i = 0; i < vals.length; i++) {
+            float v = vals[i]; boolean sel = Math.abs(v - cur) < 0.01f;
+            TextView c = text(labels[i], 14, sel ? BG : FG, true); c.setGravity(Gravity.CENTER); c.setPadding(0, dp(8), 0, dp(8));
+            c.setBackground(round(sel ? ACC : 0xff24313e, 12));
+            c.setOnClickListener(x -> { p().edit().putFloat(key, v).apply(); preview(); build(); });
             LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, -2, 1); if (i > 0) l.leftMargin = dp(6);
             row.addView(c, l);
         }

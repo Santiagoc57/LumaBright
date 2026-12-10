@@ -29,10 +29,14 @@ public class DriveService extends Service implements LocationListener, TextToSpe
     private final Handler h = new Handler(Looper.getMainLooper());
     private String lastNote = "";
 
-    static void start(Context c) {
+    static void start(Context c) { start(c, "manual"); }
+    /** {@code by}: "manual", "car", "nav", "motion" — automatic starts are stopped by the same trigger. */
+    static void start(Context c, String by) {
+        if (!running) Cams.prefs(c).edit().putString("by", by).apply();
         Intent i = new Intent(c, DriveService.class);
         if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
     }
+    static String by(Context c) { return running ? Cams.prefs(c).getString("by", "manual") : null; }
     static void stop(Context c) { c.startService(new Intent(c, DriveService.class).setAction(STOP)); }
 
     @Override public IBinder onBind(Intent i) { return null; }
@@ -68,7 +72,7 @@ public class DriveService extends Service implements LocationListener, TextToSpe
 
     @Override public void onInit(int status) {
         if (status != TextToSpeech.SUCCESS) return;
-        tts.setLanguage(new Locale("es", "CO"));
+        applyVoice(tts, this);
         tts.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
         tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
             @Override public void onStart(String u) {}
@@ -76,10 +80,35 @@ public class DriveService extends Service implements LocationListener, TextToSpe
             @Override public void onError(String u) { release(); }
         });
         ttsReady = true;
-        if (Cams.prefs(this).getBoolean("hello", true)) say("Luma Vía activo. Te aviso de las cámaras.");
+        if (Cams.prefs(this).getBoolean("hello", true)) say(helloText());
     }
 
     private SharedPreferences p() { return Cams.prefs(this); }
+
+    /** Your chosen voice; by default a female Spanish voice, a bit slower and softer. */
+    static void applyVoice(TextToSpeech t, Context c) {
+        SharedPreferences p = Cams.prefs(c);
+        t.setLanguage(new Locale("es", "US"));
+        String want = p.getString("voice_name", null);
+        android.speech.tts.Voice pick = null;
+        try {
+            List<android.speech.tts.Voice> es = spanish(t);
+            for (android.speech.tts.Voice v : es) if (v.getName().equals(want)) pick = v;
+            if (pick == null) for (String hint : new String[]{"es-us-x-sfb", "es-us-x-esf", "es-es-x-eea", "female"})
+                for (android.speech.tts.Voice v : es) if (pick == null && v.getName().toLowerCase(Locale.ROOT).contains(hint)) pick = v;
+        } catch (Exception ignored) {}
+        if (pick != null) t.setVoice(pick);
+        t.setSpeechRate(p.getFloat("rate", 0.9f));
+        t.setPitch(p.getFloat("pitch", 1.05f));
+    }
+    static List<android.speech.tts.Voice> spanish(TextToSpeech t) {
+        List<android.speech.tts.Voice> out = new ArrayList<>();
+        Set<android.speech.tts.Voice> all = t.getVoices();
+        if (all != null) for (android.speech.tts.Voice v : all)
+            if ("spa".equals(v.getLocale().getISO3Language()) && !v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) && !v.isNetworkConnectionRequired()) out.add(v);
+        out.sort((a, b) -> a.getName().compareTo(b.getName()));
+        return out;
+    }
 
     @Override public void onLocationChanged(Location l) {
         last = l;
@@ -130,6 +159,10 @@ public class DriveService extends Service implements LocationListener, TextToSpe
         if (!txt.equals(lastNote)) { lastNote = txt; getSystemService(NotificationManager.class).notify(1, note(txt, next)); }
     }
 
+    private String helloText() {
+        String by = Cams.prefs(this).getString("by", "manual");
+        return "nav".equals(by) ? "Hola. Mientras navegas, yo te cuido de las cámaras." : "motion".equals(by) ? "Veo que vas manejando. Te aviso de las cámaras." : "Hola. Te aviso de las cámaras en el camino.";
+    }
     private String kindSpoken(Cams.Cam k) { return k.kind.equals("radar") ? "radar de velocidad" : "cámara de fotodetección"; }
     private String limitSpoken(Cams.Cam k, int limit) {
         return k.kind.equals("radar") ? "Pasa a menos de " + limit + "." : "Respeta el semáforo y pasa a menos de " + limit + ".";

@@ -12,8 +12,8 @@ public class CarReceiver extends BroadcastReceiver {
         Set<String> cars = Cams.prefs(c).getStringSet("cars", Collections.emptySet());
         if (!cars.contains(d.getAddress())) return;
         try {
-            if (BluetoothDevice.ACTION_ACL_CONNECTED.equals(i.getAction())) { if (!DriveService.running) DriveService.start(c); }
-            else if (DriveService.running) DriveService.stop(c);
+            if (BluetoothDevice.ACTION_ACL_CONNECTED.equals(i.getAction())) { if (!DriveService.running) DriveService.start(c, "car"); }
+            else if ("car".equals(DriveService.by(c))) DriveService.stop(c);
         } catch (Exception ignored) {}
     }
 }
