@@ -13,7 +13,41 @@ import java.net.URL;
 class MapShot {
     static final int W = 720, H = 360, Z = 17;
 
+    static File ownFile(Context c, Cams.Cam k) { File d = new File(c.getFilesDir(), "photos"); d.mkdirs(); return new File(d, k.id.replaceAll("[^a-zA-Z0-9.,-]", "_") + ".jpg"); }
+    static boolean hasOwn(Context c, Cams.Cam k) { return ownFile(c, k).exists(); }
+    /** Your own picture of the spot (e.g. a Street View screenshot you took), cropped to 2:1. */
+    static boolean setOwn(Context c, Cams.Cam k, android.net.Uri u) {
+        try (InputStream in = c.getContentResolver().openInputStream(u)) {
+            BitmapFactory.Options o = new BitmapFactory.Options(); o.inSampleSize = 2;
+            Bitmap b = BitmapFactory.decodeStream(in, null, o);
+            if (b == null) return false;
+            Bitmap out = crop(b);
+            try (FileOutputStream f = new FileOutputStream(ownFile(c, k))) { out.compress(Bitmap.CompressFormat.JPEG, 88, f); }
+            return true;
+        } catch (Exception e) { return false; }
+    }
+    /** Opens Google Street View a few metres before the camera, looking the way traffic goes towards it. */
+    static void streetView(Context c, Cams.Cam k) {
+        double lat = k.lat, lon = k.lon; float yaw = Math.max(0, k.heading);
+        if (k.heading >= 0) { double back = 45, r = Math.toRadians(k.heading); lat -= back * Math.cos(r) / 111320.0; lon -= back * Math.sin(r) / (111320.0 * Math.cos(Math.toRadians(k.lat))); }
+        android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(String.format(java.util.Locale.US, "google.streetview:cbll=%.6f,%.6f&cbp=0,%.0f,0,0,0", lat, lon, yaw)));
+        for (String pkg : new String[]{"com.google.android.apps.maps", "app.zaxor.android.apps.maps"}) {
+            try { c.startActivity(new android.content.Intent(i).setPackage(pkg).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); return; } catch (Exception ignored) {}
+        }
+        c.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(String.format(java.util.Locale.US,
+            "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=%.6f,%.6f&heading=%.0f", lat, lon, yaw))).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+    }
+    private static Bitmap crop(Bitmap b) {
+        float k = Math.max((float) W / b.getWidth(), (float) H / b.getHeight());
+        Bitmap out = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
+        float w = b.getWidth() * k, h = b.getHeight() * k;
+        new Canvas(out).drawBitmap(b, null, new RectF((W - w) / 2, (H - h) / 2, (W + w) / 2, (H + h) / 2), new Paint(Paint.FILTER_BITMAP_FLAG));
+        return out;
+    }
+
     static Bitmap get(Context c, Cams.Cam k) {
+        File own = ownFile(c, k);
+        if (own.exists()) { Bitmap b = BitmapFactory.decodeFile(own.getPath()); if (b != null) return b; }
         File dir = new File(c.getCacheDir(), "shots"); dir.mkdirs();
         File f = new File(dir, k.id.replaceAll("[^a-zA-Z0-9.,-]", "_") + ".jpg");
         if (f.exists()) { Bitmap b = BitmapFactory.decodeFile(f.getPath()); if (b != null) return b; }
