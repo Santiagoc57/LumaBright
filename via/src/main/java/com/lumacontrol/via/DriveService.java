@@ -17,7 +17,7 @@ public class DriveService extends Service implements LocationListener, TextToSpe
     static volatile Location last;
     // Live state for the driving screen.
     static volatile float liveKmh, liveNextD, liveKm; static volatile Cams.Cam liveNext; static volatile int liveLimit, livePassed, liveOver, liveFar = 1000;
-    static final String STOP = "stop", ADD = "add";
+    static final String STOP = "stop", ADD = "add", MUTE = "mute";
     private static final String CH = "drive", CH_ALERT = "alert";
 
     private LocationManager lm;
@@ -27,6 +27,25 @@ public class DriveService extends Service implements LocationListener, TextToSpe
     private final Map<String, Integer> stage = new HashMap<>();   // 1 = far warning said, 2 = near warning said, 3 = passed
     private final Map<String, Float> minDist = new HashMap<>();
     private final Set<String> overWarned = new HashSet<>();
+    private final Map<String, Float> lastD = new HashMap<>();      // distance on the previous fix
+    private final Map<String, Integer> closing = new HashMap<>();  // consecutive fixes truly heading at the camera
+    private final Map<String, Integer> alertSector = new HashMap<>();
+    /** 8 compass sectors: the same camera can be wrong from one road and right from another. */
+    private static int sector(float hd) { return Math.round(((hd % 360) + 360) % 360 / 45f) % 8; }
+    private boolean muted(String id, int sec) { return p().getStringSet("mute", Collections.emptySet()).contains(id + "|" + sec); }
+    private void mute(String id, int sec) {
+        Set<String> m = new HashSet<>(p().getStringSet("mute", Collections.emptySet())); m.add(id + "|" + sec);
+        p().edit().putStringSet("mute", m).apply();
+    }
+    /** Warned but never got close: probably a parallel road. Twice from the same direction → stop warning there. */
+    private void learn(String id, boolean falseAlarm) {
+        Integer sec = alertSector.remove(id); if (sec == null) return;
+        String key = "false_" + id + "|" + sec;
+        if (!falseAlarm) { p().edit().remove(key).apply(); return; }
+        int n = p().getInt(key, 0) + 1;
+        p().edit().putInt(key, n).apply();
+        if (n >= 2) mute(id, sec);
+    }
     private long startedAt; private int passed, overCount; private float maxKmh; private double km; private long movingMs; private Location prev;
     private final Handler h = new Handler(Looper.getMainLooper());
     private String lastNote = "";
@@ -58,6 +77,13 @@ public class DriveService extends Service implements LocationListener, TextToSpe
         String act = i == null ? null : i.getAction();
         if (STOP.equals(act)) { finish(); return START_NOT_STICKY; }
         if (ADD.equals(act)) { addHere(); return START_STICKY; }
+        if (MUTE.equals(act)) {
+            String id = i.getStringExtra("id"); int sec = i.getIntExtra("sec", -1);
+            if (id != null && sec >= 0) { mute(id, sec); stage.put(id, 3); alertSector.remove(id); }
+            getSystemService(NotificationManager.class).cancel(2);
+            if (tts != null) tts.stop();
+            return START_STICKY;
+        }
         if (Build.VERSION.SDK_INT >= 29) startForeground(1, note("Buscando GPS…", null), android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
         else startForeground(1, note("Buscando GPS…", null));
         if (!running) {
@@ -114,6 +140,7 @@ public class DriveService extends Service implements LocationListener, TextToSpe
 
     @Override public void onLocationChanged(Location l) {
         last = l;
+        float step = prev == null ? 0 : prev.distanceTo(l);
         if (prev != null) {
             km += prev.distanceTo(l) / 1000.0;
             long dt = l.getTime() - prev.getTime();
@@ -134,22 +161,37 @@ public class DriveService extends Service implements LocationListener, TextToSpe
             if (!k.active && !inactive) continue;
             Location.distanceBetween(l.getLatitude(), l.getLongitude(), k.lat, k.lon, r);
             float d = r[0], toCam = r[1];
-            if (d > far + 600) { if (stage.containsKey(k.id) && d > far + 800) { stage.remove(k.id); minDist.remove(k.id); overWarned.remove(k.id); } continue; }
+            if (d > far + 600) {
+                if (stage.containsKey(k.id) && d > far + 800) {
+                    Float m0 = minDist.get(k.id); if (m0 != null && m0 > 150) learn(k.id, true);
+                    stage.remove(k.id); minDist.remove(k.id); overWarned.remove(k.id); lastD.remove(k.id); closing.remove(k.id);
+                }
+                continue;
+            }
+            // Approach check: the distance must drop by most of what we moved (a parallel road barely closes in).
+            Float ld = lastD.put(k.id, d);
+            if (ld != null && step > 3) closing.put(k.id, (ld - d) >= 0.7f * step ? (closing.containsKey(k.id) ? closing.get(k.id) : 0) + 1 : 0);
+            int cl = closing.containsKey(k.id) ? closing.get(k.id) : 0;
             Float md = minDist.get(k.id);
             if (md == null || d < md) minDist.put(k.id, d);
             int st = stage.containsKey(k.id) ? stage.get(k.id) : 0;
             // Passed it: we got close and now it's falling behind.
-            if (md != null && md < 120 && d > md + 60 && st < 3) { stage.put(k.id, 3); if (st >= 1) passed++; continue; }
+            if (md != null && md < 120 && d > md + 60 && st < 3) { stage.put(k.id, 3); if (st >= 1) { passed++; learn(k.id, false); } continue; }
             if (st >= 3 || !moving) continue;
-            boolean ahead = d < 60 || angle(hd, toCam) < 40;
+            // Cross-track: how far to the side of our line of travel the camera sits. Other side of the river = hundreds of metres.
+            double side = d * Math.sin(Math.toRadians(angle(hd, toCam)));
+            boolean ahead = d < 60 || (angle(hd, toCam) < 50 && side < Math.max(50, d * 0.12));
+            if (muted(k.id, sector(hd))) continue;
             boolean sameWay = k.heading < 0 || angle(hd, k.heading) < 60;
             if (!ahead || !sameWay) continue;
             if (d < nextD) { nextD = d; next = k; }
             int limit = k.limit > 0 ? k.limit : defLimit;
-            if (st < 1 && d <= far && d > near + 150) {
+            if (st < 1 && d <= far && d > near + 150 && cl >= 4) {
+                alertSector.put(k.id, sector(hd));
                 stage.put(k.id, 1);
                 alert(k, "En " + distText(d) + ", " + kindSpoken(k) + " " + k.spoken() + ". " + limitSpoken(k, limit));
-            } else if (st < 2 && d <= near) {
+            } else if (st < 2 && d <= near && (cl >= 2 || d < 120)) {
+                if (!alertSector.containsKey(k.id)) alertSector.put(k.id, sector(hd));
                 stage.put(k.id, 2);
                 String s = (k.kind.equals("radar") ? "Radar" : "Cámara") + " en " + distText(d) + ".";
                 if (kmh > limit + 3) { s += " Vas a " + Math.round(kmh) + ", baja a " + limit + "."; overWarned.add(k.id); overCount++; }
@@ -189,6 +231,9 @@ public class DriveService extends Service implements LocationListener, TextToSpe
         if (v != null && p().getBoolean("vibrate", false)) v.vibrate(VibrationEffect.createWaveform(new long[]{0, 120, 80, 120}, -1));
         Notification.Builder nb = new Notification.Builder(this, CH_ALERT).setSmallIcon(R.drawable.ic_cam)
             .setContentTitle(k.kindLabel() + (k.limit > 0 ? " · " + k.limit + " km/h" : "")).setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text))
+            .addAction(new Notification.Action.Builder(null, "No paso por aquí", PendingIntent.getService(this, 3,
+                new Intent(this, DriveService.class).setAction(MUTE).putExtra("id", k.id).putExtra("sec", last != null ? sector(last.getBearing()) : -1),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)).build())
             .setTimeoutAfter(25000).setAutoCancel(true).setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_NAVIGATION);
         getSystemService(NotificationManager.class).notify(2, nb.build());
         // Then the same notification with the picture of the spot (photo if the city published one, else a map with the camera and its direction).
