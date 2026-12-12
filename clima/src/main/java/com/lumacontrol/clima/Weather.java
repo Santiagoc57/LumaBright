@@ -51,8 +51,7 @@ public final class Weather {
                     } catch (Exception ignored) {}
                 }
                 try {
-                    String json = download(url(lat, lon));
-                    new JSONObject(json).getJSONObject("hourly");
+                    String json = sanitize(download(url(lat, lon)));
                     p.edit().putString("json", json).putLong("time", System.currentTimeMillis()).apply();
                     ok = true;
                 } catch (Exception ignored) {}
@@ -87,12 +86,38 @@ public final class Weather {
     /** Coordinates are rounded to ~1 km before leaving the phone. */
     static String url(double lat, double lon) {
         return String.format(Locale.US, "https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f"
-            + "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day"
+            + "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day,precipitation"
             + "&hourly=temperature_2m,precipitation_probability,weather_code,is_day"
             + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max"
             + "&timezone=auto&forecast_days=7", lat, lon);
     }
 
+    /**
+     * The models over the Andes often report drizzle (51–55) or light rain with no rain at all and a low chance.
+     * Rain codes are kept only if it is actually raining now or the hour's chance is meaningful; otherwise → cloudy.
+     */
+    static String sanitize(String json) throws JSONException {
+        JSONObject j = new JSONObject(json);
+        JSONObject h = j.getJSONObject("hourly");
+        JSONArray hc = h.getJSONArray("weather_code"), hp = h.optJSONArray("precipitation_probability");
+        for (int i = 0; i < hc.length(); i++) {
+            int c = hc.optInt(i), pr = hp == null ? 100 : hp.optInt(i, 100);
+            if (fakeRain(c, pr, Double.NaN)) hc.put(i, 2);
+        }
+        JSONObject cur = j.optJSONObject("current");
+        if (cur != null) {
+            int k = nowIndex(j), pr = hp == null ? 100 : hp.optInt(k, 100);
+            int c = cur.optInt("weather_code");
+            if (fakeRain(c, pr, cur.optDouble("precipitation", Double.NaN))) cur.put("weather_code", cur.optInt("relative_humidity_2m", 70) < 60 ? 1 : 2);
+        }
+        return j.toString();
+    }
+    static boolean fakeRain(int code, int chance, double mmNow) {
+        boolean drizzle = code >= 51 && code <= 57, light = code == 61 || code == 80;
+        if (!drizzle && !light) return false;
+        if (!Double.isNaN(mmNow) && mmNow >= 0.1) return false;   // it is raining
+        return chance < (drizzle ? 40 : 30);
+    }
     static String download(String u) throws IOException {
         HttpURLConnection con = (HttpURLConnection) new URL(u).openConnection();
         con.setConnectTimeout(8000); con.setReadTimeout(8000);

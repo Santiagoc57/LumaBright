@@ -27,8 +27,7 @@ public class Reports extends BroadcastReceiver {
             try {
                 if (Weather.hasLocation(app)) {
                     try {
-                        String json = Weather.download(Weather.url(Weather.lat(app), Weather.lon(app)));
-                        new JSONObject(json).getJSONObject("hourly");
+                        String json = Weather.sanitize(Weather.download(Weather.url(Weather.lat(app), Weather.lon(app))));
                         Weather.prefs(app).edit().putString("json", json).putLong("time", System.currentTimeMillis()).apply();
                     } catch (Exception ignored) {}
                     JSONObject j = Weather.cached(app);

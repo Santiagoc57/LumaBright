@@ -57,7 +57,7 @@ html,body{margin:0;height:100%;background:#0b0f14;font-family:'Google Sans',Robo
 <div id="side"><button id="zin">＋</button><button id="zout">－</button><button id="me">◎</button></div>
 <div id="msg">Cargando radar…</div>
 <canvas id="wind"></canvas>
-<div id="chips"><button id="cRain" class="on">☔ Lluvia</button><button id="cSat">🛰 Satélite</button><button id="cWind">💨 Viento</button><button id="cTemp">🌡 Temperatura</button><button id="cQuake">🌎 Sismos</button></div>
+<div id="chips"><button id="cRain" class="on">☔ Lluvia</button><button id="cTemp">🌡 Temperatura</button></div>
 <div id="bottom" class="card">
   <div id="row"><button id="play">▶</button><div id="info"><div><span id="now">--:--</span><span id="tag">Ahora</span></div><div id="day"></div></div></div>
   <div id="track"><div id="rail"><div id="future"></div><div id="fill"></div></div><div id="nowmark"></div><div id="knob"></div></div>
@@ -177,7 +177,6 @@ var sat=null;
 function satLayer(){var d=new Date(Date.now()-40*60000);d.setUTCMinutes(Math.floor(d.getUTCMinutes()/10)*10,0,0);
   var t=d.toISOString().slice(0,19)+'Z';
   return L.tileLayer('https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/GOES-East_ABI_GeoColor/default/'+t+'/GoogleMapsCompatible_Level7/{z}/{y}/{x}.jpg',{maxNativeZoom:7,maxZoom:14,opacity:.85,zIndex:5,attribution:'NASA GIBS'});}
-chip('cSat',function(on){if(on){sat=satLayer().addTo(map);}else if(sat){map.removeLayer(sat);sat=null;}});
 // Grid of current temperature and wind over the visible map (Open-Meteo, one batched call).
 var grid=null,gridTimer=null,tempOn=false,windOn=false,tempLayer=L.layerGroup().addTo(map);
 function loadGrid(){
@@ -217,16 +216,8 @@ function stepWind(){
     var nx=p.x+w.u*.09,ny=p.y-w.v*.09;cx.moveTo(p.x,p.y);cx.lineTo(nx,ny);p.x=nx;p.y=ny;
     if(nx<0||ny<0||nx>innerWidth||ny>innerHeight){p.x=Math.random()*innerWidth;p.y=Math.random()*innerHeight;p.a=0;}});
   cx.stroke(); windRaf=requestAnimationFrame(stepWind);}
-chip('cWind',function(on){windOn=on;if(on){if(!grid)loadGrid();else resetParticles();if(!windRaf)stepWind();}else{cancelAnimationFrame(windRaf);windRaf=null;clearWind();}});
 // Earthquakes of the last week (USGS), sized by magnitude.
 var quakes=null;
-chip('cQuake',function(on){
-  if(!on){if(quakes)map.removeLayer(quakes);quakes=null;return;}
-  quakes=L.layerGroup().addTo(map);
-  fetch('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_week.geojson').then(function(r){return r.json()}).then(function(j){
-    j.features.forEach(function(f){var m=f.properties.mag||0,c=f.geometry.coordinates,h=Math.round((Date.now()-f.properties.time)/3600000);
-      L.circleMarker([c[1],c[0]],{radius:3+m*2.2,color:m>=5?'#ff6b6b':m>=4?'#ffb36b':'#ffe08a',weight:2,fillOpacity:.35}).addTo(quakes)
-      .bindPopup('<b>Sismo '+m.toFixed(1)+'</b><br>'+f.properties.place+'<br>Hace '+(h<24?h+' h':Math.round(h/24)+' días')+' · '+Math.round(c[2])+' km de profundidad');});
     if(map.getZoom()>7) map.setView([LAT,LON],6);
   });
 });

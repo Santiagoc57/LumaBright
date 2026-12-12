@@ -38,8 +38,13 @@ class Places {
             for (int i = 0; i < pl.length(); i++) { if (i > 0) { la.append(','); lo.append(','); }
                 la.append(String.format(Locale.US, "%.2f", pl.getJSONObject(i).getDouble("lat"))); lo.append(String.format(Locale.US, "%.2f", pl.getJSONObject(i).getDouble("lon"))); }
             String raw = Weather.download("https://api.open-meteo.com/v1/forecast?latitude=" + la + "&longitude=" + lo
-                + "&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=1&timezone=auto");
+                + "&current=temperature_2m,weather_code,is_day,precipitation&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=1&timezone=auto");
             JSONArray out = raw.trim().startsWith("[") ? new JSONArray(raw) : new JSONArray().put(new JSONObject(raw));
+            for (int i = 0; i < out.length(); i++) {
+                JSONObject cu = out.getJSONObject(i).getJSONObject("current");
+                int ch = out.getJSONObject(i).getJSONObject("daily").getJSONArray("precipitation_probability_max").optInt(0, 100);
+                if (Weather.fakeRain(cu.optInt("weather_code"), ch, cu.optDouble("precipitation", Double.NaN))) cu.put("weather_code", 2);
+            }
             Weather.prefs(c).edit().putString("placesJson", out.toString()).putLong("placesTime", System.currentTimeMillis()).apply();
             return out;
         } catch (Exception e) { return null; }
