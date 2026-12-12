@@ -36,6 +36,12 @@ html,body{margin:0;height:100%;background:#0b0f14;font-family:'Google Sans',Robo
 #nowmark{position:absolute;top:6px;width:2px;height:17px;background:#fff;opacity:.6}
 #legend{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:11px;color:#8fa3b3}
 #legend b{flex:1;height:6px;border-radius:3px;background:linear-gradient(90deg,#8fe3f5,#2f8fe8,#f2c94c,#eb5757)}
+#chips{position:absolute;left:12px;right:12px;bottom:196px;z-index:1000;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
+#chips::-webkit-scrollbar{display:none}
+#chips button{flex:none;border:1px solid rgba(255,255,255,.14);background:rgba(18,22,28,.78);color:#dfe8ee;border-radius:18px;padding:8px 13px;font-size:13px;font-family:inherit}
+#chips button.on{background:#2a8be0;color:#fff;border-color:#2a8be0}
+#wind{position:absolute;inset:0;z-index:500;pointer-events:none}
+.tl{font:600 12px 'Google Sans',Roboto,sans-serif;color:#04111f;border-radius:10px;padding:2px 6px;text-align:center;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.35)}
 #msg{position:absolute;top:50%;left:30px;right:30px;z-index:999;text-align:center;font-size:14px;color:#cfd9e0}
 .me{width:16px;height:16px;border-radius:50%;background:#7ad3ff;border:3px solid #fff;box-shadow:0 0 0 0 rgba(122,211,255,.6);animation:pulse 2s infinite}
 @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(122,211,255,.6)}100%{box-shadow:0 0 0 22px rgba(122,211,255,0)}}
@@ -50,6 +56,8 @@ html,body{margin:0;height:100%;background:#0b0f14;font-family:'Google Sans',Robo
   <div id="src"></div></div>
 <div id="side"><button id="zin">＋</button><button id="zout">－</button><button id="me">◎</button></div>
 <div id="msg">Cargando radar…</div>
+<canvas id="wind"></canvas>
+<div id="chips"><button id="cRain" class="on">☔ Lluvia</button><button id="cSat">🛰 Satélite</button><button id="cWind">💨 Viento</button><button id="cTemp">🌡 Temperatura</button><button id="cQuake">🌎 Sismos</button></div>
 <div id="bottom" class="card">
   <div id="row"><button id="play">▶</button><div id="info"><div><span id="now">--:--</span><span id="tag">Ahora</span></div><div id="day"></div></div></div>
   <div id="track"><div id="rail"><div id="future"></div><div id="fill"></div></div><div id="nowmark"></div><div id="knob"></div></div>
@@ -66,6 +74,7 @@ document.getElementById('zout').onclick=function(){map.zoomOut();};
 document.getElementById('me').onclick=function(){map.flyTo([LAT,LON],Math.max(map.getZoom(),10),{duration:.6});};
 L.marker([LAT,LON],{icon:L.divIcon({className:'',html:'<div class="me"></div>',iconSize:[18,18],iconAnchor:[9,9]}),zIndexOffset:1000}).addTo(map);
 
+var radarOn=true;
 var frames=[],layers={},pos=0,timer=null,host='',nowIdx=0;
 var track=document.getElementById('track'),knob=document.getElementById('knob'),fill=document.getElementById('fill'),tag=document.getElementById('tag'),playBtn=document.getElementById('play'),nowEl=document.getElementById('now'),dayEl=document.getElementById('day'),msg=document.getElementById('msg');
 function hhmm(d){return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);}
@@ -80,7 +89,7 @@ function layer(f){
 function show(i){
   if(!frames.length) return;
   pos=(i+frames.length)%frames.length;
-  var f=frames[pos]; layer(f).setOpacity(f.siata?.8:.72);
+  var f=frames[pos]; layer(f).setOpacity(radarOn?(f.siata?.8:.72):0);
   layer(frames[(pos+1)%frames.length]).setOpacity(0);
   for(var p in layers) if(p!==f.path && layers[p].options.opacity!==0) layers[p].setOpacity(0);
   var d=new Date(f.time*1000);
@@ -159,4 +168,66 @@ fetch('https://api.open-meteo.com/v1/forecast?latitude='+LAT+'&longitude='+LON+'
   }
   document.getElementById('chart').style.display='block';
 }).catch(function(){ document.getElementById('summary').textContent='No se pudo calcular la lluvia en tu ubicación.'; });
+
+// ---------- extra layers ----------
+function chip(id,fn){var b=document.getElementById(id);b.onclick=function(){var on=!b.classList.contains('on');b.classList.toggle('on',on);fn(on);};}
+chip('cRain',function(on){radarOn=on;show(pos);});
+// Satellite: NASA GIBS, GOES-East GeoColor (covers the Americas), ~40 min old, 10-min steps.
+var sat=null;
+function satLayer(){var d=new Date(Date.now()-40*60000);d.setUTCMinutes(Math.floor(d.getUTCMinutes()/10)*10,0,0);
+  var t=d.toISOString().slice(0,19)+'Z';
+  return L.tileLayer('https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/GOES-East_ABI_GeoColor/default/'+t+'/GoogleMapsCompatible_Level7/{z}/{y}/{x}.jpg',{maxNativeZoom:7,maxZoom:14,opacity:.85,zIndex:5,attribution:'NASA GIBS'});}
+chip('cSat',function(on){if(on){sat=satLayer().addTo(map);}else if(sat){map.removeLayer(sat);sat=null;}});
+// Grid of current temperature and wind over the visible map (Open-Meteo, one batched call).
+var grid=null,gridTimer=null,tempOn=false,windOn=false,tempLayer=L.layerGroup().addTo(map);
+function loadGrid(){
+  if(!tempOn&&!windOn) return;
+  var b=map.getBounds(),N=6,la=[],lo=[];
+  for(var y=0;y<N;y++)for(var x=0;x<N;x++){la.push((b.getSouth()+(b.getNorth()-b.getSouth())*(y+.5)/N).toFixed(2));lo.push((b.getWest()+(b.getEast()-b.getWest())*(x+.5)/N).toFixed(2));}
+  fetch('https://api.open-meteo.com/v1/forecast?latitude='+la.join(',')+'&longitude='+lo.join(',')+'&current=temperature_2m,wind_speed_10m,wind_direction_10m')
+  .then(function(r){return r.json()}).then(function(j){
+    if(!Array.isArray(j)) j=[j];
+    grid={N:N,b:b,pts:j.map(function(p,i){var s=p.current.wind_speed_10m,d=p.current.wind_direction_10m*Math.PI/180;
+      return {lat:+la[i],lon:+lo[i],t:p.current.temperature_2m,u:-s*Math.sin(d),v:-s*Math.cos(d),s:s};})};
+    drawTemps(); resetParticles();
+  }).catch(function(){});
+}
+function tcol(t){return t<10?'#9fd3ff':t<16?'#8fe3f5':t<20?'#9ff0b5':t<24?'#f7e98a':t<28?'#ffc274':t<32?'#ff9a6b':'#ff6b6b';}
+function drawTemps(){tempLayer.clearLayers(); if(!tempOn||!grid) return;
+  grid.pts.forEach(function(p){L.marker([p.lat,p.lon],{interactive:false,icon:L.divIcon({className:'',html:'<div class="tl" style="background:'+tcol(p.t)+'">'+Math.round(p.t)+'°</div>',iconSize:[36,18],iconAnchor:[18,9]})}).addTo(tempLayer);});}
+map.on('moveend',function(){clearTimeout(gridTimer);gridTimer=setTimeout(loadGrid,400);clearWind();});
+chip('cTemp',function(on){tempOn=on;if(on&&!grid)loadGrid();drawTemps();});
+// Wind particles: bilinear wind from the grid, short fading trails.
+var cv=document.getElementById('wind'),cx=cv.getContext('2d'),parts=[],windRaf=null;
+function sizeCv(){cv.width=innerWidth*devicePixelRatio;cv.height=innerHeight*devicePixelRatio;cx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);}
+sizeCv(); addEventListener('resize',sizeCv);
+function windAt(lat,lon){if(!grid)return null;var b=grid.b,N=grid.N;
+  var fx=(lon-b.getWest())/(b.getEast()-b.getWest())*N-.5,fy=(lat-b.getSouth())/(b.getNorth()-b.getSouth())*N-.5;
+  fx=Math.max(0,Math.min(N-1.001,fx));fy=Math.max(0,Math.min(N-1.001,fy));
+  var x0=Math.floor(fx),y0=Math.floor(fy),ax=fx-x0,ay=fy-y0,P=function(x,y){return grid.pts[y*N+x];};
+  var a=P(x0,y0),b2=P(x0+1,y0),c=P(x0,y0+1),d=P(x0+1,y0+1);
+  return {u:(a.u*(1-ax)+b2.u*ax)*(1-ay)+(c.u*(1-ax)+d.u*ax)*ay, v:(a.v*(1-ax)+b2.v*ax)*(1-ay)+(c.v*(1-ax)+d.v*ax)*ay};}
+function resetParticles(){parts=[];for(var i=0;i<900;i++)parts.push({x:Math.random()*innerWidth,y:Math.random()*innerHeight,a:Math.random()*80|0});}
+function clearWind(){cx.clearRect(0,0,innerWidth,innerHeight);}
+function stepWind(){
+  cx.globalCompositeOperation='destination-out';cx.fillStyle='rgba(0,0,0,.08)';cx.fillRect(0,0,innerWidth,innerHeight);
+  cx.globalCompositeOperation='source-over';cx.lineWidth=1.3;cx.strokeStyle='rgba(235,245,255,.75)';cx.beginPath();
+  parts.forEach(function(p){var ll=map.containerPointToLatLng([p.x,p.y]),w=windAt(ll.lat,ll.lng);
+    if(!w||p.a++>90){p.x=Math.random()*innerWidth;p.y=Math.random()*innerHeight;p.a=0;return;}
+    var nx=p.x+w.u*.09,ny=p.y-w.v*.09;cx.moveTo(p.x,p.y);cx.lineTo(nx,ny);p.x=nx;p.y=ny;
+    if(nx<0||ny<0||nx>innerWidth||ny>innerHeight){p.x=Math.random()*innerWidth;p.y=Math.random()*innerHeight;p.a=0;}});
+  cx.stroke(); windRaf=requestAnimationFrame(stepWind);}
+chip('cWind',function(on){windOn=on;if(on){if(!grid)loadGrid();else resetParticles();if(!windRaf)stepWind();}else{cancelAnimationFrame(windRaf);windRaf=null;clearWind();}});
+// Earthquakes of the last week (USGS), sized by magnitude.
+var quakes=null;
+chip('cQuake',function(on){
+  if(!on){if(quakes)map.removeLayer(quakes);quakes=null;return;}
+  quakes=L.layerGroup().addTo(map);
+  fetch('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_week.geojson').then(function(r){return r.json()}).then(function(j){
+    j.features.forEach(function(f){var m=f.properties.mag||0,c=f.geometry.coordinates,h=Math.round((Date.now()-f.properties.time)/3600000);
+      L.circleMarker([c[1],c[0]],{radius:3+m*2.2,color:m>=5?'#ff6b6b':m>=4?'#ffb36b':'#ffe08a',weight:2,fillOpacity:.35}).addTo(quakes)
+      .bindPopup('<b>Sismo '+m.toFixed(1)+'</b><br>'+f.properties.place+'<br>Hace '+(h<24?h+' h':Math.round(h/24)+' días')+' · '+Math.round(c[2])+' km de profundidad');});
+    if(map.getZoom()>7) map.setView([LAT,LON],6);
+  });
+});
 </script></body></html>

@@ -24,7 +24,7 @@ public class RainAlert extends BroadcastReceiver {
     @Override public void onReceive(Context c, Intent i) {
         if (Intent.ACTION_TIME_CHANGED.equals(i.getAction()) || Intent.ACTION_TIMEZONE_CHANGED.equals(i.getAction())) { LumaAlarm.schedule(c); return; }
         if (Intent.ACTION_BOOT_COMPLETED.equals(i.getAction()) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction())) {
-            schedule(c); ClockWidget.schedule(c, true);
+            schedule(c); ClockWidget.schedule(c, true); Reports.schedule(c);
             LumaAlarm.schedule(c); // the YouTube alarm is forgotten on reboot
         }
         if (!Weather.hasLocation(c)) return;
@@ -61,6 +61,11 @@ public class RainAlert extends BroadcastReceiver {
             }
             SharedPreferences pr = Weather.prefs(c);
             pr.edit().putString("nowcast", s).putLong("nowcastTime", now).apply();
+            // Radius: dry here, but raining within ~10 km → which way it is.
+            if (startMin < 0 && p.optDouble(i, 0) < 0.1 && enabled(c) && pr.getBoolean("rainRadius", true) && now - pr.getLong("lastRainAlert", 0) > 3 * 3600_000L) {
+                String near = nearby(c, 10);
+                if (near != null) { notify(c, near); pr.edit().putLong("lastRainAlert", now).apply(); }
+            }
             if (startMin > 0 && startMin <= 45 && enabled(c) && now - pr.getLong("lastRainAlert", 0) > 3 * 3600_000L) {
                 notify(c, s);
                 pr.edit().putLong("lastRainAlert", now).apply();
@@ -86,6 +91,30 @@ public class RainAlert extends BroadcastReceiver {
             }
             ongoing(c);
         } catch (Exception ignored) {}
+        Quakes.check(c);
+    }
+    /** Rain now at 8 points on a ring of {@code km} around you → "Lluvia moderada a ~10 km al norte". */
+    static String nearby(Context c, int km) {
+        try {
+            double lat = Weather.lat(c), lon = Weather.lon(c);
+            String[] dirs = {"norte", "nororiente", "oriente", "suroriente", "sur", "suroccidente", "occidente", "noroccidente"};
+            StringBuilder la = new StringBuilder(), lo = new StringBuilder();
+            for (int k = 0; k < 8; k++) {
+                double a = Math.toRadians(k * 45);
+                if (k > 0) { la.append(','); lo.append(','); }
+                la.append(String.format(Locale.US, "%.3f", lat + km / 111.0 * Math.cos(a)));
+                lo.append(String.format(Locale.US, "%.3f", lon + km / (111.0 * Math.cos(Math.toRadians(lat))) * Math.sin(a)));
+            }
+            JSONArray r = new JSONArray(Weather.download("https://api.open-meteo.com/v1/forecast?latitude=" + la + "&longitude=" + lo
+                + "&minutely_15=precipitation&past_minutely_15=1&forecast_minutely_15=1&timezone=auto&timeformat=unixtime"));
+            int best = -1; double max = 0; long now = System.currentTimeMillis();
+            for (int k = 0; k < r.length(); k++) {
+                JSONObject m = r.getJSONObject(k).getJSONObject("minutely_15"); JSONArray t = m.getJSONArray("time"), p = m.getJSONArray("precipitation");
+                int i = 0; for (int x = 0; x < t.length(); x++) if (t.getLong(x) * 1000 <= now) i = x;
+                double v = p.optDouble(i, 0); if (v >= 0.3 && v > max) { max = v; best = k; }
+            }
+            return best < 0 ? null : "🌦 Lluvia " + intensity(max) + " a ~" + km + " km al " + dirs[best] + ". Puede llegar pronto.";
+        } catch (Exception e) { return null; }
     }
     static String intensity(double mm) { return mm < 0.5 ? "débil" : mm < 2 ? "moderada" : "fuerte"; }
     static int mins(long ms) { return (int) Math.max(5, Math.round(ms / 60000.0 / 5) * 5); }

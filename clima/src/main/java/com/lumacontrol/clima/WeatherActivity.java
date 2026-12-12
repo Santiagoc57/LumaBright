@@ -55,7 +55,7 @@ public class WeatherActivity extends Activity {
         frame.addView(bottomBar(), new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         setContentView(frame);
         render();
-        ClockWidget.schedule(this, true); ClockWidget.update(this); RainAlert.schedule(this);
+        ClockWidget.schedule(this, true); ClockWidget.update(this); RainAlert.schedule(this); Reports.schedule(this);
         if (Weather.hasLocation(this)) new Thread(() -> RainAlert.check(getApplicationContext())).start();
         if (!Weather.hasPermission(this)) requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, 7);
         else if (android.os.Build.VERSION.SDK_INT >= 33 && RainAlert.enabled(this) && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 8);
@@ -100,16 +100,17 @@ public class WeatherActivity extends Activity {
     }
     /** Alerts and options live here instead of on the main screen. */
     private void settings() {
-        String[] names = {"🔔 Aviso de lluvia (15–45 min antes)", "⛈ Aviso de tormenta y aguacero fuerte", "📌 Clima fijo en la barra de notificaciones"};
-        String[] keys = {"rainAlert", "stormAlert", "ongoing"};
-        boolean[] on = new boolean[3];
-        for (int i = 0; i < 3; i++) on[i] = Weather.prefs(this).getBoolean(keys[i], true);
+        String[] names = {"🔔 Aviso de lluvia (15–45 min antes)", "⛈ Aviso de tormenta y aguacero fuerte", "📌 Clima fijo en la barra de notificaciones",
+            "📡 Avisar si llueve a menos de 10 km", "🌅 Reporte de la mañana (6:30 a. m.)", "🌙 Reporte de la noche (7:30 p. m.)", "🌎 Aviso de sismos cercanos"};
+        String[] keys = {"rainAlert", "stormAlert", "ongoing", "rainRadius", "repAm", "repPm", "quakeAlert"};
+        boolean[] on = new boolean[keys.length];
+        for (int i = 0; i < keys.length; i++) on[i] = Weather.prefs(this).getBoolean(keys[i], true);
         new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Ajustes de Luma Clima")
             .setMultiChoiceItems(names, on, (d, w, x) -> on[w] = x)
             .setPositiveButton("Listo", (d, w) -> {
                 SharedPreferences.Editor e = Weather.prefs(this).edit();
-                for (int i = 0; i < 3; i++) e.putBoolean(keys[i], on[i]);
-                e.apply(); RainAlert.ongoing(this);
+                for (int i = 0; i < keys.length; i++) e.putBoolean(keys[i], on[i]);
+                e.apply(); RainAlert.ongoing(this); Reports.schedule(this);
                 if ((on[0] || on[1] || on[2]) && android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED)
                     requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 8);
             })
@@ -134,7 +135,65 @@ public class WeatherActivity extends Activity {
             root.addView(t); return;
         }
         try { content(j, city); } catch (JSONException e) { card(null).addView(text("Los datos guardados están dañados. Toca Ajustes › Actualizar clima.", 15, FG, false)); }
+        places();
         footer();
+    }
+
+    // ---------- saved places, side by side ----------
+    private JSONArray placesData;
+    private void places() {
+        LinearLayout c = card("Tus lugares");
+        HorizontalScrollView hs = new HorizontalScrollView(this); hs.setHorizontalScrollBarEnabled(false);
+        LinearLayout row = new LinearLayout(this); row.setPadding(0, dp(10), 0, 0); hs.addView(row); c.addView(hs);
+        JSONArray pl = Places.list(this);
+        for (int i = 0; i < pl.length(); i++) {
+            final int idx = i; JSONObject w = placesData != null && i < placesData.length() ? placesData.optJSONObject(i) : null;
+            LinearLayout t = new LinearLayout(this); t.setOrientation(LinearLayout.VERTICAL); t.setPadding(dp(14), dp(12), dp(14), dp(12)); t.setBackground(glass(18));
+            t.addView(text(pl.optJSONObject(i).optString("n"), 13, MUTED, true));
+            try {
+                JSONObject cu = w.getJSONObject("current"), d = w.getJSONObject("daily");
+                t.addView(text(Weather.emoji(cu.optInt("weather_code"), cu.optInt("is_day", 1) == 1) + " " + Math.round(cu.getDouble("temperature_2m")) + "°", 26, FG, false));
+                t.addView(text("↑" + Math.round(d.getJSONArray("temperature_2m_max").getDouble(0)) + "° ↓" + Math.round(d.getJSONArray("temperature_2m_min").getDouble(0)) + "°", 12.5f, FG, false));
+                t.addView(text("☔ " + d.getJSONArray("precipitation_probability_max").optInt(0) + "%", 12.5f, FG, false));
+            } catch (Exception e) { t.addView(text("…", 22, FG, false)); }
+            t.setOnLongClickListener(v -> { new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("¿Quitar " + pl.optJSONObject(idx).optString("n") + "?")
+                .setPositiveButton("Quitar", (dd, ww) -> { Places.remove(this, idx); placesData = null; loadPlaces(true); }).setNegativeButton("Cancelar", null).show(); return true; });
+            LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(dp(112), -2); l.rightMargin = dp(10); row.addView(t, l);
+        }
+        TextView add = text("＋\nAgregar", 14, FG, false); add.setGravity(Gravity.CENTER); add.setBackground(glass(18)); add.setPadding(dp(14), dp(18), dp(14), dp(18));
+        add.setOnClickListener(v -> addPlace());
+        row.addView(add, new LinearLayout.LayoutParams(dp(96), -2));
+        if (pl.length() > 0) c.addView(text("Desliza para comparar · mantén presionado para quitar", 11.5f, MUTED, false));
+        if (placesData == null && pl.length() > 0) loadPlaces(false);
+    }
+    private boolean loadingPlaces;
+    private void loadPlaces(boolean force) {
+        if (loadingPlaces) return; loadingPlaces = true;
+        new Thread(() -> { JSONArray r = Places.weather(this, force); runOnUiThread(() -> { loadingPlaces = false; placesData = r; if (r != null || force) render(); }); }).start();
+    }
+    private void addPlace() {
+        EditText e = new EditText(this); e.setHint("Ej: Guatapé, Bogotá, Rionegro"); e.setSingleLine(true);
+        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Agregar lugar").setView(e)
+            .setPositiveButton("Buscar", (d, w) -> {
+                String q = e.getText().toString().trim(); if (q.isEmpty()) return;
+                new Thread(() -> {
+                    List<JSONObject> r = Places.search(q);
+                    runOnUiThread(() -> {
+                        if (r.isEmpty()) { Toast.makeText(this, "No encontré «" + q + "»", Toast.LENGTH_SHORT).show(); return; }
+                        String[] names = new String[r.size()];
+                        for (int i = 0; i < r.size(); i++) names[i] = r.get(i).optString("n") + " · " + r.get(i).optString("sub");
+                        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("¿Cuál?").setItems(names, (d2, w2) -> {
+                            JSONObject g = r.get(w2); Places.add(this, g.optString("n"), g.optDouble("lat"), g.optDouble("lon")); placesData = null; loadPlaces(true);
+                        }).show();
+                    });
+                }).start();
+            })
+            .setNeutralButton("Donde estoy", (d, w) -> {
+                if (!Weather.hasLocation(this)) return;
+                String n = e.getText().toString().trim(); if (n.isEmpty()) n = Weather.city(this) == null ? "Aquí" : Weather.city(this);
+                Places.add(this, n, Weather.lat(this), Weather.lon(this)); placesData = null; loadPlaces(true);
+            })
+            .setNegativeButton("Cancelar", null).show();
     }
 
     private String ago() {
