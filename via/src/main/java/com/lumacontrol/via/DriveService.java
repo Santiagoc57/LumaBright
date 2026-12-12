@@ -78,8 +78,8 @@ public class DriveService extends Service implements LocationListener, TextToSpe
         if (STOP.equals(act)) { finish(); return START_NOT_STICKY; }
         if (ADD.equals(act)) { addHere(); return START_STICKY; }
         if (MUTE.equals(act)) {
-            String id = i.getStringExtra("id"); int sec = i.getIntExtra("sec", -1);
-            if (id != null && sec >= 0) { mute(id, sec); stage.put(id, 3); alertSector.remove(id); }
+            String cid = i.getStringExtra("id"); int sec = i.getIntExtra("sec", -1);
+            if (cid != null && sec >= 0) { mute(cid, sec); stage.put(cid, 3); alertSector.remove(cid); }
             getSystemService(NotificationManager.class).cancel(2);
             if (tts != null) tts.stop();
             return START_STICKY;
