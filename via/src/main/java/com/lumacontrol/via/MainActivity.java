@@ -103,8 +103,12 @@ public class MainActivity extends Activity {
         toggle("Imagen del punto en la notificación", "Foto de la cámara o un mapa con su ubicación y sentido", "picture", true);
         toggle("Incluir cámaras inactivas", "La Alcaldía las marca inactivas, pero pueden volver a prenderse", "inactive", false);
         choice("Primer aviso", "far", 1000, new int[]{500, 1000, 1500}, new String[]{"500 m", "1 km", "1,5 km"});
-        choice("Límite si la cámara no tiene uno", "limit", 50, new int[]{30, 50, 60, 80}, new String[]{"30", "50", "60", "80"});
+        choice("Límite en ciudad si la cámara no tiene uno", "limit", 50, new int[]{30, 50, 60, 80}, new String[]{"30", "50", "60", "80"});
         toggle("Saludo al empezar", null, "hello", true);
+        toggle("Resumen al llegar", "Te dice los km, cámaras y excesos del viaje", "summary", true);
+        toggle("Burbuja encima de Maps", "Un circulito con tu velocidad y el límite; arrástralo donde quieras", "bubble", true);
+        if (p().getBoolean("bubble", true) && !Settings.canDrawOverlays(this)) target().addView(warn("Para la burbuja, permite «Mostrar sobre otras apps».", () ->
+            startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())))));
         section("Voz", "🔊", 0xff378add);
         String vn = p().getString("voice_name", null);
         TextView voice = row("Voz: " + (vn == null ? "femenina suave (automática)" : vn.replaceAll("^[a-z]{2}-[a-z]{2}-x-", "").replace("-local", "")), "Toca para elegir otra y escucharla");
@@ -126,6 +130,20 @@ public class MainActivity extends Activity {
         TextView upd = row("Actualizar listas oficiales", "Alcaldía de Medellín y Agencia Nacional de Seguridad Vial (todo el país)");
         upd.setOnClickListener(v -> { Toast.makeText(this, "Actualizando…", Toast.LENGTH_SHORT).show(); new Thread(() -> { int n = Cams.update(this); runOnUiThread(() -> { Toast.makeText(this, n > 0 ? n + " cámaras en las listas oficiales" : "No se pudo actualizar", Toast.LENGTH_SHORT).show(); build(); }); }).start(); });
 
+        Set<String> muted = p().getStringSet("mute", Collections.emptySet());
+        if (!muted.isEmpty()) {
+            section("Silenciadas", "🔕", 0xff5f5e5a);
+            String[] dirs = {"norte", "nororiente", "oriente", "suroriente", "sur", "suroccidente", "occidente", "noroccidente"};
+            for (String m : new TreeSet<>(muted)) {
+                int bar = m.lastIndexOf('|'); String id = m.substring(0, bar); int sec = Integer.parseInt(m.substring(bar + 1));
+                String nm = id; for (Cams.Cam k : cams) if (k.id.equals(id)) nm = k.place == null || k.place.isEmpty() ? k.name : k.place;
+                TextView r = row(nm, "Yendo hacia el " + dirs[sec] + " · toca para volver a avisar");
+                r.setOnClickListener(v -> {
+                    Set<String> s2 = new HashSet<>(p().getStringSet("mute", Collections.emptySet())); s2.remove(m);
+                    p().edit().putStringSet("mute", s2).remove("false_" + m).apply(); build();
+                });
+            }
+        }
         Location here = DriveService.last;
         if (here == null) try { here = getSystemService(LocationManager.class).getLastKnownLocation(LocationManager.GPS_PROVIDER); } catch (SecurityException ignored) {}
         if (here == null) try { here = getSystemService(LocationManager.class).getLastKnownLocation(LocationManager.NETWORK_PROVIDER); } catch (SecurityException ignored) {}

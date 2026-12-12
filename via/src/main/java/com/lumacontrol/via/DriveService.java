@@ -15,6 +15,18 @@ import java.util.*;
 public class DriveService extends Service implements LocationListener, TextToSpeech.OnInitListener {
     static volatile boolean running;
     static volatile Location last;
+    // Streets of the Maps/Waze route (last maneuvers), with the time each was seen.
+    private static final Map<String, Long> routeKeys = new HashMap<>();
+    static synchronized void route(Set<String> k) {
+        long now = System.currentTimeMillis();
+        for (String s : k) routeKeys.put(s, now);
+        routeKeys.values().removeIf(t -> now - t > 15 * 60_000L);
+    }
+    private static synchronized int onRoute(Cams.Cam c) {   // -1 no route info, 0 not on it, 1 on it
+        if (routeKeys.isEmpty()) return -1;
+        for (String s : Roads.keys(c.name + " " + c.place + " " + c.address)) if (routeKeys.containsKey(s)) return 1;
+        return 0;
+    }
     // Live state for the driving screen.
     static volatile float liveKmh, liveNextD, liveKm; static volatile Cams.Cam liveNext; static volatile int liveLimit, livePassed, liveOver, liveFar = 1000;
     static final String STOP = "stop", ADD = "add", MUTE = "mute";
@@ -92,6 +104,7 @@ public class DriveService extends Service implements LocationListener, TextToSpe
             try { lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0, this, Looper.getMainLooper()); }
             catch (SecurityException e) { notifyText("Luma Vía necesita permiso de ubicación"); finish(); return START_NOT_STICKY; }
             DriveTile.refresh(this);
+            Bubble.show(this); ViaWidget.push(this, true);
             // Weekly refresh of the official list.
             if (System.currentTimeMillis() - Cams.prefs(this).getLong("updated", 0) > 7 * 86400_000L) new Thread(() -> Cams.update(this)).start();
         }
@@ -180,12 +193,15 @@ public class DriveService extends Service implements LocationListener, TextToSpe
             if (st >= 3 || !moving) continue;
             // Cross-track: how far to the side of our line of travel the camera sits. Other side of the river = hundreds of metres.
             double side = d * Math.sin(Math.toRadians(angle(hd, toCam)));
-            boolean ahead = d < 60 || (angle(hd, toCam) < 50 && side < Math.max(50, d * 0.12));
+            int rt = onRoute(k);   // on the Maps route → trust it more; off the route → be stricter
+            double slack = rt == 1 ? Math.max(80, d * 0.2) : rt == 0 ? Math.max(35, d * 0.07) : Math.max(50, d * 0.12);
+            boolean ahead = d < 60 || (angle(hd, toCam) < (rt == 1 ? 60 : 50) && side < slack);
+            if (rt == 1 && cl < 4) cl = Math.max(cl, 2) + (cl >= 2 ? 2 : 0);
             if (muted(k.id, sector(hd))) continue;
             boolean sameWay = k.heading < 0 || angle(hd, k.heading) < 60;
             if (!ahead || !sameWay) continue;
             if (d < nextD) { nextD = d; next = k; }
-            int limit = k.limit > 0 ? k.limit : defLimit;
+            int limit = Roads.limitFor(k, defLimit);
             if (st < 1 && d <= far && d > near + 150 && cl >= 4) {
                 alertSector.put(k.id, sector(hd));
                 stage.put(k.id, 1);
@@ -203,7 +219,9 @@ public class DriveService extends Service implements LocationListener, TextToSpe
             }
         }
         liveKmh = kmh; liveNext = next; liveNextD = nextD; liveKm = (float) km; livePassed = passed; liveOver = overCount; liveFar = far;
-        liveLimit = next == null ? 0 : next.limit > 0 ? next.limit : defLimit;
+        liveLimit = next == null ? 0 : Roads.limitFor(next, defLimit);
+        Bubble.update(Math.round(kmh), liveLimit, next != null && kmh > liveLimit + 3);
+        ViaWidget.push(this, false);
         String txt = next == null ? (moving ? "Sin cámaras cerca · " + Math.round(kmh) + " km/h" : "Esperando movimiento…")
             : next.kindLabel() + " en " + distText(nextD) + " · " + (next.place == null || next.place.isEmpty() ? next.name : next.place);
         if (!txt.equals(lastNote)) { lastNote = txt; getSystemService(NotificationManager.class).notify(1, note(txt, next)); }
@@ -288,7 +306,9 @@ public class DriveService extends Service implements LocationListener, TextToSpe
         getSystemService(NotificationManager.class).notify(3, new Notification.Builder(this, CH).setSmallIcon(R.drawable.ic_cam).setContentTitle("Luma Vía").setContentText(s).setAutoCancel(true).build());
     }
 
+    private boolean stopping;
     private void finish() {
+        if (stopping) return;
         if (running && km > 0.5) {
             long min = (System.currentTimeMillis() - startedAt) / 60000;
             String s = String.format(Locale.getDefault(), "%.1f km en %d min · %d cámaras · máx %d km/h%s", km, min, passed, Math.round(maxKmh),
@@ -297,10 +317,18 @@ public class DriveService extends Service implements LocationListener, TextToSpe
             Trips.add(this, startedAt, km, min, movingMs, maxKmh, passed, overCount);
             getSystemService(NotificationManager.class).notify(4, new Notification.Builder(this, CH).setSmallIcon(R.drawable.ic_cam)
                 .setContentTitle("Resumen del viaje").setContentText(s).setStyle(new Notification.BigTextStyle().bigText(s)).setAutoCancel(true).build());
+            if (p().getBoolean("voice", true) && p().getBoolean("summary", true)) {
+                String v = String.format(Locale.getDefault(), "Llegaste. Viaje de %s kilómetros", km < 10 ? String.format(Locale.getDefault(), "%.1f", km).replace('.', ',') : String.valueOf(Math.round(km)));
+                v += passed == 0 ? ", sin cámaras en el camino." : ", pasaste " + (passed == 1 ? "una cámara" : passed + " cámaras");
+                if (passed > 0) v += overCount == 0 ? " sin excesos. Muy bien." : overCount == 1 ? " y una vez por encima del límite." : " y " + overCount + " veces por encima del límite.";
+                say(v);
+                stopping = true;
+            }
         }
         running = false;
         if (lm != null) lm.removeUpdates(this);
-        DriveTile.refresh(this);
+        DriveTile.refresh(this); Bubble.hide(this); ViaWidget.push(this, true);
+        if (stopping) { h.postDelayed(() -> { stopForeground(true); stopSelf(); }, 9000); return; }
         stopForeground(true); stopSelf();
     }
     @Override public void onDestroy() {
