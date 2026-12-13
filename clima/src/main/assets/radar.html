@@ -216,9 +216,4 @@ function stepWind(){
     var nx=p.x+w.u*.09,ny=p.y-w.v*.09;cx.moveTo(p.x,p.y);cx.lineTo(nx,ny);p.x=nx;p.y=ny;
     if(nx<0||ny<0||nx>innerWidth||ny>innerHeight){p.x=Math.random()*innerWidth;p.y=Math.random()*innerHeight;p.a=0;}});
   cx.stroke(); windRaf=requestAnimationFrame(stepWind);}
-// Earthquakes of the last week (USGS), sized by magnitude.
-var quakes=null;
-    if(map.getZoom()>7) map.setView([LAT,LON],6);
-  });
-});
 </script></body></html>
