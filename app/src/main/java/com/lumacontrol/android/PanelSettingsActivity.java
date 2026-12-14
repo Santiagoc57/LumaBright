@@ -81,7 +81,7 @@ public class PanelSettingsActivity extends Activity {
         sec = "Color";
         page(a, "Color de acento", "8 colores o el de tu fondo de pantalla", this::accentPage);
         sec = "Fondo";
-        ch(a, "Tema", "Claro: fondo blanco y texto oscuro", "panelTheme", 0, new String[]{"Oscuro", "Claro", "Según el sistema"}, new int[]{0, 1, 2});
+        ch(a, "Tema", "Claro: fondo blanco y texto oscuro", "panelTheme", 0, new String[]{"Oscuro", "Claro", "Según el sistema", "Tarjetas blancas (Xiaomi)"}, new int[]{0, 1, 2, 3});
         ch(a, "Fondo del panel", "«Negro» ahorra batería en AMOLED", "panelBg", 0, new String[]{"Vidrio", "Oscuro", "Negro"}, new int[]{0, 1, 2});
         sw(a, "Desenfocar lo de detrás", "Efecto vidrio (Android 12+)", "blur", true);
         sec = "Bloques";

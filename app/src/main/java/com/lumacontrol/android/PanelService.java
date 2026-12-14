@@ -1255,7 +1255,8 @@ public class PanelService extends AccessibilityService {
     // ---------- light / dark theme ----------
     private boolean light;
     private boolean isLight() {
-        int th = prefs().getInt("panelTheme", 0); // 0 dark, 1 light, 2 follow the system
+        int th = prefs().getInt("panelTheme", 0); // 0 dark, 1 light, 2 follow the system, 3 white cards on the dark panel
+        if (th == 3) return false;
         if (th == 2) return (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) != android.content.res.Configuration.UI_MODE_NIGHT_YES;
         return th == 1;
     }
@@ -1394,6 +1395,7 @@ public class PanelService extends AccessibilityService {
         boolean first = seenCards.isEmpty();
         col.removeAllViews();
         if (p.getBoolean("showHeader", true)) header();
+        if (p.getInt("panelTheme", 0) == 3) { light = true; cardBg = 0xfff4f5f7; }
         toggles();
         if (p.getBoolean("showBrightness", true)) brightness();
         notifications();
@@ -2629,6 +2631,7 @@ public class PanelService extends AccessibilityService {
 
     /** Uppercase section title with its own "Borrar" pill on the right (Chronotif style). */
     private void section(String title, List<StatusBarNotification> items, NotifListener nl) {
+        if (true) return; // Xiaomi-like: no section titles, the cards speak for themselves
         LinearLayout r = new LinearLayout(this); r.setGravity(Gravity.CENTER_VERTICAL); r.setPadding(dp(6), dp(16), 0, dp(2));
         TextView t = text(title, 12, MUTED, true); t.setLetterSpacing(0.08f);
         r.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
@@ -2735,7 +2738,7 @@ public class PanelService extends AccessibilityService {
         for (StatusBarNotification x : stack) { CharSequence t = x.getNotification().extras.getCharSequence(Notification.EXTRA_TITLE); chats.add(t == null ? "" : t.toString()); }
         String count = stack.size() + " " + (stack.size() == 1 ? "notificación" : "notificaciones");
         if (chats.size() > 1 && chats.size() < stack.size()) count = stack.size() + " mensajes de " + chats.size() + " chats";
-        TextView an = text(appName(top.getPackageName()) + "  ·  " + count + "  ·  " + ago(top.getPostTime()), 12.5f, MUTED, false);
+        TextView an = text(appName(top.getPackageName()) + "  ·  " + ago(top.getPostTime()), 13.5f, MUTED, false);
         an.setPadding(dp(8), 0, 0, 0); an.setSingleLine(true); an.setEllipsize(TextUtils.TruncateAt.END);
         hd.addView(an, new LinearLayout.LayoutParams(0, -2, 1));
         FrameLayout ex = new FrameLayout(this); ex.setBackground(solid(0x14ffffff, 14));
@@ -2743,19 +2746,24 @@ public class PanelService extends AccessibilityService {
         LinearLayout.LayoutParams exl = new LinearLayout.LayoutParams(dp(28), dp(28)); exl.topMargin = -dp(4); exl.bottomMargin = -dp(4);
         hd.addView(ex, exl);
         card.addView(hd);
-        int shown = 0;
+        int shown = 0, limit = stack.size() > 3 ? 3 : stack.size();
         for (StatusBarNotification x : stack) {
-            if (shown == 4) break;
+            if (shown == limit) break;
             Bundle e = x.getNotification().extras;
             CharSequence t = e.getCharSequence(Notification.EXTRA_TITLE), b = e.getCharSequence(Notification.EXTRA_TEXT);
             android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder();
             if (t != null) { sb.append(t); sb.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, sb.length(), 0); sb.append("  "); }
             if (b != null) sb.append(b.toString().replace('\n', ' '));
-            TextView line = text(sb, 14, FG, false); line.setSingleLine(true); line.setEllipsize(TextUtils.TruncateAt.END); line.setPadding(dp(2), dp(3), 0, dp(3));
-            card.addView(line);
+            TextView line = text(sb, 15, FG, false); line.setSingleLine(true); line.setEllipsize(TextUtils.TruncateAt.END); line.setPadding(dp(2), dp(4), 0, dp(4));
             shown++;
+            if (shown == limit && stack.size() > limit) {
+                LinearLayout lr = new LinearLayout(this); lr.setGravity(Gravity.CENTER_VERTICAL);
+                lr.addView(line, new LinearLayout.LayoutParams(0, -2, 1));
+                TextView m = text((stack.size() - limit) + " más", 14, light ? acc : FG, true); m.setPadding(dp(12), dp(4), dp(12), dp(4)); m.setBackground(solid(0x1fffffff, 16));
+                LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(-2, -2); ml.leftMargin = dp(8); lr.addView(m, ml);
+                card.addView(lr);
+            } else card.addView(line);
         }
-        if (stack.size() > shown) { TextView m = text("+" + (stack.size() - shown) + " más", 12, MUTED, false); m.setPadding(dp(2), dp(3), 0, 0); card.addView(m); }
         boolean any = false; for (StatusBarNotification x : stack) if (x.isClearable()) { any = true; break; }
         // Swipe sideways = dismiss the whole pile (with Deshacer), tap = open it, hold = preview the newest.
         swipeable(card, () -> { openGroups.add(key); build(); }, () -> holdMenu(top, nl), dir -> dismissAll(stack), any);
@@ -3411,6 +3419,8 @@ public class PanelService extends AccessibilityService {
             items.add(new Object[]{isPrivate(s.getPackageName()) ? "🔓 Quitar privado" : "🔒 Privado", (Runnable) () -> { togglePrivate(s.getPackageName()); closePreview(); }});
             boolean gr = groups(s.getPackageName());
             items.add(new Object[]{gr ? "▦ No agrupar" : "▦ Agrupar", (Runnable) () -> { setGroup(s.getPackageName(), !gr); closePreview(); }});
+            boolean ic = leftIconFor(s);
+            items.add(new Object[]{ic ? "◯ Quitar ícono" : "◯ Mostrar ícono", (Runnable) () -> { setLeftIcon(s.getPackageName(), !ic); closePreview(); }});
             items.add(new Object[]{"🙈 Ocultar esta", (Runnable) () -> {
                 Set<String> m = new HashSet<>(prefs().getStringSet("hiddenNotifs", Collections.emptySet()));
                 m.add(s.getKey()); prefs().edit().putStringSet("hiddenNotifs", m).apply(); closePreview(); islandChanged(); }});
@@ -3420,7 +3430,7 @@ public class PanelService extends AccessibilityService {
                 if (i % 2 == 0) { row = new LinearLayout(this); row.setGravity(Gravity.CENTER); LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, -2); rl.topMargin = dp(8); grid.addView(row, rl); }
                 Object[] it = items.get(i);
                 TextView t = text((String) it[0], 14, FG, false); t.setGravity(Gravity.CENTER); t.setSingleLine(true); t.setEllipsize(TextUtils.TruncateAt.END);
-                t.setPadding(dp(10), dp(12), dp(10), dp(12)); t.setBackground(solid(0x33ffffff, 18)); pressable(t, 0.95f);
+                t.setPadding(dp(10), dp(12), dp(10), dp(12)); whitePill(t); pressable(t, 0.95f);
                 Runnable rr = (Runnable) it[1]; t.setOnClickListener(v -> rr.run());
                 LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, -2, 1); l.leftMargin = l.rightMargin = dp(4); row.addView(t, l);
             }
@@ -3440,15 +3450,20 @@ public class PanelService extends AccessibilityService {
     }
     private void roundMenuBtn(LinearLayout row, String glyph, String label, boolean enabled, Runnable r) {
         LinearLayout b = new LinearLayout(this); b.setOrientation(LinearLayout.VERTICAL); b.setGravity(Gravity.CENTER_HORIZONTAL);
-        TextView ic = text(glyph, 22, FG, true); ic.setGravity(Gravity.CENTER); ic.setBackground(solid(0x40ffffff, 32));
+        TextView ic = text(glyph, 22, FG, true); ic.setGravity(Gravity.CENTER); ic.setTextColor(0xff16202a);
+        GradientDrawable wb = new GradientDrawable(); wb.setShape(GradientDrawable.OVAL); wb.setColor(0xf2ffffff); ic.setBackground(wb);
         b.addView(ic, new LinearLayout.LayoutParams(dp(64), dp(64)));
-        TextView l = text(label, 14, FG, false); l.setGravity(Gravity.CENTER); l.setPadding(0, dp(8), 0, 0); b.addView(l);
+        TextView l = text(label, 14, FG, false); l.setTextColor(0xffffffff); l.setGravity(Gravity.CENTER); l.setPadding(0, dp(8), 0, 0); b.addView(l);
         if (!enabled) b.setAlpha(0.35f); else { b.setOnClickListener(v -> { v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); r.run(); }); pressable(b, 0.92f); }
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(96), -2); lp.leftMargin = lp.rightMargin = dp(8);
         row.addView(b, lp);
     }
+    /** Xiaomi menu look: white pill, dark text — the same in dark and light themes. */
+    private void whitePill(TextView t) {
+        GradientDrawable g = new GradientDrawable(); g.setColor(0xf2ffffff); g.setCornerRadius(dp(18)); t.setBackground(g); t.setTextColor(0xff16202a);
+    }
     private void menuChip(LinearLayout row, String label, Runnable r) {
-        TextView t = text(label, 14, FG, false); t.setGravity(Gravity.CENTER); t.setPadding(dp(14), dp(10), dp(14), dp(10)); t.setBackground(solid(0x33ffffff, 18));
+        TextView t = text(label, 14, FG, false); t.setGravity(Gravity.CENTER); t.setPadding(dp(14), dp(10), dp(14), dp(10)); whitePill(t);
         t.setSingleLine(true); pressable(t, 0.95f); t.setOnClickListener(v -> r.run());
         LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-2, -2); l.leftMargin = l.rightMargin = dp(4); row.addView(t, l);
     }
