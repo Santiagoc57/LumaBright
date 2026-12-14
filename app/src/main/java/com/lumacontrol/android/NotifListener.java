@@ -16,7 +16,7 @@ public class NotifListener extends NotificationListenerService {
     @Override public void onListenerDisconnected() { instance = null; }
     private long lastClean;
     @Override public void onNotificationPosted(StatusBarNotification sbn) {
-        if (holdForSummary(sbn)) return;
+        // Scheduled summary removed: notifications always show right away.
         verificationCode(sbn);
         record(this, sbn);
         if (System.currentTimeMillis() - lastClean > 10 * 60_000L) { lastClean = System.currentTimeMillis(); autoClean(this); }

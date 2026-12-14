@@ -2137,7 +2137,7 @@ public class PanelService extends AccessibilityService {
         try { all = nl.getActiveNotifications(); } catch (Exception e) { all = null; }
         long last = p.getBoolean("newEarlier", true) ? p.getLong("lastCheck", 0) : 0;
         Set<String> muted = p.getStringSet("mutedApps", Collections.emptySet());
-        Set<String> summaryApps = p.getStringSet("summaryApps", Collections.emptySet());
+        Set<String> summaryApps = Collections.emptySet(); // scheduled summary removed
         Set<String> unseen = new HashSet<>(p.getStringSet("unseenKeys", Collections.emptySet()));
         JSONObject mutedConvos = mutedConvos();
         long[] slot = summarySlots(p);
@@ -2758,7 +2758,7 @@ public class PanelService extends AccessibilityService {
         if (stack.size() > shown) { TextView m = text("+" + (stack.size() - shown) + " más", 12, MUTED, false); m.setPadding(dp(2), dp(3), 0, 0); card.addView(m); }
         boolean any = false; for (StatusBarNotification x : stack) if (x.isClearable()) { any = true; break; }
         // Swipe sideways = dismiss the whole pile (with Deshacer), tap = open it, hold = preview the newest.
-        swipeable(card, () -> { openGroups.add(key); build(); }, () -> preview(top, nl), dir -> dismissAll(stack), any);
+        swipeable(card, () -> { openGroups.add(key); build(); }, () -> holdMenu(top, nl), dir -> dismissAll(stack), any);
         return card;
     }
 
@@ -2941,14 +2941,6 @@ public class PanelService extends AccessibilityService {
         if (pcode != null) actionChip(more, "📋 Copiar " + pcode, acc, () -> copy(pcode));
         actionChip(more, "⏰ Recordar…", FG, () -> remindMenu(s));
         actionChip(more, "👁 No lo vi", FG, () -> { markUnseen(s); closePreview(); });
-        boolean inSum = prefs().getStringSet("summaryApps", Collections.emptySet()).contains(s.getPackageName());
-        actionChip(more, inSum ? "🗂 Quitar del resumen" : "🗂 Al resumen", FG, () -> {
-            Set<String> m = new HashSet<>(prefs().getStringSet("summaryApps", Collections.emptySet()));
-            if (inSum) m.remove(s.getPackageName()); else m.add(s.getPackageName());
-            prefs().edit().putStringSet("summaryApps", m).apply();
-            Toast.makeText(this, inSum ? appName(s.getPackageName()) + " vuelve a salir al momento" : appName(s.getPackageName()) + " irá al resumen programado", Toast.LENGTH_SHORT).show();
-            closePreview();
-        });
         if (x.getParcelableArray(Notification.EXTRA_MESSAGES) != null || Notification.CATEGORY_MESSAGE.equals(n.category))
             actionChip(more, "🔕 Silenciar chat 1 h", FG, () -> { muteConvo(s, 3600_000L, "1 h"); closePreview(); });
         actionChip(more, isImportant(s.getPackageName()) ? "☆ Quitar importante" : "⭐ Importante", FG, () -> { toggleImportant(s.getPackageName()); closePreview(); });
@@ -3309,7 +3301,7 @@ public class PanelService extends AccessibilityService {
                 if (big) expanded.remove(s.getKey()); else expanded.add(s.getKey()); build();
             });
             if (hd != null) { // top right, on the app name line
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(48), dp(40)); lp.topMargin = -dp(10); lp.bottomMargin = -dp(8); lp.rightMargin = -dp(10); hd.addView(chev, lp);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(44), dp(32)); lp.rightMargin = -dp(8); hd.addView(chev, lp);
             } else {
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(52), dp(56)); lp.leftMargin = -dp(6); lp.rightMargin = -dp(12); r.addView(chev, lp);
             }
@@ -3353,11 +3345,112 @@ public class PanelService extends AccessibilityService {
         };
         if (s.getKey().equals(optsKey)) card.addView(optionsRow(s));
         int swipeRight = prefs().getInt("swipeRight", 0);
-        swipeable(card, openIt, () -> notifSettings(s), dir -> {
+        swipeable(card, openIt, () -> holdMenu(s, nl), dir -> {
             if (dir > 0 && swipeRight == 1 && s.isClearable()) snooze(s, 60 * 60_000L, "1 h");
             else dismiss(s);
-        }, true, () -> { optsKey = s.getKey().equals(optsKey) ? null : s.getKey(); build(); });
+        }, true, null);
         return card;
+    }
+
+    /**
+     * Xiaomi-style hold menu: the notification alone over a dimmed panel, with three round buttons below —
+     * Posponer, Silenciar and Más. Tapping outside closes it.
+     */
+    private void holdMenu(StatusBarNotification s, NotifListener nl) {
+        if (panel == null) return;
+        closePreviewNow();
+        Notification n = s.getNotification(); Bundle x = n.extras;
+        FrameLayout ov = new FrameLayout(this); ov.setBackgroundColor(0xb3000000);
+        ov.setOnClickListener(v -> closePreview());
+        LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setGravity(Gravity.CENTER_HORIZONTAL);
+        // The card itself
+        LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setClickable(true);
+        GradientDrawable g = glass(26); g.setColors(new int[]{0xf51d2a37, 0xf5141d27}); c.setBackground(g); c.setPadding(dp(18), dp(16), dp(18), dp(18));
+        LinearLayout head = new LinearLayout(this); head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(appBadge(s, 26));
+        head.addView(text("  " + appName(s.getPackageName()) + "  ·  " + ago(s.getPostTime()), 13, MUTED, false));
+        c.addView(head);
+        CharSequence title = x.getCharSequence(Notification.EXTRA_TITLE);
+        if (title != null) { TextView t = text(title, 18, FG, true); t.setPadding(0, dp(10), 0, dp(2)); c.addView(t); }
+        CharSequence body0 = x.getCharSequence(Notification.EXTRA_BIG_TEXT);
+        final CharSequence body = body0 != null ? body0 : x.getCharSequence(Notification.EXTRA_TEXT);
+        if (body != null) { TextView b = text(body, 15, 0xffc9d5de, false); b.setMaxLines(6); b.setEllipsize(TextUtils.TruncateAt.END); c.addView(b); }
+        c.setOnClickListener(v -> { closePreviewNow(); send(n.contentIntent); hide(); });
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-1, -2); cl.leftMargin = cl.rightMargin = dp(14);
+        box.addView(c, cl);
+        // Round buttons
+        LinearLayout btns = new LinearLayout(this); btns.setGravity(Gravity.CENTER); btns.setPadding(0, dp(26), 0, 0);
+        LinearLayout extra = new LinearLayout(this); extra.setOrientation(LinearLayout.VERTICAL); extra.setPadding(dp(14), dp(18), dp(14), 0);
+        java.util.function.Consumer<View> showExtra = v -> {
+            extra.removeAllViews(); extra.addView(v);
+            v.setAlpha(0f); v.setTranslationY(dp(10)); v.animate().alpha(1f).translationY(0).setDuration(160).start();
+        };
+        roundMenuBtn(btns, "⏰", "Posponer", s.isClearable(), () -> {
+            LinearLayout r = new LinearLayout(this); r.setGravity(Gravity.CENTER);
+            menuChip(r, "15 min", () -> { closePreviewNow(); snooze(s, 15 * 60_000L, "15 min"); build(); });
+            menuChip(r, "1 hora", () -> { closePreviewNow(); snooze(s, 60 * 60_000L, "1 h"); build(); });
+            menuChip(r, "3 horas", () -> { closePreviewNow(); snooze(s, 3 * 60 * 60_000L, "3 h"); build(); });
+            menuChip(r, "Mañana", () -> { closePreviewNow(); snooze(s, 16 * 60 * 60_000L, "hasta mañana"); build(); });
+            showExtra.accept(r);
+        });
+        roundMenuBtn(btns, "🔕", "Silenciar", true, () -> {
+            LinearLayout r = new LinearLayout(this); r.setGravity(Gravity.CENTER);
+            menuChip(r, "1 hora", () -> { muteConvo(s, 3600_000L, "1 h"); closePreview(); });
+            menuChip(r, "Hoy", () -> { muteConvo(s, 12 * 3600_000L, "hoy"); closePreview(); });
+            menuChip(r, "Ocultar " + appName(s.getPackageName()), () -> { muteApp(s.getPackageName()); closePreview(); });
+            showExtra.accept(r);
+        });
+        roundMenuBtn(btns, "•••", "Más", true, () -> {
+            LinearLayout grid = new LinearLayout(this); grid.setOrientation(LinearLayout.VERTICAL);
+            List<Object[]> items = new ArrayList<>();
+            String code = findCode(title, body);
+            if (code != null) items.add(new Object[]{"📋 Copiar " + code, (Runnable) () -> { copy(code); closePreview(); }});
+            items.add(new Object[]{"⏰ Recordar…", (Runnable) () -> remindMenu(s)});
+            items.add(new Object[]{"👁 No lo vi", (Runnable) () -> { markUnseen(s); closePreview(); }});
+            items.add(new Object[]{isImportant(s.getPackageName()) ? "☆ Quitar importante" : "⭐ Importante", (Runnable) () -> { toggleImportant(s.getPackageName()); closePreview(); }});
+            items.add(new Object[]{isPrivate(s.getPackageName()) ? "🔓 Quitar privado" : "🔒 Privado", (Runnable) () -> { togglePrivate(s.getPackageName()); closePreview(); }});
+            boolean gr = groups(s.getPackageName());
+            items.add(new Object[]{gr ? "▦ No agrupar" : "▦ Agrupar", (Runnable) () -> { setGroup(s.getPackageName(), !gr); closePreview(); }});
+            items.add(new Object[]{"🙈 Ocultar esta", (Runnable) () -> {
+                Set<String> m = new HashSet<>(prefs().getStringSet("hiddenNotifs", Collections.emptySet()));
+                m.add(s.getKey()); prefs().edit().putStringSet("hiddenNotifs", m).apply(); closePreview(); islandChanged(); }});
+            items.add(new Object[]{"⚙ Ajustes de " + appName(s.getPackageName()), (Runnable) () -> { closePreviewNow(); notifSettings(s); }});
+            LinearLayout row = null;
+            for (int i = 0; i < items.size(); i++) {
+                if (i % 2 == 0) { row = new LinearLayout(this); row.setGravity(Gravity.CENTER); LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, -2); rl.topMargin = dp(8); grid.addView(row, rl); }
+                Object[] it = items.get(i);
+                TextView t = text((String) it[0], 14, FG, false); t.setGravity(Gravity.CENTER); t.setSingleLine(true); t.setEllipsize(TextUtils.TruncateAt.END);
+                t.setPadding(dp(10), dp(12), dp(10), dp(12)); t.setBackground(solid(0x33ffffff, 18)); pressable(t, 0.95f);
+                Runnable rr = (Runnable) it[1]; t.setOnClickListener(v -> rr.run());
+                LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, -2, 1); l.leftMargin = l.rightMargin = dp(4); row.addView(t, l);
+            }
+            if (items.size() % 2 == 1) row.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+            showExtra.accept(grid);
+        });
+        box.addView(btns, new LinearLayout.LayoutParams(-1, -2));
+        box.addView(extra, new LinearLayout.LayoutParams(-1, -2));
+        ScrollView sv = new ScrollView(this); sv.addView(box);
+        FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER); bl.topMargin = bl.bottomMargin = dp(40);
+        ov.addView(sv, bl);
+        panel.addView(ov, new FrameLayout.LayoutParams(-1, -1));
+        preview = ov;
+        ov.setAlpha(0f); box.setScaleX(0.94f); box.setScaleY(0.94f);
+        ov.animate().alpha(1f).setDuration(150).start();
+        box.animate().scaleX(1f).scaleY(1f).setDuration(200).setInterpolator(EMPH_IN).start();
+    }
+    private void roundMenuBtn(LinearLayout row, String glyph, String label, boolean enabled, Runnable r) {
+        LinearLayout b = new LinearLayout(this); b.setOrientation(LinearLayout.VERTICAL); b.setGravity(Gravity.CENTER_HORIZONTAL);
+        TextView ic = text(glyph, 22, FG, true); ic.setGravity(Gravity.CENTER); ic.setBackground(solid(0x40ffffff, 32));
+        b.addView(ic, new LinearLayout.LayoutParams(dp(64), dp(64)));
+        TextView l = text(label, 14, FG, false); l.setGravity(Gravity.CENTER); l.setPadding(0, dp(8), 0, 0); b.addView(l);
+        if (!enabled) b.setAlpha(0.35f); else { b.setOnClickListener(v -> { v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); r.run(); }); pressable(b, 0.92f); }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(96), -2); lp.leftMargin = lp.rightMargin = dp(8);
+        row.addView(b, lp);
+    }
+    private void menuChip(LinearLayout row, String label, Runnable r) {
+        TextView t = text(label, 14, FG, false); t.setGravity(Gravity.CENTER); t.setPadding(dp(14), dp(10), dp(14), dp(10)); t.setBackground(solid(0x33ffffff, 18));
+        t.setSingleLine(true); pressable(t, 0.95f); t.setOnClickListener(v -> r.run());
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-2, -2); l.leftMargin = l.rightMargin = dp(4); row.addView(t, l);
     }
 
     /** System screen for this notification's channel (or the app), where it can be turned on/off — like holding one in the system shade. */
