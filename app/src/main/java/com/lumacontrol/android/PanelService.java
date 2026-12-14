@@ -2761,7 +2761,7 @@ public class PanelService extends AccessibilityService {
         hd.addView(an, new LinearLayout.LayoutParams(0, -2, 1));
         FrameLayout ex = new FrameLayout(this); ex.setBackground(solid(0x14ffffff, 14));
         ex.addView(icon(R.drawable.qs_expand, MUTED, 20), new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
-        LinearLayout.LayoutParams exl = new LinearLayout.LayoutParams(dp(28), dp(28)); exl.topMargin = -dp(4); exl.bottomMargin = -dp(4);
+        LinearLayout.LayoutParams exl = new LinearLayout.LayoutParams(dp(28), dp(28));
         hd.addView(ex, exl);
         card.addView(hd);
         int shown = 0, limit = stack.size() > 3 ? 3 : stack.size();
