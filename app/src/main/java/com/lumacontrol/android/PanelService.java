@@ -2139,7 +2139,7 @@ public class PanelService extends AccessibilityService {
         try { all = nl.getActiveNotifications(); } catch (Exception e) { all = null; }
         long last = p.getBoolean("newEarlier", true) ? p.getLong("lastCheck", 0) : 0;
         Set<String> muted = p.getStringSet("mutedApps", Collections.emptySet());
-        Set<String> summaryApps = Collections.emptySet(); // scheduled summary removed
+        Set<String> summaryApps = p.getStringSet("summaryApps", Collections.emptySet());
         Set<String> unseen = new HashSet<>(p.getStringSet("unseenKeys", Collections.emptySet()));
         JSONObject mutedConvos = mutedConvos();
         long[] slot = summarySlots(p);
@@ -2179,8 +2179,6 @@ public class PanelService extends AccessibilityService {
         if (p.getBoolean("showMedia", false)) media(); // off by default: music lives in the home widget
         notes();
         screenshots();
-        if (!digest.isEmpty()) summaryCard(digest, nl, slot);
-        if (!held.isEmpty()) heldPill(held, nl, slot);
 
         // Empty: say nothing if the panel already shows something (music, notes, calls…); otherwise one quiet line.
         if (fresh.isEmpty() && old.isEmpty() && digest.isEmpty() && held.isEmpty() && live.isEmpty() && calls.isEmpty()
@@ -2195,8 +2193,19 @@ public class PanelService extends AccessibilityService {
         if (!old.isEmpty()) { section(fresh.isEmpty() && !split ? "NOTIFICACIONES" : "ANTERIORES", old, nl); stacks(old, nl, split); }
         if (!running.isEmpty() && p.getInt("runningMode", 0) == 0) runningPill(running, nl);
 
+        int sumN = digest.size() + held.size();
+        if (summaryOpen && sumN > 0) {
+            if (!digest.isEmpty()) summaryCard(digest, nl, slot);
+            if (!held.isEmpty()) { openGroups.add("__held__"); heldPill(held, nl, slot); }
+        }
         LinearLayout foot = new LinearLayout(this); foot.setGravity(Gravity.CENTER_VERTICAL); foot.setPadding(dp(4), dp(10), dp(4), 0);
         foot.addView(roundBtn(R.drawable.qs_history, FG, 0x1affffff, v -> history()), new LinearLayout.LayoutParams(dp(44), dp(44)));
+        if (sumN > 0) {
+            TextView sb = text("🗂 " + sumN, 14, summaryOpen ? onAcc : FG, true); sb.setGravity(Gravity.CENTER); sb.setPadding(dp(12), 0, dp(12), 0);
+            sb.setBackground(solid(summaryOpen ? acc : 0x1affffff, 22)); pressable(sb, 0.92f);
+            sb.setOnClickListener(v -> { summaryOpen = !summaryOpen; build(); });
+            LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-2, dp(44)); sl.leftMargin = dp(8); foot.addView(sb, sl);
+        }
         // The whole strip between the two buttons closes the panel.
         TextView close = text("︿", 22, MUTED, false); close.setGravity(Gravity.CENTER); close.setMinHeight(dp(56));
         close.setOnClickListener(v -> hide());
@@ -2208,6 +2217,7 @@ public class PanelService extends AccessibilityService {
         col.addView(foot);
     }
 
+    private boolean summaryOpen;
     private View roundBtn(int res, int fg, int bg, View.OnClickListener l) {
         FrameLayout b = new FrameLayout(this);
         b.addView(icon(res, fg, 22), new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
@@ -2690,9 +2700,15 @@ public class PanelService extends AccessibilityService {
             col.addView(group, glp);
             boolean huawei = !open && prefs().getInt("stackStyle", 1) == 1;
             if (huawei) { group.addView(stackCard(stack, key, nl)); i = j; continue; }
-            if (open && stack.size() > 1 && prefs().getInt("listMode", 0) == 0) {
-                LinearLayout gh = new LinearLayout(this); gh.setGravity(Gravity.CENTER_VERTICAL); gh.setPadding(dp(12), 0, 0, dp(4));
-                gh.addView(text(appName(tp) + "  ·  " + stack.size(), 13, MUTED, true), new LinearLayout.LayoutParams(0, -2, 1));
+            boolean oneCard = open && stack.size() > 1 && prefs().getInt("listMode", 0) == 0;
+            if (oneCard) {
+                // Xiaomi: the whole open group is one card — app header on top, the notifications inside without their own boxes.
+                group.setBackground(solid(cardBg, 22)); group.setPadding(dp(4), dp(10), dp(8), dp(6));
+                LinearLayout gh = new LinearLayout(this); gh.setGravity(Gravity.CENTER_VERTICAL); gh.setPadding(dp(12), 0, 0, dp(2));
+                ImageView gi = new ImageView(this); Drawable gic = appIcon(tp); if (gic != null) gi.setImageDrawable(gic);
+                gh.addView(gi, new LinearLayout.LayoutParams(dp(22), dp(22)));
+                TextView gn = text(appName(tp), 14, MUTED, false); gn.setPadding(dp(10), 0, 0, 0);
+                gh.addView(gn, new LinearLayout.LayoutParams(0, -2, 1));
                 TextView del = text("Borrar", 12, MUTED, true); del.setPadding(dp(12), dp(6), dp(12), dp(6));
                 del.setOnClickListener(v -> dismissAll(stack)); gh.addView(del);
                 FrameLayout cb = new FrameLayout(this); cb.setBackground(solid(0x1fffffff, 16));
@@ -2702,8 +2718,10 @@ public class PanelService extends AccessibilityService {
                 group.addView(gh);
             }
             for (int k = 0; k < (open ? stack.size() : 1); k++) {
+                inGroupCard = oneCard;
                 View card = item(stack.get(k), nl, dim, open ? 0 : stack.size() - 1);
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); if (k > 0) lp.topMargin = dp(4);
+                inGroupCard = false;
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); if (k > 0 && !oneCard) lp.topMargin = dp(4);
                 group.addView(card, lp);
             }
             if (stack.size() > 1 && prefs().getInt("listMode", 0) == 0) {
@@ -2933,7 +2951,7 @@ public class PanelService extends AccessibilityService {
         Notification.Action reply = replyAction(n);
         if (reply != null) actionChip(acts, "↩ Responder", acc, () -> { closePreview(); replyKey = s.getKey(); build(); });
         if (n.actions != null) for (Notification.Action a : n.actions) {
-            if (a == reply || a.title == null) continue;
+            if (a == reply || a.title == null || skipAction(s, a)) continue;
             actionChip(acts, a.title.toString(), acc, () -> { send(a.actionIntent); closePreview(); });
         }
         if (acts.getChildCount() > 0) { HorizontalScrollView hs = new HorizontalScrollView(this); hs.setHorizontalScrollBarEnabled(false); hs.addView(acts); c.addView(hs); }
@@ -3067,6 +3085,12 @@ public class PanelService extends AccessibilityService {
         preview = null;
     }
 
+    /** Spark: hide «Marcar como leído» (its «Eliminar»/«Archivar» stay). */
+    private static boolean skipAction(StatusBarNotification s, Notification.Action a) {
+        if (!s.getPackageName().startsWith("com.readdle.spark")) return false;
+        String t = a.title.toString().toLowerCase(Locale.ROOT);
+        return t.contains("leíd") || t.contains("leid") || t.contains("read");
+    }
     private static Notification.Action replyAction(Notification n) {
         if (n.actions == null) return null;
         for (Notification.Action a : n.actions) {
@@ -3222,7 +3246,9 @@ public class PanelService extends AccessibilityService {
         return f;
     }
 
+    private boolean inGroupCard;
     private View item(StatusBarNotification s, NotifListener nl, boolean dim, int hiddenInStack) {
+        boolean inGroup = inGroupCard;
         Notification n = s.getNotification();
         Bundle x = n.extras;
         boolean big = expanded.contains(s.getKey());
@@ -3230,10 +3256,10 @@ public class PanelService extends AccessibilityService {
         card.setTag("n:" + s.getKey());
         GradientDrawable cbg = solid(cardBg, 20);
         if (isImportant(s.getPackageName())) cbg.setStroke(dp(1.5f), acc);
-        card.setBackground(cbg);
+        card.setBackground(inGroup ? null : cbg);
         card.setPadding(dp(12), dp(11), dp(12), dp(11));
         // Header like One UI / HyperOS: small app icon + app name · time, above the content.
-        boolean appHeader = prefs().getBoolean("appHeader", true);
+        boolean appHeader = prefs().getBoolean("appHeader", true) && !inGroup;
         LinearLayout hd = null;
         if (appHeader) {
             hd = new LinearLayout(this); hd.setGravity(Gravity.CENTER_VERTICAL); hd.setPadding(dp(2), 0, 0, dp(7));
@@ -3257,7 +3283,7 @@ public class PanelService extends AccessibilityService {
         boolean hidden = isPrivate(s.getPackageName()) && !revealed.contains(s.getKey());
         String code = hidden ? null : findCode(title, bigTxt != null ? bigTxt : txt);
         if (hidden) { title = appName(s.getPackageName()); txt = "🔒 Contenido oculto · toca ⌄ para ver"; }
-        if (hidden || leftIconFor(s)) r.addView(hidden ? appBadge(s, 42) : leading(s, hiddenInStack > 0 ? hiddenInStack + 1 : 0), 0);
+        if (!inGroup && (hidden || leftIconFor(s))) r.addView(hidden ? appBadge(s, 42) : leading(s, hiddenInStack > 0 ? hiddenInStack + 1 : 0), 0);
         else body.setPadding(dp(2), 0, 0, 0);
         LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
         TextView tt = text(title, dim ? 14 : 15, FG, true); tt.setSingleLine(!big); tt.setEllipsize(TextUtils.TruncateAt.END);
@@ -3331,7 +3357,7 @@ public class PanelService extends AccessibilityService {
             for (String q : smartReplies(s, reply)) actionChip(acts, q, acc, () -> sendReply(reply, q));
         }
         if (big && !hidden && n.actions != null) for (Notification.Action a : n.actions) {
-            if (a == reply || a.title == null) continue;
+            if (a == reply || a.title == null || skipAction(s, a)) continue;
             actionChip(acts, a.title.toString(), acc, () -> { send(a.actionIntent); h.postDelayed(this::build, 300); });
         }
         if (acts.getChildCount() > 0) {

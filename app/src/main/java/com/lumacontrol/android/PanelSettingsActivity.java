@@ -118,7 +118,14 @@ public class PanelSettingsActivity extends Activity {
         ch(n, "Deslizar a la derecha", "A la izquierda siempre descarta (con Deshacer)", "swipeRight", 0, new String[]{"Descartar", "Posponer 1 h"}, new int[]{0, 1});
         info(n, "Mantén pulsada una notificación para el menú: posponer, silenciar y más opciones.");
 
-        Cat r = cat("Limpieza e historial", "Borrar viejas, historial", R.drawable.qs_history);
+        Cat r = cat("Resumen y limpieza", "Resumen programado, borrar viejas", R.drawable.qs_history);
+        sec = "Resumen programado";
+        info(r, "Las apps del resumen no salen al momento: se guardan y las ves con el botón 🗂 de abajo del panel (junto al historial).");
+        sw(r, "Guardar hasta la hora del resumen", "Las notificaciones de estas apps no interrumpen: desaparecen y vuelven juntas a la hora del resumen", "summaryHold", true);
+        page(r, "Apps del resumen", "Tiendas, redes, promociones…", pg -> appsPage(pg, "summaryApps", "Apps del resumen"));
+        chS(r, "Horas del resumen", null, "summaryTimes", "8,18",
+            new String[]{"8:00 y 18:00", "7:00, 12:00 y 19:00", "9:00", "13:00", "20:00", "9:00 y 21:00"},
+            new String[]{"8,18", "7,12,19", "9", "13", "20", "9,21"});
         sec = "Limpieza automática";
         ch(r, "Borrar notificaciones viejas", "Nunca toca chats, llamadas, alarmas ni apps importantes", "autoCleanHours", 3,
             new String[]{"Nunca", "Tras 3 horas", "Tras 6 horas", "Tras 12 horas", "Tras 1 día", "Tras 3 días"}, new int[]{0, 3, 6, 12, 24, 72});
