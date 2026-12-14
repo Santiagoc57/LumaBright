@@ -1,0 +1,81 @@
+package com.lumacontrol.filtro;
+
+import android.content.*;
+import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.net.Uri;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.util.Size;
+import java.io.*;
+import java.util.*;
+
+/** WhatsApp photos/videos/GIFs received (not sent, not stickers), what was already decided, keep = copy to a folder Google Photos backs up. */
+class Media {
+    static final String KEEP_DIR = "Pictures/WhatsApp guardadas";
+    static class Item {
+        long id; Uri uri; boolean video; long size, date; String name, path;
+        String key() { return String.valueOf(id); }
+    }
+    static SharedPreferences prefs(Context c) { return c.getSharedPreferences("filtro", Context.MODE_PRIVATE); }
+
+    /** Received WhatsApp media not yet decided, newest first (or oldest first). */
+    static List<Item> pending(Context c, boolean oldestFirst) {
+        Set<String> done = done(c);
+        List<Item> out = new ArrayList<>();
+        Uri files = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL);
+        String sel = "(" + MediaStore.Files.FileColumns.RELATIVE_PATH + " LIKE ? OR " + MediaStore.Files.FileColumns.RELATIVE_PATH + " LIKE ? OR " + MediaStore.Files.FileColumns.RELATIVE_PATH + " LIKE ?)"
+            + " AND " + MediaStore.Files.FileColumns.RELATIVE_PATH + " NOT LIKE ? AND " + MediaStore.Files.FileColumns.RELATIVE_PATH + " NOT LIKE ?"
+            + " AND " + MediaStore.Files.FileColumns.MEDIA_TYPE + " IN (1,3)";
+        String base = "Android/media/com.whatsapp/WhatsApp/Media/";
+        String[] args = {base + "WhatsApp Images/%", base + "WhatsApp Video/%", base + "WhatsApp Animated Gifs/%", "%/Sent/%", "%/Private/%"};
+        String[] cols = {MediaStore.Files.FileColumns._ID, MediaStore.Files.FileColumns.MEDIA_TYPE, MediaStore.Files.FileColumns.SIZE,
+            MediaStore.Files.FileColumns.DATE_ADDED, MediaStore.Files.FileColumns.DISPLAY_NAME, MediaStore.Files.FileColumns.RELATIVE_PATH};
+        try (Cursor k = c.getContentResolver().query(files, cols, sel, args, MediaStore.Files.FileColumns.DATE_ADDED + (oldestFirst ? " ASC" : " DESC"))) {
+            if (k != null) while (k.moveToNext()) {
+                Item it = new Item(); it.id = k.getLong(0); it.video = k.getInt(1) == 3; it.size = k.getLong(2); it.date = k.getLong(3) * 1000; it.name = k.getString(4); it.path = k.getString(5);
+                if (done.contains(it.key())) continue;
+                it.uri = ContentUris.withAppendedId(it.video ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : MediaStore.Images.Media.EXTERNAL_CONTENT_URI, it.id);
+                out.add(it);
+            }
+        } catch (Exception ignored) {}
+        return out;
+    }
+
+    // Decisions are stored in a small file (thousands of ids).
+    private static Set<String> doneCache;
+    static synchronized Set<String> done(Context c) {
+        if (doneCache != null) return doneCache;
+        doneCache = new HashSet<>();
+        try (BufferedReader r = new BufferedReader(new FileReader(new File(c.getFilesDir(), "done.txt")))) { String l; while ((l = r.readLine()) != null) doneCache.add(l.trim()); } catch (IOException ignored) {}
+        return doneCache;
+    }
+    static synchronized void markDone(Context c, Collection<Item> items, boolean on) {
+        Set<String> d = done(c);
+        for (Item it : items) { if (on) d.add(it.key()); else d.remove(it.key()); }
+        try (FileWriter w = new FileWriter(new File(c.getFilesDir(), "done.txt"))) { for (String s : d) w.write(s + "\n"); } catch (IOException ignored) {}
+    }
+
+    /** Copies to Pictures/WhatsApp guardadas (Google Photos backs that folder up once you turn it on). */
+    static boolean keep(Context c, Item it) {
+        ContentResolver cr = c.getContentResolver();
+        ContentValues v = new ContentValues();
+        v.put(MediaStore.MediaColumns.DISPLAY_NAME, it.name);
+        v.put(MediaStore.MediaColumns.RELATIVE_PATH, KEEP_DIR);
+        v.put(MediaStore.MediaColumns.DATE_TAKEN, it.date);
+        v.put(MediaStore.MediaColumns.IS_PENDING, 1);
+        Uri col = it.video ? MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY) : MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+        Uri dst = cr.insert(col, v);
+        if (dst == null) return false;
+        try (InputStream in = cr.openInputStream(it.uri); OutputStream out = cr.openOutputStream(dst)) {
+            byte[] b = new byte[64 * 1024]; int n; while ((n = in.read(b)) > 0) out.write(b, 0, n);
+        } catch (Exception e) { cr.delete(dst, null, null); return false; }
+        v.clear(); v.put(MediaStore.MediaColumns.IS_PENDING, 0); cr.update(dst, v, null, null);
+        prefs(c).edit().putInt("kept", prefs(c).getInt("kept", 0) + 1).apply();
+        return true;
+    }
+    static Bitmap thumb(Context c, Item it, int px) {
+        try { return c.getContentResolver().loadThumbnail(it.uri, new Size(px, px), null); } catch (Exception e) { return null; }
+    }
+    static String mb(long bytes) { return bytes >= 1 << 30 ? String.format(Locale.getDefault(), "%.1f GB", bytes / 1073741824.0) : String.format(Locale.getDefault(), "%.0f MB", bytes / 1048576.0); }
+}

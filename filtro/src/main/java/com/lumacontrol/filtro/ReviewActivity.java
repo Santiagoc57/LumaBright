@@ -1,0 +1,135 @@
+package com.lumacontrol.filtro;
+
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.os.*;
+import android.view.*;
+import android.widget.*;
+import java.text.SimpleDateFormat;
+import java.util.*;
+
+/** One at a time, full screen: → keep (copy to Google Photos folder), ← trash, ↑ later. The AI's hint shows on top. */
+public class ReviewActivity extends Ui {
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private List<Media.Item> items = new ArrayList<>();
+    private int idx;
+    private final List<Media.Item> toTrash = new ArrayList<>();
+    private final Deque<Object[]> undo = new ArrayDeque<>(); // {item, action}
+    private final Set<String> hashes = new HashSet<>();
+    private ImageView img; private TextView counter, hint, info, play; private FrameLayout stage;
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        FrameLayout root = new FrameLayout(this); root.setBackgroundColor(0xff000000);
+        stage = new FrameLayout(this);
+        img = new ImageView(this); img.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        stage.addView(img, new FrameLayout.LayoutParams(-1, -1));
+        play = text("▶", 54, 0xffffffff, true); play.setGravity(Gravity.CENTER); play.setVisibility(View.GONE);
+        stage.addView(play, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        root.addView(stage, new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout top = new LinearLayout(this); top.setOrientation(LinearLayout.VERTICAL); top.setPadding(dp(16), dp(36), dp(16), dp(10)); top.setBackgroundColor(0x99000000);
+        counter = text("", 14, MUTED, false); top.addView(counter);
+        hint = text("", 15, FG, true); hint.setPadding(dp(12), dp(6), dp(12), dp(6)); top.addView(hint, lp(-2, -2, 6));
+        info = text("", 12, MUTED, false); top.addView(info, lp(-2, -2, 4));
+        root.addView(top, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+        LinearLayout bar = new LinearLayout(this); bar.setGravity(Gravity.CENTER); bar.setPadding(0, dp(12), 0, dp(30)); bar.setBackgroundColor(0x99000000);
+        bar.addView(circle("🗑", RED, () -> act(-1)));
+        bar.addView(circle("↩", 0xff3a4250, this::undo));
+        bar.addView(circle("⏭", 0xff3a4250, () -> act(0)));
+        bar.addView(circle("✓", GREEN, () -> act(1)));
+        root.addView(bar, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        setContentView(root);
+        swipe();
+        counter.setText("Cargando…");
+        boolean oldest = Media.prefs(this).getBoolean("oldest", false);
+        new Thread(() -> { List<Media.Item> l = Media.pending(this, oldest); runOnUiThread(() -> { items = l; show(); }); }).start();
+    }
+    private View circle(String g, int color, Runnable r) {
+        TextView t = text(g, 24, 0xffffffff, true); t.setGravity(Gravity.CENTER);
+        android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable(); d.setShape(android.graphics.drawable.GradientDrawable.OVAL); d.setColor(color); t.setBackground(d);
+        t.setOnClickListener(v -> { v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); r.run(); });
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(dp(62), dp(62)); l.leftMargin = l.rightMargin = dp(10); t.setLayoutParams(l); return t;
+    }
+    private void show() {
+        if (idx >= items.size()) { finishBatch(true); return; }
+        Media.Item it = items.get(idx);
+        counter.setText((idx + 1) + " de " + items.size() + (toTrash.isEmpty() ? "" : "  ·  " + toTrash.size() + " para la papelera"));
+        info.setText(new SimpleDateFormat("EEE d MMM yyyy · h:mm a", new Locale("es")).format(new Date(it.date)) + " · " + Media.mb(it.size).replace(" MB", " MB").replace("0 MB", "<1 MB")
+            + (it.path.contains("Video") ? " · video" : ""));
+        play.setVisibility(it.video ? View.VISIBLE : View.GONE);
+        hint.setText("✨ Analizando…"); hint.setBackground(round(0x55ffffff, 14));
+        img.setImageBitmap(null);
+        final int my = idx;
+        new Thread(() -> {
+            Bitmap b = Media.thumb(this, it, 1440);
+            runOnUiThread(() -> { if (my == idx && b != null) img.setImageBitmap(b); });
+            Ai.Verdict v = Ai.judge(this, it, hashes);
+            runOnUiThread(() -> {
+                if (my != idx) return;
+                hint.setText((v.kind == Ai.KEEP ? "✨ Guardar · " : v.kind == Ai.TRASH ? "✨ Basura · " : "✨ Tú decides · ") + v.why);
+                hint.setBackground(round(v.kind == Ai.KEEP ? 0xcc1e7a43 : v.kind == Ai.TRASH ? 0xcc8a2b2b : 0x66ffffff, 14));
+            });
+        }).start();
+    }
+    /** 1 keep, -1 trash, 0 later. */
+    private void act(int a) {
+        if (idx >= items.size()) return;
+        Media.Item it = items.get(idx);
+        if (a == 1) {
+            new Thread(() -> { boolean ok = Media.keep(this, it); runOnUiThread(() -> { if (!ok) Toast.makeText(this, "No se pudo guardar", Toast.LENGTH_SHORT).show(); }); }).start();
+            Media.markDone(this, Collections.singletonList(it), true);
+        } else if (a == -1) toTrash.add(it);
+        undo.push(new Object[]{it, a});
+        img.animate().translationX(a == 0 ? 0 : a * img.getWidth()).translationY(a == 0 ? -img.getHeight() : 0).alpha(0f).setDuration(160).withEndAction(() -> {
+            img.setTranslationX(0); img.setTranslationY(0); img.setRotation(0); img.setAlpha(1f);
+            idx++;
+            if (toTrash.size() >= 40) finishBatch(false); else show();
+        }).start();
+    }
+    private void undo() {
+        Object[] u = undo.poll();
+        if (u == null) return;
+        Media.Item it = (Media.Item) u[0]; int a = (int) u[1];
+        if (a == -1) toTrash.remove(it);
+        if (a == 1) Toast.makeText(this, "La copia ya quedó guardada en «WhatsApp guardadas»", Toast.LENGTH_SHORT).show();
+        idx = Math.max(0, items.indexOf(it)); show();
+    }
+    /** Sends the trash batch (one system confirmation). */
+    private void finishBatch(boolean end) {
+        List<Media.Item> batch = new ArrayList<>(toTrash); toTrash.clear(); undo.clear();
+        Ai.save(this);
+        trash(batch, () -> { if (end) { Toast.makeText(this, "¡Listo! Revisaste todo.", Toast.LENGTH_LONG).show(); finish(); } else show(); });
+    }
+    @Override public void onBackPressed() { if (!toTrash.isEmpty()) finishBatch(true); else { Ai.save(this); finish(); } }
+
+    private void swipe() {
+        stage.setOnTouchListener(new View.OnTouchListener() {
+            float sx, sy; boolean moved;
+            @Override public boolean onTouch(View v, MotionEvent e) {
+                switch (e.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN: sx = e.getRawX(); sy = e.getRawY(); moved = false; return true;
+                    case MotionEvent.ACTION_MOVE: {
+                        float dx = e.getRawX() - sx, dy = e.getRawY() - sy;
+                        if (Math.abs(dx) > dp(8) || Math.abs(dy) > dp(8)) moved = true;
+                        img.setTranslationX(dx); img.setTranslationY(Math.min(0, dy)); img.setRotation(dx / 40f);
+                        stage.setBackgroundColor(dx > dp(60) ? 0x3325d366 : dx < -dp(60) ? 0x33ff5a5a : dy < -dp(80) ? 0x335ec8ff : 0);
+                        return true;
+                    }
+                    case MotionEvent.ACTION_UP: {
+                        float dx = e.getRawX() - sx, dy = e.getRawY() - sy; stage.setBackgroundColor(0);
+                        float w = v.getWidth() * 0.28f;
+                        if (dx > w) act(1); else if (dx < -w) act(-1); else if (dy < -v.getHeight() * 0.2f) act(0);
+                        else { img.animate().translationX(0).translationY(0).rotation(0).setDuration(150).start(); if (!moved) openItem(); }
+                        return true;
+                    }
+                }
+                return false;
+            }
+        });
+    }
+    private void openItem() {
+        if (idx >= items.size()) return;
+        Media.Item it = items.get(idx);
+        try { startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(it.uri, it.video ? "video/*" : "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); } catch (Exception ignored) {}
+    }
+}

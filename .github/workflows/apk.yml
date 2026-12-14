@@ -22,7 +22,7 @@ jobs:
         run: |
           echo "$LUMA_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/luma.p12"
           echo "LUMA_KEYSTORE_FILE=$RUNNER_TEMP/luma.p12" >> "$GITHUB_ENV"
-      - run: gradle :app:assembleDebug :clima:assembleDebug :via:assembleDebug
+      - run: gradle :app:assembleDebug :clima:assembleDebug :via:assembleDebug :filtro:assembleDebug
         env:
           LUMA_KEYSTORE_PASSWORD: ${{ secrets.LUMA_KEYSTORE_PASSWORD }}
       - uses: actions/upload-artifact@v7
@@ -37,3 +37,7 @@ jobs:
         with:
           name: Luma-Via-APK
           path: via/build/outputs/apk/debug/via-debug.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Luma-Filtro-APK
+          path: filtro/build/outputs/apk/debug/filtro-debug.apk
