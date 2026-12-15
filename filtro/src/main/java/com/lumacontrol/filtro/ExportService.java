@@ -1,0 +1,114 @@
+package com.lumacontrol.filtro;
+
+import android.accessibilityservice.AccessibilityService;
+import android.app.*;
+import android.content.*;
+import android.os.*;
+import android.view.accessibility.*;
+import java.util.*;
+
+/**
+ * Walks WhatsApp's chat list and, for each chat: ⋮ › Más › Exportar chat › Incluir archivos › Álbum en Luma Filtro.
+ * It only ever taps those items (never «Vaciar», «Bloquear», send…). Stops by itself or with «Detener».
+ */
+public class ExportService extends AccessibilityService {
+    static final String WA = "com.whatsapp";
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private String step = "idle", current; private final Set<String> done = new HashSet<>();
+    private long since; private int count, max, scrolls;
+
+    static void start(Context c, int max) {
+        Media.prefs(c).edit().putBoolean("autoRun", true).putInt("autoMax", max).putLong("lastImport", 0).apply();
+        Intent i = c.getPackageManager().getLaunchIntentForPackage(WA); if (i != null) c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+    }
+    static boolean enabled(Context c) {
+        String s = android.provider.Settings.Secure.getString(c.getContentResolver(), "enabled_accessibility_services");
+        return s != null && s.contains(c.getPackageName() + "/");
+    }
+    @Override protected void onServiceConnected() { h.post(tick); }
+    @Override public void onAccessibilityEvent(AccessibilityEvent e) {}
+    @Override public void onInterrupt() {}
+    @Override public int onStartCommand(Intent i, int f, int id) { if (i != null && "STOP".equals(i.getAction())) stop("Detenido"); return START_NOT_STICKY; }
+
+    private final Runnable tick = new Runnable() { @Override public void run() { try { step(); } catch (Exception ignored) {} h.postDelayed(this, 900); } };
+    private void go(String s) { step = s; since = SystemClock.uptimeMillis(); }
+    private long waited() { return SystemClock.uptimeMillis() - since; }
+
+    private void step() {
+        SharedPreferences p = Media.prefs(this);
+        if (!p.getBoolean("autoRun", false)) { if (!step.equals("idle")) { step = "idle"; done.clear(); count = 0; } return; }
+        if (step.equals("idle")) { max = p.getInt("autoMax", 20); done.clear(); count = 0; scrolls = 0; go("list"); notifyProgress(); }
+        AccessibilityNodeInfo r = getRootInActiveWindow(); if (r == null) return;
+        String pkg = String.valueOf(r.getPackageName());
+        switch (step) {
+            case "list": {
+                if (!pkg.equals(WA)) { if (waited() > 4000) relaunch(); return; }
+                List<AccessibilityNodeInfo> names = r.findAccessibilityNodeInfosByViewId(WA + ":id/conversations_row_contact_name");
+                if (names.isEmpty()) { if (has(r, WA + ":id/conversation_contact_name")) performGlobalAction(GLOBAL_ACTION_BACK); else if (waited() > 6000) relaunch(); return; }
+                if (count >= max) { stop("Listo: " + count + " chats exportados"); return; }
+                for (AccessibilityNodeInfo n : names) {
+                    String name = String.valueOf(n.getText());
+                    if (done.contains(name)) continue;
+                    done.add(name); current = name; click(n); go("open"); return;
+                }
+                if (scrolls++ > 40 || !scroll(r)) stop("Listo: " + count + " chats exportados");
+                return;
+            }
+            case "open":
+                if (has(r, WA + ":id/conversation_contact_name")) { AccessibilityNodeInfo m = id(r, WA + ":id/menuitem_overflow"); if (m != null) { click(m); go("menu"); } }
+                else if (waited() > 6000) go("list");
+                return;
+            case "menu": if (clickText(r, "Más", true)) go("mas"); else if (waited() > 4000) back("list"); return;
+            case "mas": if (clickText(r, "Exportar chat", true)) go("dialog"); else if (waited() > 4000) back("list"); return;
+            case "dialog": {
+                AccessibilityNodeInfo b = id(r, "android:id/button1");
+                if (b != null && String.valueOf(b.getText()).toLowerCase(Locale.ROOT).contains("incluir")) { click(b); go("wait"); }
+                else if (waited() > 5000) back("list");
+                return;
+            }
+            case "wait": // WhatsApp builds the zip (can take minutes in big chats)
+                if (clickText(r, "Álbum en Luma Filtro", false)) { p.edit().putLong("lastImport", 0).apply(); go("import"); return; }
+                if (!pkg.equals(WA)) { AccessibilityNodeInfo s = scrollable(r); if (s != null) s.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD); }
+                if (waited() > 15 * 60_000) back("list");
+                return;
+            case "import":
+                if (p.getLong("lastImport", 0) > 0 || waited() > 10 * 60_000) { count++; notifyProgress(); go("back"); }
+                return;
+            case "back":
+                if (pkg.equals(WA) && has(r, WA + ":id/conversations_row_contact_name")) { go("list"); return; }
+                if (waited() > 1200) { performGlobalAction(GLOBAL_ACTION_BACK); since = SystemClock.uptimeMillis(); }
+                if (waited() > 12000) relaunch();
+        }
+    }
+    private void back(String next) { performGlobalAction(GLOBAL_ACTION_BACK); go("back"); }
+    private void relaunch() { Intent i = getPackageManager().getLaunchIntentForPackage(WA); if (i != null) startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); since = SystemClock.uptimeMillis(); }
+    private void stop(String msg) {
+        Media.prefs(this).edit().putBoolean("autoRun", false).apply(); step = "idle";
+        NotificationManager nm = getSystemService(NotificationManager.class); nm.cancel(7);
+        nm.notify(8, new Notification.Builder(this, "export").setSmallIcon(R.drawable.ic_filtro).setContentTitle("Álbumes por chat").setContentText(msg)
+            .setContentIntent(PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE)).setAutoCancel(true).build());
+        Intent i = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP); startActivity(i);
+    }
+    private void notifyProgress() {
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        nm.createNotificationChannel(new NotificationChannel("export", "Exportar chats", NotificationManager.IMPORTANCE_LOW));
+        PendingIntent stop = PendingIntent.getService(this, 1, new Intent(this, ExportService.class).setAction("STOP"), PendingIntent.FLAG_IMMUTABLE);
+        nm.notify(7, new Notification.Builder(this, "export").setSmallIcon(R.drawable.ic_filtro).setOngoing(true)
+            .setContentTitle("Exportando chats a Luma Filtro").setContentText(count + " de " + max + (current != null ? " · " + current : "") + " · no toques WhatsApp")
+            .setProgress(max, count, false).addAction(new Notification.Action.Builder(null, "Detener", stop).build()).build());
+    }
+    // --- node helpers ---
+    private static boolean has(AccessibilityNodeInfo r, String id) { return !r.findAccessibilityNodeInfosByViewId(id).isEmpty(); }
+    private static AccessibilityNodeInfo id(AccessibilityNodeInfo r, String id) { List<AccessibilityNodeInfo> l = r.findAccessibilityNodeInfosByViewId(id); return l.isEmpty() ? null : l.get(0); }
+    private boolean clickText(AccessibilityNodeInfo r, String t, boolean exact) {
+        for (AccessibilityWindowInfo w : getWindows()) { AccessibilityNodeInfo root = w.getRoot(); if (root == null) continue;
+            for (AccessibilityNodeInfo n : root.findAccessibilityNodeInfosByText(t)) { String s = String.valueOf(n.getText()); if (exact ? s.equals(t) : s.contains(t)) { click(n); return true; } } }
+        return false;
+    }
+    private static void click(AccessibilityNodeInfo n) { AccessibilityNodeInfo c = n; while (c != null && !c.isClickable()) c = c.getParent(); (c != null ? c : n).performAction(AccessibilityNodeInfo.ACTION_CLICK); }
+    private static boolean scroll(AccessibilityNodeInfo r) { AccessibilityNodeInfo s = scrollable(r); return s != null && s.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD); }
+    private static AccessibilityNodeInfo scrollable(AccessibilityNodeInfo n) {
+        if (n == null) return null; if (n.isScrollable()) return n;
+        for (int i = 0; i < n.getChildCount(); i++) { AccessibilityNodeInfo s = scrollable(n.getChild(i)); if (s != null) return s; } return null;
+    }
+}

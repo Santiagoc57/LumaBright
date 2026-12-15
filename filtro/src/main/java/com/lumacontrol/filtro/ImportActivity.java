@@ -44,6 +44,7 @@ public class ImportActivity extends Ui {
             if (subject != null) { String c = subject.replaceAll("(?i).*chat de whatsapp con ", "").replaceAll("(?i).*whatsapp chat with ", "").trim(); if (!c.isEmpty()) chat = c; }
             String fc = chat == null ? "Chat importado" : chat; int n = files.size();
             if (n > 0) save(this, files, fc);
+            if (Media.prefs(this).getBoolean("autoRun", false)) { Media.prefs(this).edit().putLong("lastImport", System.currentTimeMillis()).apply(); runOnUiThread(this::finish); return; }
             runOnUiThread(() -> {
                 t.setText(n > 0 ? "Álbum «" + fc + "»" : "No encontré fotos");
                 s.setText(n > 0 ? n + " archivos de este chat. Ya aparece en «Álbumes por chat»." : "Al exportar el chat elige «Incluir archivos», si no WhatsApp no dice qué fotos son.");

@@ -124,6 +124,14 @@ public class MainActivity extends Ui {
             TextView t = text("Luma Filtro lee las notificaciones de WhatsApp para saber quién mandó cada foto y en qué chat. Solo WhatsApp, y queda en el teléfono. Sirve para lo que llegue desde que lo actives.", 13, MUTED, false);
             t.setPadding(dp(16), dp(7), dp(16), 0); col.addView(t); return;
         }
+        row(g, "⇪", ACC, "Exportar mis chats", "Automático", () -> {
+            if (!ExportService.enabled(this)) { Toast.makeText(this, "Activa «Luma Filtro · exportar chats» en Accesibilidad", Toast.LENGTH_LONG).show(); startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)); return; }
+            String[] o = {"Los 10 más recientes", "Los 25 más recientes", "Los 60 más recientes", "Todos"}; int[] n = {10, 25, 60, 999};
+            new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Exportar chats a Luma Filtro")
+                .setItems(o, (d, w) -> new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Antes de empezar")
+                    .setMessage("Se abre WhatsApp y Luma Filtro va chat por chat: ⋮ › Más › Exportar chat › Incluir archivos. Cada chat tarda de segundos a un par de minutos. No toques WhatsApp mientras tanto; puedes detenerlo desde la notificación.")
+                    .setPositiveButton("Empezar", (d2, w2) -> ExportService.start(this, n[w])).setNegativeButton("Cancelar", null).show()).show();
+        });
         TextView loading = text("Cargando chats…", 15, MUTED, false); loading.setPadding(dp(16), dp(14), dp(16), dp(14)); g.addView(loading);
         new Thread(() -> {
             Map<String, Integer> n = new LinkedHashMap<>();

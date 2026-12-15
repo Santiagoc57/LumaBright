@@ -25,6 +25,7 @@
         </activity>
         <activity android:name=".ViewerActivity" android:exported="false" android:configChanges="orientation|screenSize"/>
         <service android:name=".Senders" android:exported="true" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"><intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter></service>
+        <service android:name=".ExportService" android:exported="true" android:label="Luma Filtro · exportar chats" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"><intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter><meta-data android:name="android.accessibilityservice" android:resource="@xml/export_service"/></service>
         <receiver android:name=".Daily" android:exported="true">
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter>
         </receiver>
