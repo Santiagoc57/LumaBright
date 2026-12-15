@@ -56,7 +56,7 @@ class Ai {
         if (v != null && v.why.indexOf("Duplicad") < 0) return v;
         String h = hash(c, it);
         if (h != null && !seenHashes.add(h)) return put(c, it, new Verdict(TRASH, "Duplicado (ya la tienes)"));
-        if (v != null) return v;
+        if (v != null) { if (v.kind == ASK && Cloud.on(c) && !v.why.startsWith("☁")) return askOrCloud(c, it, v); return v; }
         init();
         Bitmap b = Media.thumb(c, it, 640);
         if (b == null) return put(c, it, new Verdict(ASK, "Sin vista previa"));
@@ -71,13 +71,19 @@ class Ai {
             int letters = txt.replaceAll("[^a-záéíóúñ]", "").length();
             if (nFaces > 0 && letters < 60) return put(c, it, new Verdict(KEEP, nFaces == 1 ? "Una persona" : nFaces + " personas"));
             if (it.video && nFaces > 0) return put(c, it, new Verdict(KEEP, "Video con personas"));
-            if (letters > 140) return put(c, it, new Verdict(flat ? TRASH : ASK, flat ? "Meme o captura con mucho texto" : "Documento o captura (¿recibo?)"));
+            if (letters > 140) return flat ? put(c, it, new Verdict(TRASH, "Meme o captura con mucho texto")) : askOrCloud(c, it, new Verdict(ASK, "Documento o captura (¿recibo?)"));
             if (flat && letters > 20) return put(c, it, new Verdict(TRASH, "Meme / imagen reenviada"));
             for (String l : labels) if (NICE.contains(l)) return put(c, it, new Verdict(KEEP, "Foto: " + es(l)));
             if (it.size < 40_000 && !it.video) return put(c, it, new Verdict(TRASH, "Imagen pequeña reenviada"));
-            return put(c, it, new Verdict(ASK, labels.isEmpty() ? "Sin pistas" : "Contiene: " + es(labels.iterator().next())));
+            return askOrCloud(c, it, new Verdict(ASK, labels.isEmpty() ? "Sin pistas" : "Contiene: " + es(labels.iterator().next())));
         } catch (Exception e) { return put(c, it, new Verdict(ASK, "No se pudo analizar")); }
         finally { b.recycle(); }
+    }
+    /** Hybrid: only the doubtful ones go to OpenAI (if you turned it on). */
+    private static Verdict askOrCloud(Context c, Media.Item it, Verdict local) {
+        if (!Cloud.on(c)) return put(c, it, local);
+        Verdict v = Cloud.judge(c, it);
+        return put(c, it, v != null ? v : local);
     }
     private static Verdict put(Context c, Media.Item it, Verdict v) {
         try { cache(c).put(it.key(), new JSONObject().put("k", v.kind).put("w", v.why)); } catch (Exception ignored) {}

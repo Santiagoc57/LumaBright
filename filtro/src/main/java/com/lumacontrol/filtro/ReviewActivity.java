@@ -34,8 +34,8 @@ public class ReviewActivity extends Ui {
         root.addView(top, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
         LinearLayout bar = new LinearLayout(this); bar.setGravity(Gravity.CENTER); bar.setPadding(0, dp(12), 0, dp(30)); bar.setBackgroundColor(0x99000000);
         bar.addView(circle("🗑", RED, () -> act(-1)));
-        bar.addView(circle("↩", 0xff3a4250, this::undo));
-        bar.addView(circle("⏭", 0xff3a4250, () -> act(0)));
+        bar.addView(circle("↩", 0xff2c2c2e, this::undo));
+        bar.addView(circle("⏭", 0xff2c2c2e, () -> act(0)));
         bar.addView(circle("✓", GREEN, () -> act(1)));
         root.addView(bar, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         setContentView(root);
@@ -130,6 +130,6 @@ public class ReviewActivity extends Ui {
     private void openItem() {
         if (idx >= items.size()) return;
         Media.Item it = items.get(idx);
-        try { startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(it.uri, it.video ? "video/*" : "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); } catch (Exception ignored) {}
+        openViewer(it);
     }
 }

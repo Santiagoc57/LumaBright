@@ -20,7 +20,7 @@ public class GridActivity extends Ui {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         ScrollView sv = new ScrollView(this);
-        col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setPadding(dp(14), dp(30), dp(14), dp(40));
+        col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setPadding(dp(16), dp(44), dp(16), dp(48)); sv.setBackgroundColor(BG);
         sv.addView(col); setContentView(sv);
         analyse();
     }
@@ -28,7 +28,7 @@ public class GridActivity extends Ui {
 
     private void analyse() {
         col.removeAllViews(); trashS.clear(); keepS.clear(); selT.clear(); selK.clear(); asked = 0;
-        col.addView(text("✨ Limpieza rápida", 28, FG, true));
+        col.addView(largeTitle("Limpieza"));
         progress = text("Buscando…", 15, MUTED, false); col.addView(progress, lp(-1, -2, 10));
         ProgressBar pb = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal); pb.setMax(BATCH);
         col.addView(pb, lp(-1, dp(8), 10));
@@ -54,11 +54,11 @@ public class GridActivity extends Ui {
 
     private void results(int total) {
         col.removeAllViews();
-        col.addView(text("✨ Limpieza rápida", 28, FG, true));
+        col.addView(largeTitle("Limpieza"));
         if (trashS.isEmpty() && keepS.isEmpty()) {
             col.addView(text(total == 0 ? "No hay nada pendiente. ¡Todo revisado!" : "En este grupo la IA no está segura de nada: revísalas una por una.", 15, MUTED, false), lp(-1, -2, 12));
         }
-        section("🗑  Basura sugerida", trashS, selT, RED);
+        section("Basura sugerida", trashS, selT, RED);
         if (!trashS.isEmpty()) {
             TextView t = button("Mover " + selT.size() + " a la papelera", RED, 0xffffffff);
             t.setOnClickListener(v -> {
@@ -67,7 +67,7 @@ public class GridActivity extends Ui {
             });
             col.addView(t, lp(-1, -2, 10));
         }
-        section("💚  Para guardar en Google Fotos", keepS, selK, GREEN);
+        section("Para guardar", keepS, selK, GREEN);
         if (!keepS.isEmpty()) {
             TextView k = button("Guardar " + selK.size() + " en Google Fotos", GREEN, BG);
             k.setOnClickListener(v -> {
@@ -92,17 +92,17 @@ public class GridActivity extends Ui {
     }
     private void section(String title, List<Media.Item> list, Set<String> sel, int color) {
         if (list.isEmpty()) return;
-        col.addView(text(title + " · " + list.size(), 17, FG, true), lp(-1, -2, 22));
-        int per = 4, size = (getResources().getDisplayMetrics().widthPixels - dp(28) - dp(6) * (per - 1)) / per;
+        TextView ht = text(title + "  " + list.size(), 22, FG, true); col.addView(ht, lp(-1, -2, 26)); TextView hs = text(list == trashS ? "Cadenas, memes, capturas y duplicadas" : "Personas, mascotas, paseos y momentos", 14, MUTED, false); col.addView(hs, lp(-1, -2, 2)); TextView spacer = new TextView(this); col.addView(spacer, lp(-1, dp(8), 0));
+        int per = 3, size = (getResources().getDisplayMetrics().widthPixels - dp(32) - dp(2) * (per - 1)) / per;
         LinearLayout row = null;
         for (int i = 0; i < list.size(); i++) {
-            if (i % per == 0) { row = new LinearLayout(this); col.addView(row, lp(-1, -2, 6)); }
+            if (i % per == 0) { row = new LinearLayout(this); col.addView(row, lp(-1, -2, 2)); }
             Media.Item it = list.get(i);
             FrameLayout cell = new FrameLayout(this);
             ImageView iv = new ImageView(this); iv.setScaleType(ImageView.ScaleType.CENTER_CROP); iv.setBackgroundColor(CARD);
             cell.addView(iv, new FrameLayout.LayoutParams(-1, -1));
             TextView mark = text("✓", 14, 0xffffffff, true); mark.setGravity(Gravity.CENTER);
-            android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable(); d.setShape(android.graphics.drawable.GradientDrawable.OVAL); d.setColor(color); d.setStroke(dp(2), 0xffffffff); mark.setBackground(d);
+            android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable(); d.setShape(android.graphics.drawable.GradientDrawable.OVAL); d.setColor(ACC); d.setStroke(dp(1.5f), 0xffffffff); mark.setBackground(d);
             FrameLayout.LayoutParams ml = new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.TOP | Gravity.END); ml.topMargin = ml.rightMargin = dp(5);
             cell.addView(mark, ml);
             if (it.video) { TextView pv = text("▶", 18, 0xffffffff, true); cell.addView(pv, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER)); }
@@ -111,10 +111,10 @@ public class GridActivity extends Ui {
             cell.setOnClickListener(v -> { if (!sel.remove(it.key())) sel.add(it.key()); paint.run(); refreshButtons(); });
             cell.setOnLongClickListener(v -> {
                 Toast.makeText(this, why.containsKey(it.key()) ? why.get(it.key()) : "", Toast.LENGTH_SHORT).show();
-                try { startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(it.uri, it.video ? "video/*" : "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); } catch (Exception ignored) {}
+                openViewer(it);
                 return true;
             });
-            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(size, size); if (i % per > 0) cl.leftMargin = dp(6);
+            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(size, size); if (i % per > 0) cl.leftMargin = dp(2);
             row.addView(cell, cl);
             new Thread(() -> { Bitmap b = Media.thumb(this, it, 300); if (b != null) runOnUiThread(() -> iv.setImageBitmap(b)); }).start();
         }
