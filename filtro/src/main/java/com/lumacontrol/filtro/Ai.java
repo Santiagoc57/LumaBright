@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit;
  */
 class Ai {
     static final int KEEP = 1, TRASH = -1, ASK = 0;
-    static class Verdict { int kind; String why; Verdict(int k, String w) { kind = k; why = w; } }
+    static class Verdict { int kind; String why, desc = ""; Verdict(int k, String w) { kind = k; why = w; } }
 
     private static FaceDetector faces; private static ImageLabeler labeler; private static TextRecognizer text;
     private static synchronized void init() {
@@ -51,7 +51,7 @@ class Ai {
     static int[] cloudStats(Context c, List<Media.Item> l) { int[] r = new int[3]; for (Media.Item it : l) { JSONObject o = cache(c).optJSONObject(it.key()); if (o != null && o.has("ck")) { int k = o.optInt("ck"); r[k == KEEP ? 0 : k == TRASH ? 1 : 2]++; } } return r; }
     static boolean hasCloud(Context c, Media.Item it) { JSONObject o = cache(c).optJSONObject(it.key()); return o != null && o.has("ck"); }
     static synchronized void setCloud(Context c, String key, Verdict v) {
-        try { JSONObject o = cache(c).optJSONObject(key); if (o == null) o = new JSONObject(); o.put("ck", v.kind).put("cw", v.why); cache(c).put(key, o); } catch (org.json.JSONException ignored) {}
+        try { JSONObject o = cache(c).optJSONObject(key); if (o == null) o = new JSONObject(); o.put("ck", v.kind).put("cw", v.why); if (v.desc != null && !v.desc.isEmpty()) o.put("cd", v.desc); cache(c).put(key, o); } catch (org.json.JSONException ignored) {}
     }
     /** AI-only verdict (for learning what you corrected). */
     static Verdict cachedRaw(Context c, Media.Item it) {
@@ -70,8 +70,11 @@ class Ai {
     /** Blocking (call off the main thread). */
     /** Searchable text of an analysed photo (what it says + what's in it), or null if not analysed with text yet. */
     static String searchable(Context c, Media.Item it) {
-        JSONObject o = cache(c).optJSONObject(it.key()); if (o == null || !o.has("t")) return null;
-        return (o.optString("t") + " " + o.optString("l") + " " + o.optString("w")).toLowerCase(Locale.ROOT);
+        JSONObject o = cache(c).optJSONObject(it.key()); if (o == null || !(o.has("t") || o.has("cd"))) return null;
+        return plain(o.optString("t") + " " + o.optString("l") + " " + o.optString("w") + " " + o.optString("cd") + " " + o.optString("cw") + " " + (it.chat == null ? "" : it.chat));
+    }
+    /** Lowercase without accents, so «cafe» finds «café». */
+    static String plain(String s) { return java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT);
     }
     /** Reads text/labels for a photo already judged before text was stored. */
     static void index(Context c, Media.Item it) {

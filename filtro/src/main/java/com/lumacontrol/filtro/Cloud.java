@@ -35,8 +35,8 @@ class Cloud {
     }
     static JSONObject body(Context c, String model, String img) throws JSONException {
         String sys = PROMPT + "\nReglas propias del usuario (tienen prioridad):\n" + Media.prefs(c).getString("rules", DEF_RULES)
-            + "\nResponde exclusivamente con JSON: {\"decision\":\"guardar|basura|dudosa\",\"motivo\":\"máximo 6 palabras\"}";
-        return new JSONObject().put("model", model).put("store", false).put("max_output_tokens", 100)
+            + "\nResponde exclusivamente con JSON: {\"decision\":\"guardar|basura|dudosa\",\"motivo\":\"máximo 6 palabras\",\"descripcion\":\"qué se ve, en español, máximo 20 palabras clave útiles para buscar (objetos, lugar, colores, texto visible)\"}";
+        return new JSONObject().put("model", model).put("store", false).put("max_output_tokens", 160)
             .put("reasoning", new JSONObject().put("effort", "none"))
             .put("input", new JSONArray()
                 .put(new JSONObject().put("role", "system").put("content", sys))
@@ -44,10 +44,11 @@ class Cloud {
                     .put(new JSONObject().put("type", "input_image").put("image_url", img).put("detail", "low")))))
             .put("text", new JSONObject().put("format", new JSONObject().put("type", "json_schema").put("name", "clasificacion_foto").put("strict", true)
                 .put("schema", new JSONObject().put("type", "object").put("additionalProperties", false)
-                    .put("required", new JSONArray().put("decision").put("motivo"))
+                    .put("required", new JSONArray().put("decision").put("motivo").put("descripcion"))
                     .put("properties", new JSONObject()
                         .put("decision", new JSONObject().put("type", "string").put("enum", new JSONArray().put("guardar").put("basura").put("dudosa")))
-                        .put("motivo", new JSONObject().put("type", "string"))))));
+                        .put("motivo", new JSONObject().put("type", "string"))
+                        .put("descripcion", new JSONObject().put("type", "string"))))));
     }
     /** Reads {"decision","motivo"} out of a Responses API result. */
     static Ai.Verdict parse(JSONObject resp, String tag) {
@@ -60,7 +61,8 @@ class Cloud {
                     if (!"output_text".equals(ct.optString("type"))) continue;
                     JSONObject ans = new JSONObject(ct.getString("text"));
                     String d = ans.optString("decision");
-                    return new Ai.Verdict(d.startsWith("guard") ? Ai.KEEP : d.startsWith("basu") ? Ai.TRASH : Ai.ASK, tag + ans.optString("motivo", ""));
+                    Ai.Verdict v = new Ai.Verdict(d.startsWith("guard") ? Ai.KEEP : d.startsWith("basu") ? Ai.TRASH : Ai.ASK, tag + ans.optString("motivo", ""));
+                    v.desc = ans.optString("descripcion", ""); return v;
                 }
             }
         } catch (Exception ignored) {}

@@ -27,7 +27,7 @@ public class ReviewActivity extends Ui {
         info = text("", 13, MUTED, false); top.addView(info, lp(-2, -2, 6));
         root.addView(top);
         stage = new FrameLayout(this); stage.setClipChildren(false); stage.setClipToPadding(false);
-        img = new ImageView(this); img.setScaleType(ImageView.ScaleType.CENTER_CROP); img.setBackground(round(0xff15151c, 32)); img.setClipToOutline(true); img.setElevation(dp(10));
+        img = new ImageView(this); img.setScaleType(ImageView.ScaleType.FIT_CENTER); img.setBackground(round(0xff000000, 32)); img.setClipToOutline(true); img.setElevation(dp(10));
         FrameLayout.LayoutParams il = new FrameLayout.LayoutParams(-1, -1); il.setMargins(dp(18), dp(10), dp(18), dp(14)); stage.addView(img, il);
         play = text("▶", 54, 0xffffffff, true); play.setElevation(dp(12)); play.setGravity(Gravity.CENTER); play.setVisibility(View.GONE);
         stage.addView(play, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));

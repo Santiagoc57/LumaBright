@@ -88,7 +88,13 @@ public class GridActivity extends Ui {
         }).start();
     }
 
-    private int lastTotal;
+    private int lastTotal; private String q = ""; private final android.os.Handler qh = new android.os.Handler(android.os.Looper.getMainLooper());
+    private List<Media.Item> match(List<Media.Item> l) {
+        if (q.trim().isEmpty()) return l; List<Media.Item> r = new ArrayList<>();
+        String[] words = Ai.plain(q.trim()).split("\\s+");
+        for (Media.Item it : l) { String s = Ai.searchable(this, it); if (s == null) s = Ai.plain(it.chat == null ? "" : it.chat); boolean ok = true; for (String w : words) if (!s.contains(w)) { ok = false; break; } if (ok) r.add(it); }
+        return r;
+    }
     private void results(int total) {
         lastTotal = total;
         col.removeAllViews();
@@ -101,6 +107,16 @@ public class GridActivity extends Ui {
             if (on) { o.setBackground(round(CARD, 99)); o.setElevation(dp(1)); } o.setOnClickListener(v -> { mode = m[0]; results(lastTotal); }); seg.addView(o); }
         col.addView(seg, lp(-2, -2, 12));
         col.addView(sizePicker(() -> results(lastTotal)), lp(-2, -2, 10));
+        EditText search = new EditText(this); search.setHint("🔍  Buscar: perro, playa, factura, texto…"); search.setText(q); search.setSingleLine(true);
+        search.setTextSize(15); search.setTextColor(FG); search.setHintTextColor(MUTED); search.setBackground(round(CARD, 99)); search.setPadding(dp(16), dp(11), dp(16), dp(11));
+        boolean focus = !q.isEmpty();
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {} public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            public void afterTextChanged(android.text.Editable e) { qh.removeCallbacksAndMessages(null); String nq = e.toString(); qh.postDelayed(() -> { if (!nq.equals(q)) { q = nq; results(lastTotal); } }, 450); } });
+        col.addView(search, lp(-1, -2, 12));
+        if (focus) { search.requestFocus(); search.setSelection(q.length()); }
+        List<Media.Item> trashS = match(this.trashS), keepS = match(this.keepS), askS = match(this.askS);
+        if (!q.trim().isEmpty()) col.addView(text((trashS.size() + keepS.size() + askS.size()) + " coinciden" + (Cloud.on(this) ? "" : " · con OpenAI la búsqueda entiende lo que se ve en la foto"), 13, MUTED, false), lp(-1, -2, 6));
         boolean showT = !mode.equals("keep"), showK = !mode.equals("trash");
         if ((showT ? trashS.size() : 0) + (showK ? keepS.size() : 0) + (mode.equals("both") ? askS.size() : 0) == 0)
             col.addView(text(total == 0 ? "No hay nada pendiente. ¡Todo revisado!" : "En este grupo la IA no encontró nada de esto. Analiza las siguientes o mira las dudosas.", 15, MUTED, false), lp(-1, -2, 12));
