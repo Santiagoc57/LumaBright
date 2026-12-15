@@ -38,17 +38,20 @@ class Media {
         Uri files = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL);
         String sel = "(" + MediaStore.Files.FileColumns.RELATIVE_PATH + " LIKE ? OR " + MediaStore.Files.FileColumns.RELATIVE_PATH + " LIKE ? OR " + MediaStore.Files.FileColumns.RELATIVE_PATH + " LIKE ?)"
             + " AND " + MediaStore.Files.FileColumns.RELATIVE_PATH + " NOT LIKE ? AND " + MediaStore.Files.FileColumns.RELATIVE_PATH + " NOT LIKE ?"
-            + " AND " + MediaStore.Files.FileColumns.MEDIA_TYPE + " IN (1,3)";
+            + " AND (" + MediaStore.Files.FileColumns.MEDIA_TYPE + " IN (1,3) OR (" + MediaStore.Files.FileColumns.MEDIA_TYPE + " = 0 AND (" + MediaStore.Files.FileColumns.MIME_TYPE + " LIKE 'image/%' OR " + MediaStore.Files.FileColumns.MIME_TYPE + " LIKE 'video/%')))";
         String base = "Android/media/com.whatsapp/WhatsApp/Media/";
         String[] args = {base + "WhatsApp Images/%", base + "WhatsApp Video/%", base + "WhatsApp Animated Gifs/%", "%/Sent/%", "%/Sent/%"}; // Private (chats hidden from the gallery) is included
         String[] cols = {MediaStore.Files.FileColumns._ID, MediaStore.Files.FileColumns.MEDIA_TYPE, MediaStore.Files.FileColumns.SIZE,
-            MediaStore.Files.FileColumns.DATE_ADDED, MediaStore.Files.FileColumns.DISPLAY_NAME, MediaStore.Files.FileColumns.RELATIVE_PATH};
+            MediaStore.Files.FileColumns.DATE_ADDED, MediaStore.Files.FileColumns.DISPLAY_NAME, MediaStore.Files.FileColumns.RELATIVE_PATH, MediaStore.Files.FileColumns.MIME_TYPE};
         try (Cursor k = c.getContentResolver().query(files, cols, sel, args, MediaStore.Files.FileColumns.DATE_ADDED + (oldestFirst ? " ASC" : " DESC"))) {
             if (k != null) while (k.moveToNext()) {
-                Item it = new Item(); it.id = k.getLong(0); it.video = k.getInt(1) == 3; it.size = k.getLong(2); it.date = k.getLong(3) * 1000; it.name = k.getString(4); it.path = k.getString(5);
+                Item it = new Item(); it.id = k.getLong(0); int mt = k.getInt(1); String mime = String.valueOf(k.getString(6));
+                it.video = mt == 3 || mime.startsWith("video/"); it.size = k.getLong(2); it.date = k.getLong(3) * 1000; it.name = k.getString(4); it.path = k.getString(5);
                 if (done.contains(it.key())) continue;
                 String ch = ImportActivity.map(c).get(it.name); if (ch == null) ch = Senders.chatFor(c, it.date); it.chat = ch == null ? NO_CHAT : ch;
-                it.uri = ContentUris.withAppendedId(it.video ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : MediaStore.Images.Media.EXTERNAL_CONTENT_URI, it.id);
+                // Private folder (.nomedia) isn't in the gallery index → read the file directly
+                it.uri = mt == 0 ? Uri.fromFile(new File(android.os.Environment.getExternalStorageDirectory(), it.path + it.name))
+                    : ContentUris.withAppendedId(it.video ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : MediaStore.Images.Media.EXTERNAL_CONTENT_URI, it.id);
                 out.add(it);
             }
         } catch (Exception ignored) {}

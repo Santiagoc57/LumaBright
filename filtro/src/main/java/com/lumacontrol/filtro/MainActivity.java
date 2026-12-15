@@ -79,7 +79,12 @@ public class MainActivity extends Ui {
         tile(r3, "🗓", "Por mes", "Cápsula del tiempo", 0xff30b0c7, false, null, () -> startActivity(new Intent(this, MonthsActivity.class)));
         tile(r4, "🔒", "Bóveda", "Privadas, con tu huella", FG, false, null, () -> startActivity(new Intent(this, VaultActivity.class)));
         tile(r4, "📁", "Otros archivos", "Stickers, audios, documentos", 0xffaf52de, false, null, () -> startActivity(new Intent(this, OtherActivity.class)));
-        col.addView(r1, lp(-1, -2, 18)); col.addView(r2, lp(-1, -2, 10)); col.addView(r3, lp(-1, -2, 10)); col.addView(r4, lp(-1, -2, 10));
+        TextView idx = button(Indexer.running ? "✨ Analizando… " + Indexer.done + " de " + Indexer.total + " (toca para detener)" : "✨ Analizar todas ahora", ACC2, ACC);
+        idx.setOnClickListener(v -> { if (Indexer.running) Indexer.running = false; else Indexer.start(this); col.postDelayed(this::build, 600); });
+        col.addView(idx, lp(-1, -2, 16));
+        TextView idxInfo = text("Lee todas las fotos con la IA en el teléfono: clasifica, guarda el texto para buscar y busca similares. Con miles de fotos tarda un rato; sigue aunque salgas.", 12.5f, MUTED, false);
+        idxInfo.setPadding(dp(8), dp(6), dp(8), 0); col.addView(idxInfo);
+        col.addView(r1, lp(-1, -2, 14)); col.addView(r2, lp(-1, -2, 10)); col.addView(r3, lp(-1, -2, 10)); col.addView(r4, lp(-1, -2, 10));
 
         albums(p);
         col.addView(caption("Revisión"));
