@@ -121,8 +121,8 @@ public class MainActivity extends Ui {
         row(g2, "🔑", 0xff8e8e93, "Clave de API", key.isEmpty() ? "Agregar" : "••••" + key.substring(Math.max(0, key.length() - 4)), this::askKey);
         row(g2, "📝", 0xff30d158, "Tus reglas", "Editar", this::askRules);
         row(g2, "⚙", 0xff636366, "Modelo", Cloud.model(this), this::askModel);
-        boolean r2 = p.getBoolean("review2", true);
-        row(g2, "🔍", 0xff5856d6, "Segunda revisión (dudosas)", r2 ? Cloud.model2(this) : "Apagada", () -> {
+        boolean rev2 = p.getBoolean("review2", true);
+        row(g2, "🔍", 0xff5856d6, "Segunda revisión (dudosas)", rev2 ? Cloud.model2(this) : "Apagada", () -> {
             String[] o = {"Usar " + Cloud.model2(this), "Cambiar modelo…", "Apagar"};
             new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Segunda revisión").setItems(o, (d, w) -> {
                 if (w == 0) { p.edit().putBoolean("review2", true).apply(); build(); }
