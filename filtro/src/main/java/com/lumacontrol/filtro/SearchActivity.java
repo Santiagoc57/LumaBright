@@ -16,6 +16,7 @@ public class SearchActivity extends Ui {
         col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setPadding(dp(16), dp(52), dp(16), dp(40));
         sv.addView(col); setContentView(sv);
         col.addView(largeTitle("Buscar"));
+        col.addView(scope(), lp(-2, -2, 6));
         q = new EditText(this); q.setHint("factura, cédula, boleto, perro, playa…"); q.setSingleLine(true); q.setTextColor(FG); q.setHintTextColor(MUTED);
         q.setBackground(round(0xffe9e8f2, 99)); q.setPadding(dp(18), dp(12), dp(18), dp(12)); q.setTextSize(16);
         col.addView(q, lp(-1, -2, 14));
@@ -24,7 +25,7 @@ public class SearchActivity extends Ui {
         q.addTextChangedListener(new TextWatcher() { public void beforeTextChanged(CharSequence s, int a, int b2, int c) {} public void onTextChanged(CharSequence s, int a, int b2, int c) {}
             public void afterTextChanged(Editable e) { search(); } });
         new Thread(() -> {
-            List<Media.Item> l = Media.pendingAll(this, false);
+            List<Media.Item> l = Media.pending(this, false);
             runOnUiThread(() -> { items = l; search(); });
             int n = 0, todo = 0; for (Media.Item it : l) if (!it.video && Ai.searchable(this, it) == null) todo++;
             for (Media.Item it : l) {

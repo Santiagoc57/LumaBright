@@ -22,6 +22,7 @@ class Similar {
     static Long hash(Context c, Media.Item it) {
         Long h = cache(c).get(it.key()); if (h != null) return h;
         Bitmap b = Media.thumb(c, it, 96); if (b == null) return null;
+        if (b.getConfig() == Bitmap.Config.HARDWARE) { Bitmap sw = b.copy(Bitmap.Config.ARGB_8888, false); b.recycle(); b = sw; if (b == null) return null; }
         Bitmap s = Bitmap.createScaledBitmap(b, 9, 8, true); b.recycle();
         long v = 0; int bit = 0;
         for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) { if (lum(s.getPixel(x, y)) > lum(s.getPixel(x + 1, y))) v |= 1L << bit; bit++; }

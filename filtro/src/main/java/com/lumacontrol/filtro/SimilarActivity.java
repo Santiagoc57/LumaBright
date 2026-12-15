@@ -24,6 +24,7 @@ public class SimilarActivity extends Ui {
     private void analyse() {
         col.removeAllViews(); sel.clear(); go.setVisibility(View.GONE);
         col.addView(largeTitle("Similares"));
+        col.addView(scope(), lp(-2, -2, 6));
         TextView p = text("Buscando fotos casi iguales…", 15, MUTED, false); col.addView(p, lp(-1, -2, 6));
         ProgressBar pb = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal); col.addView(pb, lp(-1, dp(8), 12));
         new Thread(() -> {
@@ -34,6 +35,7 @@ public class SimilarActivity extends Ui {
     private void show() {
         col.removeAllViews();
         col.addView(largeTitle("Similares"));
+        col.addView(scope(), lp(-2, -2, 6));
         int extra = 0; long bytes = 0;
         for (List<Media.Item> g : groups) for (int i = 1; i < g.size(); i++) { sel.add(g.get(i).key()); extra++; bytes += g.get(i).size; }
         col.addView(text(groups.isEmpty() ? "No hay fotos parecidas. ✓" : groups.size() + " grupos · " + extra + " sobran · " + Media.mb(bytes), 15, MUTED, false), lp(-1, -2, 4));

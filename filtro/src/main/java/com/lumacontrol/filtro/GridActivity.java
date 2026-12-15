@@ -62,6 +62,7 @@ public class GridActivity extends Ui {
         LinearLayout hr = new LinearLayout(this); hr.setGravity(Gravity.CENTER_VERTICAL);
         hr.addView(largeTitle("Limpieza"), new LinearLayout.LayoutParams(0, -2, 1));
         col.addView(hr);
+        col.addView(scope(), lp(-2, -2, 6));
         col.addView(sizePicker(() -> results(lastTotal)), lp(-2, -2, 12));
         if (trashS.isEmpty() && keepS.isEmpty()) {
             col.addView(text(total == 0 ? "No hay nada pendiente. ¡Todo revisado!" : "En este grupo la IA no está segura de nada: revísalas una por una.", 15, MUTED, false), lp(-1, -2, 12));

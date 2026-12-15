@@ -18,7 +18,7 @@ public class MonthsActivity extends Ui {
     }
     @Override protected void onResume() { super.onResume(); load(); }
     private void load() {
-        col.removeAllViews(); col.addView(largeTitle("Por mes"));
+        col.removeAllViews(); col.addView(largeTitle("Por mes")); col.addView(scope(), lp(-2, -2, 6));
         TextView p = text("Cargando…", 15, MUTED, false); col.addView(p);
         new Thread(() -> {
             Map<String, List<Media.Item>> m = new LinkedHashMap<>();

@@ -13,7 +13,7 @@ class Indexer {
             NotificationManager nm = c.getSystemService(NotificationManager.class);
             nm.createNotificationChannel(new NotificationChannel("index", "Análisis", NotificationManager.IMPORTANCE_LOW));
             try {
-                List<Media.Item> l = Media.pendingAll(c, false); Set<String> hashes = new HashSet<>();
+                List<Media.Item> l = Media.pending(c, false); Set<String> hashes = new HashSet<>();
                 total = l.size(); done = 0;
                 for (Media.Item it : l) {
                     if (!running) break;

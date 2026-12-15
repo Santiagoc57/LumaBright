@@ -37,6 +37,13 @@ abstract class Ui extends Activity {
     LinearLayout.LayoutParams lp(int w, int h, int top) { LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(w, h); l.topMargin = dp(top); return l; }
 
     /** iOS large title. */
+    /** Which albums the current screen works on. */
+    TextView scope() {
+        Set<String> a = Media.albums(this);
+        TextView t = chip(a.isEmpty() ? "📁 Todos los chats" : "📁 " + String.join(", ", a), ACC2, ACC); t.setTextSize(12.5f); t.setSingleLine(true); t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        t.setOnClickListener(v -> startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)));
+        return t;
+    }
     TextView largeTitle(String s) { TextView t = text(s, 34, FG, true); t.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)); t.setLetterSpacing(-0.01f); return t; }
     /** iOS section caption above a grouped list. */
     TextView caption(String s) { TextView t = text(s.toUpperCase(new Locale("es")), 13, MUTED, false); t.setPadding(dp(16), dp(26), dp(16), dp(7)); return t; }

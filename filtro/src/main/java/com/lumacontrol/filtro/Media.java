@@ -120,7 +120,7 @@ class Media {
             if ("file".equals(it.uri.getScheme())) {
                 File f = new File(it.uri.getPath());
                 if (it.video) return android.media.ThumbnailUtils.createVideoThumbnail(f, new Size(px, px), null);
-                return android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(f), (d, i, s) -> { int m = Math.max(i.getSize().getWidth(), i.getSize().getHeight()); if (m > px) d.setTargetSampleSize(Math.max(1, m / px)); });
+                return android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(f), (d, i, s) -> { d.setAllocator(android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE); int m = Math.max(i.getSize().getWidth(), i.getSize().getHeight()); if (m > px) d.setTargetSampleSize(Math.max(1, m / px)); });
             }
             return c.getContentResolver().loadThumbnail(it.uri, new Size(px, px), null);
         } catch (Exception e) { return null; }

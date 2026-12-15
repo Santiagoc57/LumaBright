@@ -25,6 +25,7 @@ public class AllActivity extends Ui {
         top.addView(all0);
         head.addView(top);
         sub = text("Cargando…", 14, MUTED, false); head.addView(sub);
+        if (!trashMode) head.addView(scope(), lp(-2, -2, 6));
         search = new EditText(this); search.setHint("🔍  Buscar: chat, texto en la foto, perro, factura…"); search.setSingleLine(true); search.setTextSize(15);
         search.setTextColor(FG); search.setHintTextColor(MUTED); search.setBackground(round(0xffe9e8f2, 99)); search.setPadding(dp(16), dp(10), dp(16), dp(10));
         search.addTextChangedListener(new android.text.TextWatcher() { public void beforeTextChanged(CharSequence s, int a, int b2, int c) {} public void onTextChanged(CharSequence s, int a, int b2, int c) {}
