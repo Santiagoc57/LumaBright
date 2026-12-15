@@ -58,6 +58,7 @@ public class MainActivity extends Ui {
         one.setOnClickListener(v -> startActivity(new Intent(this, ReviewActivity.class)));
         col.addView(one, lp(-1, -2, 10));
 
+        albums(p);
         col.addView(caption("Revisión"));
         LinearLayout g1 = group();
         boolean old = p.getBoolean("oldest", false);
@@ -87,6 +88,35 @@ public class MainActivity extends Ui {
         col.addView(g3);
         TextView f3 = text("Una sola vez: Biblioteca › Fotos del dispositivo › «WhatsApp guardadas» › activa Copia de seguridad. Deja apagada la de «WhatsApp Images». Lo que mandas a la papelera se recupera durante 30 días.", 13, MUTED, false);
         f3.setPadding(dp(16), dp(7), dp(16), 0); col.addView(f3);
+    }
+    /** Albums by chat: pick today's (your girlfriend, a friend, a group…); the cleanup and review only show those. */
+    private void albums(SharedPreferences p) {
+        Set<String> sel = Media.albums(this);
+        col.addView(caption("Álbumes por chat" + (sel.isEmpty() ? "" : " · " + sel.size() + " elegidos")));
+        LinearLayout g = group(); col.addView(g);
+        if (!Senders.enabled(this)) {
+            row(g, "💬", 0xff30d158, "Activar álbumes", "Permiso", () -> startActivity(new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+            TextView t = text("Luma Filtro lee las notificaciones de WhatsApp para saber quién mandó cada foto y en qué chat. Solo WhatsApp, y queda en el teléfono. Sirve para lo que llegue desde que lo actives.", 13, MUTED, false);
+            t.setPadding(dp(16), dp(7), dp(16), 0); col.addView(t); return;
+        }
+        TextView loading = text("Cargando chats…", 15, MUTED, false); loading.setPadding(dp(16), dp(14), dp(16), dp(14)); g.addView(loading);
+        new Thread(() -> {
+            Map<String, Integer> n = new LinkedHashMap<>();
+            for (Media.Item it : Media.pendingAll(this, false)) n.merge(it.chat, 1, Integer::sum);
+            List<Map.Entry<String, Integer>> l = new ArrayList<>(n.entrySet());
+            l.sort((a, b) -> a.getKey().equals(Media.NO_CHAT) ? 1 : b.getKey().equals(Media.NO_CHAT) ? -1 : b.getValue() - a.getValue());
+            runOnUiThread(() -> {
+                g.removeAllViews();
+                row(g, sel.isEmpty() ? "✓" : " ", sel.isEmpty() ? ACC : 0xff3a3a3c, "Todos los chats", null, () -> { p.edit().remove("albums").apply(); build(); });
+                for (Map.Entry<String, Integer> e : l) {
+                    String chat = e.getKey(); boolean on = sel.contains(chat);
+                    row(g, on ? "✓" : " ", on ? ACC : 0xff3a3a3c, chat, String.valueOf(e.getValue()), () -> {
+                        Set<String> s2 = Media.albums(this); if (!s2.remove(chat)) s2.add(chat); p.edit().putStringSet("albums", s2).apply(); build(); });
+                }
+            });
+        }).start();
+        TextView t = text("Elige uno o varios (tu novia, un amigo, un grupo…): la limpieza y la revisión mostrarán solo esos.", 13, MUTED, false);
+        t.setPadding(dp(16), dp(7), dp(16), 0); col.addView(t);
     }
     private void stat(LinearLayout row, String big, String small, int color) {
         LinearLayout s = new LinearLayout(this); s.setOrientation(LinearLayout.VERTICAL);

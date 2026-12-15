@@ -14,13 +14,23 @@ import java.util.*;
 class Media {
     static final String KEEP_DIR = "Pictures/WhatsApp guardadas";
     static class Item {
-        long id; Uri uri; boolean video; long size, date; String name, path;
+        long id; Uri uri; boolean video; long size, date; String name, path, chat;
         String key() { return String.valueOf(id); }
     }
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("filtro", Context.MODE_PRIVATE); }
 
     /** Received WhatsApp media not yet decided, newest first (or oldest first). */
+    static final String NO_CHAT = "Antes de activar álbumes";
+    /** Chats chosen as "today's albums" (empty = all). */
+    static Set<String> albums(Context c) { return new HashSet<>(prefs(c).getStringSet("albums", new HashSet<>())); }
     static List<Item> pending(Context c, boolean oldestFirst) {
+        Set<String> want = albums(c);
+        List<Item> all = pendingAll(c, oldestFirst);
+        if (want.isEmpty()) return all;
+        List<Item> out = new ArrayList<>(); for (Item it : all) if (want.contains(it.chat)) out.add(it);
+        return out;
+    }
+    static List<Item> pendingAll(Context c, boolean oldestFirst) {
         Set<String> done = done(c);
         List<Item> out = new ArrayList<>();
         Uri files = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL);
@@ -35,6 +45,7 @@ class Media {
             if (k != null) while (k.moveToNext()) {
                 Item it = new Item(); it.id = k.getLong(0); it.video = k.getInt(1) == 3; it.size = k.getLong(2); it.date = k.getLong(3) * 1000; it.name = k.getString(4); it.path = k.getString(5);
                 if (done.contains(it.key())) continue;
+                String ch = Senders.chatFor(c, it.date); it.chat = ch == null ? NO_CHAT : ch;
                 it.uri = ContentUris.withAppendedId(it.video ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : MediaStore.Images.Media.EXTERNAL_CONTENT_URI, it.id);
                 out.add(it);
             }
