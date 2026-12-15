@@ -39,10 +39,25 @@ public class SearchActivity extends Ui {
         }).start();
     }
     @Override protected void onDestroy() { stop = true; Ai.save(this); super.onDestroy(); }
+    private final android.os.Handler qh = new android.os.Handler(android.os.Looper.getMainLooper()); private List<Media.Item> sem = new ArrayList<>(); private String semQ = "";
     private void search() {
         res.removeAllViews();
         String s = q.getText().toString().trim().toLowerCase(Locale.ROOT);
         if (s.length() < 2) return;
+        if (Meaning.ready(this) && Meaning.count(this) > 0 && !s.equals(semQ)) {
+            qh.removeCallbacksAndMessages(null);
+            qh.postDelayed(() -> new Thread(() -> { try { float[] v = Meaning.text(this, s); List<Media.Item> r = Meaning.rank(this, items, v, 150);
+                runOnUiThread(() -> { sem = r; semQ = s; search(); }); } catch (Throwable e) { Meaning.error = e.getMessage(); } }).start(), 500);
+        }
+        if (s.equals(semQ) && !sem.isEmpty()) {
+            res.addView(text("🧠 Por significado · " + sem.size(), 15, ACC, true));
+            int per = 3, size = cellSize(per, 16); LinearLayout row = null;
+            for (int i = 0; i < sem.size(); i++) { Media.Item it = sem.get(i);
+                if (i % per == 0) { row = new LinearLayout(this); res.addView(row, lp(-1, -2, i == 0 ? 10 : 4)); }
+                FrameLayout c = cell(it, size, null, () -> openViewer(it));
+                LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(size, size); if (i % per > 0) l.leftMargin = dp(4); row.addView(c, l); }
+            res.addView(text("Por palabras", 15, FG, true), lp(-2, -2, 22));
+        }
         String[] words = s.split("\\s+");
         List<Media.Item> hits = new ArrayList<>();
         for (Media.Item it : items) { String t = Ai.searchable(this, it); if (t == null) continue; boolean ok = true; for (String w : words) if (!t.contains(w)) { ok = false; break; } if (ok) hits.add(it); }

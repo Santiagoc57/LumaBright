@@ -89,10 +89,17 @@ public class GridActivity extends Ui {
     }
 
     private int lastTotal; private String q = ""; private final android.os.Handler qh = new android.os.Handler(android.os.Looper.getMainLooper());
+    private Set<String> semKeys = new HashSet<>(); private String semQ = "";
     private List<Media.Item> match(List<Media.Item> l) {
         if (q.trim().isEmpty()) return l; List<Media.Item> r = new ArrayList<>();
+        String qq = q.trim();
+        if (Meaning.ready(this) && Meaning.count(this) > 0 && !qq.equals(semQ)) new Thread(() -> { try {
+            List<Media.Item> all = new ArrayList<>(trashS); all.addAll(keepS); all.addAll(askS);
+            float[] v = Meaning.text(this, qq); Set<String> k = new HashSet<>(); for (Media.Item it : Meaning.rank(this, all, v, 80)) k.add(it.key());
+            runOnUiThread(() -> { semKeys = k; semQ = qq; if (qq.equals(q.trim())) results(lastTotal); }); } catch (Throwable ignored) {} }).start();
+        if (qq.equals(semQ)) for (Media.Item it : l) if (semKeys.contains(it.key())) r.add(it);
         String[] words = Ai.plain(q.trim()).split("\\s+");
-        for (Media.Item it : l) { String s = Ai.searchable(this, it); if (s == null) s = Ai.plain(it.chat == null ? "" : it.chat); boolean ok = true; for (String w : words) if (!s.contains(w)) { ok = false; break; } if (ok) r.add(it); }
+        for (Media.Item it : l) { String s = Ai.searchable(this, it); if (s == null) s = Ai.plain(it.chat == null ? "" : it.chat); boolean ok = true; for (String w : words) if (!s.contains(w)) { ok = false; break; } if (ok && !r.contains(it)) r.add(it); }
         return r;
     }
     private void results(int total) {
