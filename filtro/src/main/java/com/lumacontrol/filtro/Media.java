@@ -16,8 +16,18 @@ class Media {
     /** Saved copies whose WhatsApp original is then sent to the trash (move, not copy). Not counted as "freed"/"trashed". */
     static final Set<String> MOVED = new HashSet<>();
     static class Item {
-        long id; Uri uri; boolean video; long size, date; String name, path, chat, binKey; long expires;
+        long id; Uri uri; boolean video; long size, date, taken; String name, path, chat, binKey; long expires;
         String key() { return String.valueOf(id); }
+    }
+    /** Real day of a WhatsApp file from its name (IMG-20240512-WA0001.jpg); the file date is when it was copied. */
+    private static final java.util.regex.Pattern DAY = java.util.regex.Pattern.compile("(20\\d{2})(\\d{2})(\\d{2})");
+    static long taken(String name, long fallback) {
+        if (name == null) return fallback;
+        java.util.regex.Matcher m = DAY.matcher(name); if (!m.find()) return fallback;
+        int y = Integer.parseInt(m.group(1)), mo = Integer.parseInt(m.group(2)), d = Integer.parseInt(m.group(3));
+        if (mo < 1 || mo > 12 || d < 1 || d > 31) return fallback;
+        java.util.Calendar c = java.util.Calendar.getInstance(); c.set(y, mo - 1, d, 12, 0, 0); c.set(java.util.Calendar.MILLISECOND, 0);
+        long t = c.getTimeInMillis(); return t > fallback + 86400_000L ? fallback : t;
     }
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("filtro", Context.MODE_PRIVATE); }
 
@@ -46,7 +56,7 @@ class Media {
         try (Cursor k = c.getContentResolver().query(files, cols, sel, args, MediaStore.Files.FileColumns.DATE_ADDED + (oldestFirst ? " ASC" : " DESC"))) {
             if (k != null) while (k.moveToNext()) {
                 Item it = new Item(); it.id = k.getLong(0); int mt = k.getInt(1); String mime = String.valueOf(k.getString(6));
-                it.video = mt == 3 || mime.startsWith("video/"); it.size = k.getLong(2); it.date = k.getLong(3) * 1000; it.name = k.getString(4); it.path = k.getString(5);
+                it.video = mt == 3 || mime.startsWith("video/"); it.size = k.getLong(2); it.date = k.getLong(3) * 1000; it.name = k.getString(4); it.path = k.getString(5); it.taken = taken(it.name, it.date);
                 if (done.contains(it.key())) continue;
                 String ch = ImportActivity.map(c).get(it.name); if (ch == null) ch = Senders.chatFor(c, it.date); it.chat = ch == null ? NO_CHAT : ch;
                 // Private folder (.nomedia) isn't in the gallery index → read the file directly
@@ -70,7 +80,7 @@ class Media {
             MediaStore.Files.FileColumns.DATE_ADDED, MediaStore.Files.FileColumns.DISPLAY_NAME, MediaStore.Files.FileColumns.RELATIVE_PATH, MediaStore.Files.FileColumns.DATE_EXPIRES};
         try (Cursor k = c.getContentResolver().query(MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL), cols, q, null)) {
             if (k != null) while (k.moveToNext()) {
-                Item it = new Item(); it.id = k.getLong(0); it.video = k.getInt(1) == 3; it.size = k.getLong(2); it.date = k.getLong(3) * 1000; it.name = k.getString(4); it.path = k.getString(5);
+                Item it = new Item(); it.id = k.getLong(0); it.video = k.getInt(1) == 3; it.size = k.getLong(2); it.date = k.getLong(3) * 1000; it.name = k.getString(4); it.path = k.getString(5); it.taken = taken(it.name, it.date);
                 it.expires = k.getLong(6) * 1000;
                 it.uri = ContentUris.withAppendedId(it.video ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : MediaStore.Images.Media.EXTERNAL_CONTENT_URI, it.id);
                 out.add(it);

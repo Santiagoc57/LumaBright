@@ -117,6 +117,14 @@ class Ai {
         try {
             if (b == null) { synchronized (Ai.class) { o.put("qb", -1); } return false; }
             if (b.getConfig() == Bitmap.Config.HARDWARE) { Bitmap sw = b.copy(Bitmap.Config.ARGB_8888, false); b.recycle(); b = sw; if (b == null) return false; }
+            measure(o, b); return true;
+        } catch (Exception e) { return false; }
+        finally { if (b != null && !b.isRecycled()) b.recycle(); }
+    }
+    /** Fills qb/qm/qd/qo from a picture (scaled to 256 px so thresholds stay the same). */
+    static void measure(JSONObject o, Bitmap src) throws Exception {
+            Bitmap b = src; int mx = Math.max(src.getWidth(), src.getHeight());
+            if (mx > 256) b = Bitmap.createScaledBitmap(src, Math.max(1, src.getWidth() * 256 / mx), Math.max(1, src.getHeight() * 256 / mx), true);
             int w = b.getWidth(), h = b.getHeight(); int[] px = new int[w * h]; b.getPixels(px, 0, w, 0, 0, w, h);
             int[] g = new int[w * h]; long sum = 0; int dark = 0, burnt = 0;
             for (int i = 0; i < px.length; i++) { int p = px[i]; int l = (((p >> 16) & 255) * 3 + ((p >> 8) & 255) * 6 + (p & 255)) / 10; g[i] = l; sum += l; if (l < 25) dark++; if (l > 245) burnt++; }
@@ -124,9 +132,7 @@ class Ai {
             for (int y = 1; y < h - 1; y++) for (int x = 1; x < w - 1; x++) { int i = y * w + x; int lap = g[i - 1] + g[i + 1] + g[i - w] + g[i + w] - 4 * g[i]; m += lap; m2 += (double) lap * lap; n++; }
             double var = n == 0 ? 0 : m2 / n - (m / n) * (m / n);
             synchronized (Ai.class) { o.put("qb", (int) var).put("qm", (int) (sum / px.length)).put("qd", dark * 100 / px.length).put("qo", burnt * 100 / px.length); }
-            return true;
-        } catch (Exception e) { return false; }
-        finally { if (b != null && !b.isRecycled()) b.recycle(); }
+            if (b != src) b.recycle();
     }
     /** What a photo is, for «Lo que encontré» (no learning / no model). */
     static String why(Context c, Media.Item it) { JSONObject o = entry(c, it); return o == null || !o.has("f") ? "" : classify(c, it, o).why; }
@@ -167,6 +173,8 @@ class Ai {
             StringBuilder raw = new StringBuilder(), sp = new StringBuilder();
             for (ImageLabel l : Tasks.await(labeler.process(img), 8, TimeUnit.SECONDS)) { raw.append(l.getText()).append('|'); sp.append(es(l.getText())).append(' '); }
             JSONObject o = new JSONObject().put("f", nFaces).put("t", txt.length() > 600 ? txt.substring(0, 600) : txt).put("L", raw.toString()).put("l", sp.toString()).put("k", ASK).put("w", "");
+            JSONObject prev = cache(c).optJSONObject(it.key()); if (prev != null) for (String k2 : new String[]{"h", "qb", "qm", "qd", "qo", "ck", "cw", "cd"}) if (prev.has(k2)) o.put(k2, prev.get(k2));
+            if (!it.video) { try { if (!o.has("qb")) measure(o, b); } catch (Exception ignored) {} Similar.from(c, it, b); }
             synchronized (Ai.class) { cache(c).put(it.key(), o); }
             return o;
         } catch (Exception e) { return null; }

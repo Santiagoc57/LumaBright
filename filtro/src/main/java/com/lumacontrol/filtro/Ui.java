@@ -127,6 +127,18 @@ abstract class Ui extends Activity {
             r0.setOnTouchListener((x, e) -> { if (e.getAction() == MotionEvent.ACTION_DOWN) x.setBackgroundColor(0xfff0eff6); else if (e.getAction() != MotionEvent.ACTION_MOVE) x.setBackground(null); return false; }); }
         g.addView(r0); return r0;
     }
+    /** Opens WhatsApp's «send to…» with this photo or video (falls back to the share menu). */
+    void shareWhatsApp(Uri uri, boolean video) {
+        Intent i = new Intent(Intent.ACTION_SEND).setType(video ? "video/*" : "image/*").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try { startActivity(new Intent(i).setPackage("com.whatsapp")); }
+        catch (Exception e) { startActivity(Intent.createChooser(i, "Compartir")); }
+    }
+    /** Small round WhatsApp-green share button. */
+    TextView shareButton(Runnable r) {
+        TextView t = text("↗", 20, 0xffffffff, true); t.setGravity(Gravity.CENTER);
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xff3ee07a, 0xff1fa855}); d.setShape(GradientDrawable.OVAL); t.setBackground(d);
+        t.setElevation(dp(14)); t.setContentDescription("Compartir en WhatsApp"); press(t, r); return t;
+    }
     void openViewer(Media.Item it) {
         startActivity(new Intent(this, ViewerActivity.class).putExtra("uri", it.uri.toString()).putExtra("video", it.video));
     }

@@ -31,6 +31,8 @@ public class ReviewActivity extends Ui {
         FrameLayout.LayoutParams il = new FrameLayout.LayoutParams(-1, -1); il.setMargins(dp(18), dp(10), dp(18), dp(14)); stage.addView(img, il);
         play = text("▶", 54, 0xffffffff, true); play.setElevation(dp(12)); play.setGravity(Gravity.CENTER); play.setVisibility(View.GONE);
         stage.addView(play, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        FrameLayout.LayoutParams shl = new FrameLayout.LayoutParams(dp(46), dp(46), Gravity.BOTTOM | Gravity.END); shl.rightMargin = dp(30); shl.bottomMargin = dp(26);
+        stage.addView(shareButton(() -> { if (items != null && idx < items.size()) { Media.Item s0 = items.get(idx); shareWhatsApp(s0.uri, s0.video); } }), shl);
         root.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
         from = text("", 15, FG, true); from.setGravity(Gravity.CENTER); from.setSingleLine(true); from.setEllipsize(android.text.TextUtils.TruncateAt.END);
         from.setPadding(dp(16), dp(7), dp(16), dp(7)); from.setBackground(glass(0xccffffff)); from.setElevation(dp(2));

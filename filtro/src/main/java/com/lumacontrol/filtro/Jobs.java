@@ -6,13 +6,13 @@ import java.util.*;
 
 /** «Analizar» as Immich-style jobs: each one only processes what it is missing, can be paused, or redone from scratch. */
 class Jobs {
-    static final int READ = 0, DUP = 1, SIMILAR = 2, QUALITY = 3, MEANING = 4, N = 5;
-    static final String[] NAME = {"Leer", "Duplicados", "Similares", "Calidad", "Entender"};
-    static final String[] DESC = {"Texto, caras y etiquetas · ML Kit", "Archivos idénticos reenviados", "Huella visual de fotos casi iguales", "Borrosas, oscuras y quemadas", "Búsqueda por significado · EmbeddingGemma"};
-    static final String[] ICON = {"👁", "⧉", "◐", "✦", "🧠"};
-    static final int[][] COLOR = {{0xff7c5cff, 0xff5b4cf0}, {0xff34d399, 0xff10a36a}, {0xff3ec6ff, 0xff2a7bff}, {0xffffb340, 0xffff7a1a}, {0xffc86bfa, 0xffe0479e}};
-    static final boolean[] PHOTOS = {false, false, true, true, true};
-    static final long[] DEFAULT_MS = {250, 25, 30, 45, 2500};
+    static final int BASIC = 0, MEANING = 1, N = 2;
+    static final String[] NAME = {"Analizar", "Entender"};
+    static final String[] DESC = {"Una sola pasada: texto, caras, duplicados, similares y calidad", "Búsqueda por significado · EmbeddingGemma (lento)"};
+    static final String[] ICON = {"✨", "🧠"};
+    static final int[][] COLOR = {{0xff7c5cff, 0xff5b4cf0}, {0xffc86bfa, 0xffe0479e}};
+    static final boolean[] PHOTOS = {false, true};
+    static final long[] DEFAULT_MS = {300, 2500};
 
     static volatile int running = -1, done, total; static volatile boolean stop; static volatile long startedAt;
     private static final LinkedHashSet<Integer> queue = new LinkedHashSet<>();
@@ -25,25 +25,19 @@ class Jobs {
 
     static boolean applies(int j, Media.Item it) { return !PHOTOS[j] || !it.video; }
     static boolean isDone(Context c, int j, Media.Item it) {
-        switch (j) {
-            case READ: return Ai.analyzed(c, it);
-            case DUP: return Ai.hasHash(c, it);
-            case SIMILAR: return Similar.has(c, it);
-            case QUALITY: return Ai.hasQuality(c, it);
-            default: return Meaning.has(c, it);
-        }
+        if (j == MEANING) return Meaning.has(c, it);
+        return Ai.analyzed(c, it) && Ai.hasHash(c, it) && (it.video || (Similar.has(c, it) && Ai.hasQuality(c, it)));
     }
-    static boolean isFailed(Context c, int j, Media.Item it) { return j == READ ? Ai.failed(c, it) : j == MEANING && Meaning.failed(c, it); }
+    static boolean isFailed(Context c, int j, Media.Item it) { return j == BASIC ? Ai.failed(c, it) : Meaning.failed(c, it); }
+    /** One pass per photo: ML Kit + quality + visual fingerprint from the same picture, then the exact fingerprint. */
     private static boolean run(Context c, int j, Media.Item it) {
-        switch (j) {
-            case READ: return Ai.analyze(c, it);
-            case DUP: return Ai.dupHash(c, it);
-            case SIMILAR: return Similar.hash(c, it) != null;
-            case QUALITY: return Ai.quality(c, it);
-            default: return Meaning.add(c, it);
-        }
+        if (j == MEANING) return Meaning.add(c, it);
+        boolean ok = Ai.analyze(c, it);
+        Ai.dupHash(c, it);
+        if (!it.video) { if (!Similar.has(c, it)) Similar.hash(c, it); if (!Ai.hasQuality(c, it)) Ai.quality(c, it); }
+        return ok;
     }
-    private static void save(Context c, int j) { if (j == SIMILAR) Similar.save(c); else if (j != MEANING) Ai.save(c); }
+    private static void save(Context c, int j) { if (j != MEANING) { Ai.save(c); Similar.save(c); } }
 
     /** Queue a job (only what it is missing) and make sure the worker is running. */
     static void enqueue(Context ctx, int... js) {
@@ -51,7 +45,7 @@ class Jobs {
         synchronized (Jobs.class) { for (int j : js) if (j != MEANING || Meaning.ready(c)) if (running != j) queue.add(j); }
         if (!queued().isEmpty()) c.startForegroundService(new Intent(c, IndexService.class).putExtra("jobs", true));
     }
-    static void enqueueAll(Context c) { enqueue(c, READ, DUP, SIMILAR, QUALITY, MEANING); }
+    static void enqueueAll(Context c) { enqueue(c, BASIC, MEANING); }
     /** Pause one job (running or waiting). */
     static void pause(int j) { synchronized (Jobs.class) { queue.remove(j); } if (running == j) stop = true; if (j == MEANING) Meaning.indexing = false; }
     static void pauseAll() { synchronized (Jobs.class) { queue.clear(); } stop = true; Meaning.indexing = false; }
@@ -60,13 +54,8 @@ class Jobs {
         pause(j);
         new Thread(() -> {
             while (running == j) try { Thread.sleep(200); } catch (InterruptedException ignored) {}
-            switch (j) {
-                case READ: Ai.clearFields(c, "f", "t", "L", "l", "k", "w", "x"); break;
-                case DUP: Ai.clearFields(c, "h"); break;
-                case SIMILAR: Similar.clear(c); break;
-                case QUALITY: Ai.clearFields(c, "qb", "qm", "qd", "qo"); break;
-                default: Meaning.clearAll(c);
-            }
+            if (j == MEANING) Meaning.clearAll(c);
+            else { Ai.clearFields(c, "f", "t", "L", "l", "k", "w", "x", "h", "qb", "qm", "qd", "qo"); Similar.clear(c); }
             enqueue(c, j);
         }).start();
     }

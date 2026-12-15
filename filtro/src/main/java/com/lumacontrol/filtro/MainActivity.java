@@ -69,14 +69,12 @@ public class MainActivity extends Ui {
         SharedPreferences p = Media.prefs(this);
         // Header: vault · greeting · trash with badge
         LinearLayout hr = new LinearLayout(this); hr.setGravity(Gravity.CENTER_VERTICAL);
-        hr.addView(square(R.drawable.ic_lock, null, () -> startActivity(new Intent(this, VaultActivity.class))));
-        LinearLayout ht = new LinearLayout(this); ht.setOrientation(LinearLayout.VERTICAL); ht.setPadding(dp(14), 0, dp(8), 0);
+        LinearLayout ht = new LinearLayout(this); ht.setOrientation(LinearLayout.VERTICAL); ht.setPadding(dp(4), 0, dp(8), 0);
         int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
         ht.addView(display(h < 12 ? "Buenos días," : h < 19 ? "Buenas tardes," : "Buenas noches,", 16, MUTED, 500));
         TextView q = display("¿listo para limpiar?", 25, FG, 800); q.setLetterSpacing(-0.03f); ht.addView(q, lp(-2, -2, 4));
         hr.addView(ht, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView badge = new TextView(this);
-        hr.addView(square(R.drawable.ic_trash, badge, () -> startActivity(new Intent(this, AllActivity.class).putExtra("mode", "trash"))));
+        hr.addView(square(R.drawable.ic_lock, null, () -> startActivity(new Intent(this, VaultActivity.class))));
         col.addView(hr);
 
         // Hero: black card with rainbow glow
@@ -124,7 +122,10 @@ public class MainActivity extends Ui {
         TextView recP = gradTile(r1, R.drawable.ic_recent, "Recientes", "explorar", 0xff3ec6ff, 0xff2a7bff, () -> review("recent"));
         TextView simP = gradTile(r2, R.drawable.ic_similar, "Similares", "casi iguales", 0xff34d399, 0xff10a36a, () -> startActivity(new Intent(this, SimilarActivity.class)));
         TextView capP = gradTile(r2, R.drawable.ic_capture, "Capturas", "por revisar", 0xffff6b8b, 0xffe8365d, () -> review("captures"));
-        col.addView(r1, lp(-1, -2, 0)); col.addView(r2, lp(-1, -2, 12));
+        LinearLayout r3 = new LinearLayout(this);
+        TextView anaP = gradTile(r3, R.drawable.ic_sparkle, "Analizar", busy ? "trabajando…" : "ver estado", 0xffffb340, 0xffff7a1a, () -> startActivity(new Intent(this, AnalyzeActivity.class)));
+        TextView trP = gradTile(r3, R.drawable.ic_trash, "Papelera", "recuperables", 0xff8e8e9a, 0xff4a4a55, () -> startActivity(new Intent(this, AllActivity.class).putExtra("mode", "trash")));
+        col.addView(r1, lp(-1, -2, 0)); col.addView(r2, lp(-1, -2, 12)); col.addView(r3, lp(-1, -2, 12));
 
         // Explore by month
         boolean grid = p.getBoolean("monthGrid", true);
@@ -144,7 +145,7 @@ public class MainActivity extends Ui {
             List<Media.Item> pend = Media.pending(this, false);
             long bytes = 0; int caps = 0, recent = 0; long week = System.currentTimeMillis() - 7 * 86400_000L;
             Map<String, List<Media.Item>> m = new LinkedHashMap<>(); java.text.SimpleDateFormat k = new java.text.SimpleDateFormat("yyyy-MM", Locale.ROOT);
-            for (Media.Item it : pend) { bytes += it.size; if (Ai.isCapture(this, it)) caps++; if (it.date > week) recent++; m.computeIfAbsent(k.format(new Date(it.date)), x -> new ArrayList<>()).add(it); }
+            for (Media.Item it : pend) { bytes += it.size; if (Ai.isCapture(this, it)) caps++; if (it.taken > week) recent++; m.computeIfAbsent(k.format(new Date(it.taken)), x -> new ArrayList<>()).add(it); }
             int n = pend.size(), cp = caps, rc = recent; long by = bytes;
             int tr = Media.trashed(this).size() + (Bin.usable() ? Bin.list().size() : 0);
             int done = Media.done(this).size(); int pct = done + n == 0 ? 100 : Math.round(done * 100f / (done + n));
@@ -153,7 +154,8 @@ public class MainActivity extends Ui {
                 big.setText(n == 0 ? "Todo listo ✓" : String.format(Locale.getDefault(), "%,d", n).replace(',', '.'));
                 sub.setText(n == 0 ? "No queda nada por revisar" : "fotos y videos · " + Media.mb(by));
                 prog.setText(Jobs.running >= 0 ? "⚡ " + Jobs.NAME[Jobs.running] + " · " + pct(Jobs.done, Jobs.total) : Meaning.indexing ? "⚡ Entender" : Meaning.downloading ? "⬇️ Modelo" : pct + " % revisado");
-                if (tr > 0) { badge.setText(tr > 99 ? "99+" : String.valueOf(tr)); badge.setVisibility(View.VISIBLE); }
+                trP.setText(withDot(tr + " recuperables", 0xff8e8e9a));
+                if (Jobs.running >= 0) anaP.setText(withDot(Jobs.NAME[Jobs.running] + " · " + pct(Jobs.done, Jobs.total), 0xffffb340));
                 recP.setText(withDot(rc + " esta semana", 0xff3ec6ff)); capP.setText(withDot(cp + " por revisar", 0xffff6b8b));
                 months(months, m, grid);
             });

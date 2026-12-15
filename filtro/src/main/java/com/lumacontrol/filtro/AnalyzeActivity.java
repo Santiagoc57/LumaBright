@@ -144,7 +144,7 @@ public class AnalyzeActivity extends Ui {
             btn(btns, "↻ Rehacer todo", false, j, () -> new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Rehacer «" + Jobs.NAME[j] + "»")
                 .setMessage("Borra los resultados de este trabajo y lo vuelve a hacer con las " + n(all) + (j == Jobs.MEANING ? ". Es lento: puede tardar horas." : ".") + " Tus fotos y decisiones no se tocan.")
                 .setPositiveButton("Rehacer", (d, x) -> { Jobs.redo(this, j); toast("Rehaciendo «" + Jobs.NAME[j] + "»"); }).setNegativeButton("Cancelar", null).show());
-            if (fail > 0) btn(btns, "Reintentar " + n(fail), false, j, () -> new Thread(() -> { if (j == Jobs.READ) Ai.retryFailed(this); else Meaning.retryFailed(this); Jobs.enqueue(this, j); }).start());
+            if (fail > 0) btn(btns, "Reintentar " + n(fail), false, j, () -> new Thread(() -> { if (j == Jobs.BASIC) Ai.retryFailed(this); else Meaning.retryFailed(this); Jobs.enqueue(this, j); }).start());
         }
         card.addView(btns, lp(-1, -2, 14));
         col.addView(card, lp(-1, -2, 12));

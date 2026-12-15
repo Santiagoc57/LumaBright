@@ -21,6 +21,13 @@ class Similar {
     }
     static boolean has(Context c, Media.Item it) { return cache(c).containsKey(it.key()); }
     static synchronized void clear(Context c) { cache(c).clear(); save(c); }
+    /** Fingerprint from a picture already in memory (one pass with ML Kit). */
+    static void from(Context c, Media.Item it, Bitmap b) {
+        if (has(c, it)) return;
+        try { Bitmap s = Bitmap.createScaledBitmap(b, 9, 8, true); long v = 0; int bit = 0;
+            for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) { if (lum(s.getPixel(x, y)) > lum(s.getPixel(x + 1, y))) v |= 1L << bit; bit++; }
+            if (s != b) s.recycle(); synchronized (Similar.class) { cache(c).put(it.key(), v); } } catch (Exception ignored) {}
+    }
     static Long hash(Context c, Media.Item it) {
         Long h = cache(c).get(it.key()); if (h != null) return h;
         Bitmap b = Media.thumb(c, it, 96); if (b == null) return null;

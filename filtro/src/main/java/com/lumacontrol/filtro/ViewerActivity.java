@@ -35,6 +35,10 @@ public class ViewerActivity extends Ui {
         close.setOnClickListener(v -> finish());
         FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(dp(40), dp(40), Gravity.TOP | Gravity.END); cl.topMargin = dp(40); cl.rightMargin = dp(16);
         root.addView(close, cl);
+        if (!getIntent().getBooleanExtra("secure", false) && "content".equals(uri.getScheme())) {
+            TextView sh = shareButton(() -> shareWhatsApp(uri, getIntent().getBooleanExtra("video", false)));
+            FrameLayout.LayoutParams sl = new FrameLayout.LayoutParams(dp(52), dp(52), Gravity.BOTTOM | Gravity.END); sl.bottomMargin = dp(90); sl.rightMargin = dp(20); root.addView(sh, sl);
+        }
         setContentView(root);
     }
     /** Fit, then pinch to zoom, drag to pan, double tap to reset. */

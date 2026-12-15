@@ -49,7 +49,7 @@ public class AllActivity extends Ui {
     private void load() {
         new Thread(() -> {
             List<Media.Item> l = trashMode ? trashAll() : Media.pending(this, Media.prefs(this).getBoolean("oldest", false));
-            l.removeIf(it -> it.date < from || it.date >= to);
+            l.removeIf(it -> it.taken < from || it.taken >= to);
             long[] only = getIntent().getLongArrayExtra("ids");
             if (only != null) { Map<Long, Media.Item> m = new HashMap<>(); for (Media.Item it : l) m.put(it.id, it); l.clear(); for (long x : only) if (m.containsKey(x)) l.add(m.get(x)); }
             runOnUiThread(() -> { all = l; sel.retainAll(keys(l)); buildChips(); refresh(); });
@@ -75,8 +75,8 @@ public class AllActivity extends Ui {
             switch (filter) {
                 case "Fotos": ok = !it.video; break; case "Videos": ok = it.video; break;
                 case "Grandes (+2 MB)": ok = it.size > 2_000_000; break;
-                case "Último mes": ok = now - it.date < 30L * 86400_000; break;
-                case "Más de un año": ok = now - it.date > 365L * 86400_000; break;
+                case "Último mes": ok = now - it.taken < 30L * 86400_000; break;
+                case "Más de un año": ok = now - it.taken > 365L * 86400_000; break;
                 default: ok = true;
             }
             if (ok) shown.add(it);

@@ -23,7 +23,7 @@ public class MonthsActivity extends Ui {
         new Thread(() -> {
             Map<String, List<Media.Item>> m = new LinkedHashMap<>();
             SimpleDateFormat k = new SimpleDateFormat("yyyy-MM", Locale.ROOT);
-            for (Media.Item it : Media.pending(this, false)) m.computeIfAbsent(k.format(new Date(it.date)), x -> new ArrayList<>()).add(it);
+            for (Media.Item it : Media.pending(this, false)) m.computeIfAbsent(k.format(new Date(it.taken)), x -> new ArrayList<>()).add(it);
             runOnUiThread(() -> { p.setText(m.size() + " meses con fotos por revisar"); for (Map.Entry<String, List<Media.Item>> e : m.entrySet()) month(e.getKey(), e.getValue()); });
         }).start();
     }
