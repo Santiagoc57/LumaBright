@@ -140,6 +140,11 @@ abstract class Ui extends Activity {
     void purge(List<Media.Item> items, Runnable after) { other(items, after, false); }
     private void other(List<Media.Item> items, Runnable after, boolean restore) {
         if (items.isEmpty()) return;
+        if (items.get(0).binKey != null) {
+            POOL.execute(() -> { int n = restore ? Bin.restore(this, items) : Bin.purge(items); if (restore) Media.markDone(this, items, false);
+                runOnUiThread(() -> { Toast.makeText(this, n + (restore ? " restauradas a WhatsApp" : " borradas para siempre"), Toast.LENGTH_SHORT).show(); if (after != null) after.run(); }); });
+            return;
+        }
         List<Uri> uris = new ArrayList<>(); for (Media.Item it : items) uris.add(it.uri);
         restoring = new ArrayList<>(items); afterOther = after;
         try { startIntentSenderForResult((restore ? MediaStore.createTrashRequest(getContentResolver(), uris, false) : MediaStore.createDeleteRequest(getContentResolver(), uris)).getIntentSender(), restore ? REQ_RESTORE : REQ_PURGE, null, 0, 0, 0); }
@@ -150,6 +155,11 @@ abstract class Ui extends Activity {
     private Runnable afterTrash;
     void trash(List<Media.Item> items, Runnable after) {
         if (items.isEmpty()) { if (after != null) after.run(); return; }
+        if (Bin.usable()) { // own trash: no system dialog, can't be wiped by WhatsApp
+            Toast.makeText(this, "Moviendo a la papelera…", Toast.LENGTH_SHORT).show();
+            POOL.execute(() -> { List<Media.Item> moved = Bin.put(this, items); runOnUiThread(() -> { trashing = new ArrayList<>(moved); afterTrash = after; onActivityResult(REQ_TRASH, RESULT_OK, null); }); });
+            return;
+        }
         List<Uri> uris = new ArrayList<>(); for (Media.Item it : items) uris.add(it.uri);
         trashing = new ArrayList<>(items); afterTrash = after;
         try { startIntentSenderForResult(MediaStore.createTrashRequest(getContentResolver(), uris, true).getIntentSender(), REQ_TRASH, null, 0, 0, 0); }

@@ -16,7 +16,7 @@ class Media {
     /** Saved copies whose WhatsApp original is then sent to the trash (move, not copy). Not counted as "freed"/"trashed". */
     static final Set<String> MOVED = new HashSet<>();
     static class Item {
-        long id; Uri uri; boolean video; long size, date; String name, path, chat; long expires;
+        long id; Uri uri; boolean video; long size, date; String name, path, chat, binKey; long expires;
         String key() { return String.valueOf(id); }
     }
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("filtro", Context.MODE_PRIVATE); }
@@ -40,7 +40,7 @@ class Media {
             + " AND " + MediaStore.Files.FileColumns.RELATIVE_PATH + " NOT LIKE ? AND " + MediaStore.Files.FileColumns.RELATIVE_PATH + " NOT LIKE ?"
             + " AND " + MediaStore.Files.FileColumns.MEDIA_TYPE + " IN (1,3)";
         String base = "Android/media/com.whatsapp/WhatsApp/Media/";
-        String[] args = {base + "WhatsApp Images/%", base + "WhatsApp Video/%", base + "WhatsApp Animated Gifs/%", "%/Sent/%", "%/Private/%"};
+        String[] args = {base + "WhatsApp Images/%", base + "WhatsApp Video/%", base + "WhatsApp Animated Gifs/%", "%/Sent/%", "%/Sent/%"}; // Private (chats hidden from the gallery) is included
         String[] cols = {MediaStore.Files.FileColumns._ID, MediaStore.Files.FileColumns.MEDIA_TYPE, MediaStore.Files.FileColumns.SIZE,
             MediaStore.Files.FileColumns.DATE_ADDED, MediaStore.Files.FileColumns.DISPLAY_NAME, MediaStore.Files.FileColumns.RELATIVE_PATH};
         try (Cursor k = c.getContentResolver().query(files, cols, sel, args, MediaStore.Files.FileColumns.DATE_ADDED + (oldestFirst ? " ASC" : " DESC"))) {
@@ -113,7 +113,14 @@ class Media {
         return true;
     }
     static Bitmap thumb(Context c, Item it, int px) {
-        try { return c.getContentResolver().loadThumbnail(it.uri, new Size(px, px), null); } catch (Exception e) { return null; }
+        try {
+            if ("file".equals(it.uri.getScheme())) {
+                File f = new File(it.uri.getPath());
+                if (it.video) return android.media.ThumbnailUtils.createVideoThumbnail(f, new Size(px, px), null);
+                return android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(f), (d, i, s) -> { int m = Math.max(i.getSize().getWidth(), i.getSize().getHeight()); if (m > px) d.setTargetSampleSize(Math.max(1, m / px)); });
+            }
+            return c.getContentResolver().loadThumbnail(it.uri, new Size(px, px), null);
+        } catch (Exception e) { return null; }
     }
     static String mb(long bytes) { return bytes >= 1 << 30 ? String.format(Locale.getDefault(), "%.1f GB", bytes / 1073741824.0) : String.format(Locale.getDefault(), "%.0f MB", bytes / 1048576.0); }
 }

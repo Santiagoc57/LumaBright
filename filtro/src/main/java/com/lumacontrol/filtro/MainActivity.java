@@ -57,7 +57,7 @@ public class MainActivity extends Ui {
             List<Media.Item> pend = Media.pending(this, false);
             long bytes = 0; int vids = 0, big2 = 0; for (Media.Item it : pend) { bytes += it.size; if (it.video) vids++; if (it.size > 2_000_000) big2++; }
             int n = pend.size(), v = vids, bg = big2; long by = bytes;
-            int tr = Media.trashed(this).size();
+            int tr = Media.trashed(this).size() + (Bin.usable() ? Bin.list().size() : 0);
             int done = Media.done(this).size();
             runOnUiThread(() -> {
                 big.setText(String.format(Locale.getDefault(), "%,d", n).replace(',', '.'));

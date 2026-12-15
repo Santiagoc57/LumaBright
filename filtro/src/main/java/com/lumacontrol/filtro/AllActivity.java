@@ -10,7 +10,7 @@ public class AllActivity extends Ui {
     private boolean trashMode; private long from, to;
     private List<Media.Item> all = new ArrayList<>(), shown = new ArrayList<>();
     private final Set<String> sel = new HashSet<>();
-    private String filter = "Todas";
+    private String filter = "Todas"; private EditText search;
     private GridView grid; private TextView title, sub; private LinearLayout bar, chips; private FrameLayout barWrap;
 
     @Override protected void onCreate(Bundle b) {
@@ -25,6 +25,11 @@ public class AllActivity extends Ui {
         top.addView(all0);
         head.addView(top);
         sub = text("Cargando…", 14, MUTED, false); head.addView(sub);
+        search = new EditText(this); search.setHint("🔍  Buscar: chat, texto en la foto, perro, factura…"); search.setSingleLine(true); search.setTextSize(15);
+        search.setTextColor(FG); search.setHintTextColor(MUTED); search.setBackground(round(0xffe9e8f2, 99)); search.setPadding(dp(16), dp(10), dp(16), dp(10));
+        search.addTextChangedListener(new android.text.TextWatcher() { public void beforeTextChanged(CharSequence s, int a, int b2, int c) {} public void onTextChanged(CharSequence s, int a, int b2, int c) {}
+            public void afterTextChanged(android.text.Editable e) { refresh(); } });
+        head.addView(search, lp(-1, -2, 10));
         HorizontalScrollView hs = new HorizontalScrollView(this); hs.setHorizontalScrollBarEnabled(false);
         chips = new LinearLayout(this); hs.addView(chips); head.addView(hs, lp(-1, -2, 12));
         head.addView(sizePicker(this::refresh), lp(-2, -2, 10));
@@ -41,11 +46,12 @@ public class AllActivity extends Ui {
     }
     private void load() {
         new Thread(() -> {
-            List<Media.Item> l = trashMode ? Media.trashed(this) : Media.pending(this, Media.prefs(this).getBoolean("oldest", false));
+            List<Media.Item> l = trashMode ? trashAll() : Media.pending(this, Media.prefs(this).getBoolean("oldest", false));
             l.removeIf(it -> it.date < from || it.date >= to);
             runOnUiThread(() -> { all = l; sel.retainAll(keys(l)); buildChips(); refresh(); });
         }).start();
     }
+    private List<Media.Item> trashAll() { List<Media.Item> l = new ArrayList<>(Bin.usable() ? Bin.list() : new ArrayList<>()); l.addAll(Media.trashed(this)); return l; }
     private Set<String> keys(List<Media.Item> l) { Set<String> s = new HashSet<>(); for (Media.Item it : l) s.add(it.key()); return s; }
     private void buildChips() {
         chips.removeAllViews();
@@ -68,6 +74,10 @@ public class AllActivity extends Ui {
                 case "Último mes": ok = now - it.date < 30L * 86400_000; break;
                 case "Más de un año": ok = now - it.date > 365L * 86400_000; break;
                 default: ok = true;
+            }
+            if (ok && search != null && search.length() > 1) {
+                String hay = ((it.chat == null ? "" : it.chat) + " " + it.name + " " + (Ai.searchable(this, it) == null ? "" : Ai.searchable(this, it))).toLowerCase(Locale.ROOT);
+                for (String w : search.getText().toString().toLowerCase(Locale.ROOT).trim().split("\\s+")) if (!hay.contains(w)) { ok = false; break; }
             }
             if (ok) shown.add(it);
         }
