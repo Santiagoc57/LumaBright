@@ -45,7 +45,7 @@ public class MainActivity extends Ui {
     /** Floating glass bar: quick review modes + Limpieza. */
     private View dock() {
         LinearLayout bar = new LinearLayout(this); bar.setGravity(Gravity.CENTER_VERTICAL); bar.setPadding(dp(10), dp(8), dp(8), dp(8));
-        android.graphics.drawable.GradientDrawable bg = round(0xf2ffffff, 99); bg.setStroke(dp(1), 0xffe4e4ee); bar.setBackground(bg); bar.setElevation(dp(14));
+        android.graphics.drawable.GradientDrawable bg = round(0xfcffffff, 99); bg.setStroke(dp(1), 0xffe4e4ee); bar.setBackground(bg); bar.setElevation(dp(14));
         Object[][] it = {{R.drawable.ic_search, "Buscar", "search"}, {R.drawable.ic_cards, "Una por una", "one"}, {R.drawable.ic_grid, "Ver todas", "all"}, {R.drawable.ic_tools, "Más", "tools"}};
         for (Object[] x : it) {
             LinearLayout b = new LinearLayout(this); b.setOrientation(LinearLayout.VERTICAL); b.setGravity(Gravity.CENTER); b.setPadding(0, dp(4), 0, dp(2));
@@ -120,8 +120,8 @@ public class MainActivity extends Ui {
         more.setOnClickListener(v -> startActivity(new Intent(this, ToolsActivity.class))); ch.addView(more);
         col.addView(ch);
         LinearLayout r1 = new LinearLayout(this), r2 = new LinearLayout(this);
-        gradTile(r1, R.drawable.ic_shuffle, "Aleatorio", "toca para mezclar", 0xffc86bfa, 0xff9b4dff, () -> review("random"));
-        TextView recP = gradTile(r1, R.drawable.ic_recent, "Recientes", "toca para explorar", 0xff3ec6ff, 0xff2a7bff, () -> review("recent"));
+        gradTile(r1, R.drawable.ic_shuffle, "Aleatorio", "mezclar", 0xffc86bfa, 0xff9b4dff, () -> review("random"));
+        TextView recP = gradTile(r1, R.drawable.ic_recent, "Recientes", "explorar", 0xff3ec6ff, 0xff2a7bff, () -> review("recent"));
         TextView simP = gradTile(r2, R.drawable.ic_similar, "Similares", "casi iguales", 0xff34d399, 0xff10a36a, () -> startActivity(new Intent(this, SimilarActivity.class)));
         TextView capP = gradTile(r2, R.drawable.ic_capture, "Capturas", "por revisar", 0xffff6b8b, 0xffe8365d, () -> review("captures"));
         col.addView(r1, lp(-1, -2, 0)); col.addView(r2, lp(-1, -2, 12));
