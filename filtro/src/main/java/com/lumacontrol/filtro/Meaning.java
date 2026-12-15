@@ -117,10 +117,42 @@ class Meaning {
         int ia = 0, ib = 0; float sa = -9, sb = -9;
         for (int i = 0; i < a.length; i++) { float d = dot(v, a[i]); if (d > sa) { sa = d; ia = i; } }
         for (int i = 0; i < b.length; i++) { float d = dot(v, b[i]); if (d > sb) { sb = d; ib = i; } }
-        if (sb - sa > 0.03f) return new Ai.Verdict(Ai.TRASH, "🧠 Parece " + nt[ib]);
-        if (sa - sb > 0.03f) return new Ai.Verdict(Ai.KEEP, "🧠 Parece " + nk[ia]);
+        String wk = "🧠 Parece " + nk[ia], wt = "🧠 Parece " + nt[ib];
+        // your own taste: once you've decided enough photos, «like the ones you keep / trash» competes too
+        loadLearn(c);
+        if (nK >= 10 && nT >= 10) {
+            float dk = dot(v, unit(sumK)), dt = dot(v, unit(sumT));
+            if (dk > sa) { sa = dk; wk = "🧠 Como las que guardas"; } if (dt > sb) { sb = dt; wt = "🧠 Como las que borras"; }
+        }
+        if (sb - sa > margin(c, wt, Ai.KEEP)) return new Ai.Verdict(Ai.TRASH, wt);
+        if (sa - sb > margin(c, wk, Ai.TRASH)) return new Ai.Verdict(Ai.KEEP, wk);
         return null;
     }
+    /** Stricter when you often disagreed with this kind of guess, looser when you always agreed. */
+    static float margin(Context c, String why, int disagreeKind) {
+        int[] s = Learn.counts(c, Learn.kindKey(why)); int n = s[0] + s[1]; if (n < 3) return 0.03f;
+        float wrong = (disagreeKind == Ai.KEEP ? s[0] : s[1]) / (float) n;
+        return 0.015f + 0.08f * wrong;
+    }
+    static float[] vec(Context c, String key) { synchronized (Meaning.class) { load(c); return vecs.get(key); } }
+    /** Closeness of every item with a vector to q (−1 if not read yet). */
+    static Map<String, Float> scores(Context c, List<Media.Item> items, float[] q) {
+        Map<String, Float> m = new HashMap<>(); for (Media.Item it : items) { float[] v = vec(c, it.key()); if (v != null) m.put(it.key(), dot(v, q)); } return m;
+    }
+    // ---- learns from you: average of the photos you kept vs. the ones you trashed ----
+    private static float[] sumK, sumT; private static int nK, nT;
+    private static File learnFile(Context c) { return new File(c.getFilesDir(), "vec_learn.bin"); }
+    private static synchronized void loadLearn(Context c) {
+        if (sumK != null) return; sumK = new float[DIM]; sumT = new float[DIM];
+        try (DataInputStream in = new DataInputStream(new FileInputStream(learnFile(c)))) { nK = in.readInt(); nT = in.readInt(); for (int i = 0; i < DIM; i++) sumK[i] = in.readFloat(); for (int i = 0; i < DIM; i++) sumT[i] = in.readFloat(); } catch (IOException ignored) {}
+    }
+    static synchronized void learn(Context c, Media.Item it, int kind) {
+        float[] v = vec(c, it.key()); if (v == null) return; loadLearn(c);
+        float[] s = kind == Ai.KEEP ? sumK : sumT; for (int i = 0; i < DIM; i++) s[i] += v[i]; if (kind == Ai.KEEP) nK++; else nT++;
+        try (DataOutputStream out = new DataOutputStream(new FileOutputStream(learnFile(c)))) { out.writeInt(nK); out.writeInt(nT); for (float f : sumK) out.writeFloat(f); for (float f : sumT) out.writeFloat(f); } catch (IOException ignored) {}
+    }
+    static synchronized void forget(Context c) { sumK = null; learnFile(c).delete(); }
+    private static float[] unit(float[] s) { float n = 0; for (float f : s) n += f * f; n = (float) Math.sqrt(n); float[] r = new float[DIM]; if (n > 0) for (int i = 0; i < DIM; i++) r[i] = s[i] / n; return r; }
     static float dot(float[] x, float[] y) { float d = 0; for (int i = 0; i < DIM; i++) d += x[i] * y[i]; return d; }
     static String left(long ms) { long m = ms / 60000; return m < 60 ? m + " min" : (m / 60) + " h " + (m % 60) + " min"; }
     private static File file(Context c) { return new File(c.getFilesDir(), "vec.bin"); }

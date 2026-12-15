@@ -24,7 +24,7 @@ public class MainActivity extends Ui {
         for (String p : new String[]{Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.POST_NOTIFICATIONS})
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) need.add(p);
         if (!need.isEmpty()) requestPermissions(need.toArray(new String[0]), 1);
-        Daily.schedule(this);
+        Daily.schedule(this); MeaningJob.schedule(this);
         Media.prefs(this).edit().remove("apiKey").remove("cloud").remove("cloudAll").remove("batches").apply(); // OpenAI removed: forget the key
     }
     @Override protected void onResume() { super.onResume(); build(); pickChats(); Meaning.warm(this); }
@@ -45,12 +45,12 @@ public class MainActivity extends Ui {
     private View dock() {
         LinearLayout bar = new LinearLayout(this); bar.setGravity(Gravity.CENTER_VERTICAL); bar.setPadding(dp(10), dp(8), dp(8), dp(8));
         android.graphics.drawable.GradientDrawable bg = round(0xf2ffffff, 99); bg.setStroke(dp(1), 0xffe4e4ee); bar.setBackground(bg); bar.setElevation(dp(14));
-        Object[][] it = {{R.drawable.ic_shuffle, "Aleatorio", "random"}, {R.drawable.ic_recent, "Recientes", "recent"}, {R.drawable.ic_capture, "Capturas", "captures"}};
+        Object[][] it = {{R.drawable.ic_search, "Buscar", "search"}, {R.drawable.ic_shuffle, "Aleatorio", "random"}, {R.drawable.ic_recent, "Recientes", "recent"}, {R.drawable.ic_capture, "Capturas", "captures"}};
         for (Object[] x : it) {
             LinearLayout b = new LinearLayout(this); b.setOrientation(LinearLayout.VERTICAL); b.setGravity(Gravity.CENTER); b.setPadding(0, dp(4), 0, dp(2));
             ImageView ic = new ImageView(this); ic.setImageResource((int) x[0]); ic.setColorFilter(0xff3a3a48); b.addView(ic, new LinearLayout.LayoutParams(dp(24), dp(24)));
             TextView l = text((String) x[1], 11, MUTED, false); b.addView(l, lp(-2, -2, 3));
-            b.setOnClickListener(v -> startActivity(new Intent(this, ReviewActivity.class).putExtra("mode", (String) x[2])));
+            b.setOnClickListener(v -> startActivity("search".equals(x[2]) ? new Intent(this, SearchActivity.class).putExtra("focus", true) : new Intent(this, ReviewActivity.class).putExtra("mode", (String) x[2])));
             bar.addView(b, new LinearLayout.LayoutParams(0, -2, 1));
         }
         TextView go = orb("", 0xffb06cff, 0xffff7a9c, 56, () -> startActivity(new Intent(this, GridActivity.class)));

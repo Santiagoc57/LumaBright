@@ -109,7 +109,7 @@ abstract class Ui extends Activity {
     }
     void onSelection() {}
 
-    private View peekView;
+    private View peekView; private boolean peekSticky;
     /** Press and hold a thumbnail: it opens big as a card until you lift the finger. */
     void peek(Media.Item it) {
         unpeek();
@@ -124,16 +124,23 @@ abstract class Ui extends Activity {
         TextView t = text((it.chat != null && !Media.NO_CHAT.equals(it.chat) ? it.chat + " · " : "") + date + " · " + Media.mb(it.size), 13, MUTED, false);
         t.setPadding(dp(18), dp(12), dp(18), v == null ? dp(14) : dp(2)); card.addView(t);
         if (v != null) { TextView h = text("✨ " + v.why, 15, v.kind == Ai.KEEP ? GREEN : v.kind == Ai.TRASH ? RED : FG, true); h.setPadding(dp(18), 0, dp(18), dp(14)); card.addView(h); }
+        if (!it.video && Meaning.vec(this, it.key()) != null) {
+            TextView like = text("🔍  Buscar parecidas", 16, ACC, true); like.setGravity(Gravity.CENTER); like.setPadding(0, dp(14), 0, dp(14)); like.setBackgroundColor(ACC2);
+            like.setOnClickListener(x -> { unpeek(); startActivity(new Intent(this, SearchActivity.class).putExtra("like", it.key())); });
+            card.addView(like, new LinearLayout.LayoutParams(-1, -2));
+        }
+        ov.setOnClickListener(x -> unpeek()); card.setOnClickListener(x -> {});
         ov.addView(card, new FrameLayout.LayoutParams(w, -2, Gravity.CENTER));
         ((ViewGroup) getWindow().getDecorView()).addView(ov, new FrameLayout.LayoutParams(-1, -1));
         card.setScaleX(0.86f); card.setScaleY(0.86f); card.setAlpha(0f); card.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(170).start();
         ov.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-        peekView = ov;
+        peekView = ov; peekSticky = false;
         POOL.execute(() -> { android.graphics.Bitmap b = Media.thumb(this, it, 1280); if (b != null) runOnUiThread(() -> iv.setImageBitmap(b)); });
     }
+    @Override public void onBackPressed() { if (peekView != null) unpeek(); else super.onBackPressed(); }
     void unpeek() { if (peekView != null) { ((ViewGroup) getWindow().getDecorView()).removeView(peekView); peekView = null; } }
     @Override public boolean dispatchTouchEvent(MotionEvent e) {
-        if (peekView != null && (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL)) { unpeek(); MotionEvent c = MotionEvent.obtain(e); c.setAction(MotionEvent.ACTION_CANCEL); super.dispatchTouchEvent(c); c.recycle(); return true; }
+        if (peekView != null && !peekSticky && (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL)) { peekSticky = true; MotionEvent c = MotionEvent.obtain(e); c.setAction(MotionEvent.ACTION_CANCEL); super.dispatchTouchEvent(c); c.recycle(); return true; }
         return super.dispatchTouchEvent(e);
     }
     /** Segmented control: thumbnails per row. */

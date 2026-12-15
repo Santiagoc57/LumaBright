@@ -26,10 +26,11 @@ class Learn {
         if (stats == null) try { stats = new JSONObject(Media.prefs(c).getString("learn", "{}")); } catch (JSONException e) { stats = new JSONObject(); }
         return stats;
     }
-    static synchronized void reset(Context c) { stats = new JSONObject(); Media.prefs(c).edit().remove("learn").apply(); }
+    static synchronized void reset(Context c) { stats = new JSONObject(); Meaning.forget(c); Media.prefs(c).edit().remove("learn").apply(); }
 
     /** You decided: kind = Ai.KEEP or Ai.TRASH. */
     static synchronized void record(Context c, Media.Item it, int kind) {
+        Meaning.learn(c, it, kind);
         Ai.Verdict v = Ai.cachedRaw(c, it); if (v == null) return;
         String k = kindKey(v.why);
         try {
@@ -40,6 +41,7 @@ class Learn {
             Media.prefs(c).edit().putString("learn", stats(c).toString()).apply();
         } catch (JSONException ignored) {}
     }
+    static synchronized int[] counts(Context c, String kind) { JSONArray a = stats(c).optJSONArray("*|" + kind); return a == null ? new int[2] : new int[]{a.optInt(0), a.optInt(1)}; }
     static Ai.Verdict adjust(Context c, Media.Item it, Ai.Verdict v, int faces) {
         String r = rule(c, it.chat);
         if (r.equals("keep")) return new Ai.Verdict(Ai.KEEP, "Regla: todo de " + it.chat + " se guarda");
