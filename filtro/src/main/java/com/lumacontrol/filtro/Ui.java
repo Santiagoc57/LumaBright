@@ -34,6 +34,14 @@ abstract class Ui extends Activity {
         b.setOnTouchListener((v, e) -> { if (e.getAction() == MotionEvent.ACTION_DOWN) v.setAlpha(0.6f); else if (e.getAction() != MotionEvent.ACTION_MOVE) v.setAlpha(1f); return false; });
         return b;
     }
+    /** Round gradient button with a soft colored glow (PhotoClean style). */
+    TextView orb(String glyph, int c1, int c2, int sizeDp, Runnable r) {
+        TextView t = text(glyph, sizeDp > 60 ? 28 : 22, 0xffffffff, true); t.setGravity(Gravity.CENTER);
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{c1, c2}); d.setShape(GradientDrawable.OVAL); t.setBackground(d);
+        t.setElevation(dp(10)); if (Build.VERSION.SDK_INT >= 28) { t.setOutlineSpotShadowColor(c2); t.setOutlineAmbientShadowColor(c2); }
+        t.setOnClickListener(v -> { v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); v.animate().scaleX(0.88f).scaleY(0.88f).setDuration(70).withEndAction(() -> v.animate().scaleX(1f).scaleY(1f).setDuration(120).start()).start(); r.run(); });
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)); l.leftMargin = l.rightMargin = dp(7); l.gravity = Gravity.CENTER_VERTICAL; t.setLayoutParams(l); return t;
+    }
     LinearLayout.LayoutParams lp(int w, int h, int top) { LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(w, h); l.topMargin = dp(top); return l; }
 
     /** iOS large title. */

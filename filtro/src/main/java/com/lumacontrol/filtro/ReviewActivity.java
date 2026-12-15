@@ -36,18 +36,29 @@ public class ReviewActivity extends Ui {
         from.setPadding(dp(16), dp(7), dp(16), dp(7)); from.setBackground(glass(0xccffffff)); from.setElevation(dp(2));
         LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(-2, -2); fl.gravity = Gravity.CENTER_HORIZONTAL; fl.leftMargin = fl.rightMargin = dp(20); root.addView(from, fl);
         LinearLayout bar = new LinearLayout(this); bar.setGravity(Gravity.CENTER); bar.setPadding(0, dp(14), 0, dp(30)); bar.setClipChildren(false); bar.setClipToPadding(false);
-        bar.addView(circle("✕", RED2, RED, 66, () -> act(-1)));
-        bar.addView(circle("↶", 0xd9ffffff, FG, 52, this::undo));
-        bar.addView(circle("⇡", 0xd9ffffff, ACC, 52, () -> act(0)));
-        bar.addView(circle("♥", GREEN2, GREEN, 66, () -> act(1)));
+        bar.addView(orb("↶", 0xff8e8ea0, 0xff5c5c6e, 50, this::undo));
+        bar.addView(orb("✕", 0xffff6b8b, 0xffe0457b, 66, () -> act(-1)));
+        bar.addView(orb("★", 0xffffd66b, 0xfff5a142, 66, () -> act(0)));
+        bar.addView(orb("✓", 0xff7fe0a8, 0xff3fbf7f, 66, () -> act(1)));
+        bar.addView(orb("🔒", 0xffa38bff, 0xff6c4cf0, 50, this::vault));
         root.addView(bar, new LinearLayout.LayoutParams(-1, -2));
         setContentView(root);
         swipe();
         counter.setText("Cargando…");
         boolean oldest = Media.prefs(this).getBoolean("oldest", false);
         long[] only = getIntent().getLongArrayExtra("ids");
+        String mode = getIntent().getStringExtra("mode");
         new Thread(() -> { List<Media.Item> l = Media.pending(this, oldest);
-            if (only != null) { Set<Long> s = new HashSet<>(); for (long x : only) s.add(x); l.removeIf(it -> !s.contains(it.id)); } runOnUiThread(() -> { items = l; show(); }); }).start();
+            if (only != null) { Set<Long> s = new HashSet<>(); for (long x : only) s.add(x); l.removeIf(it -> !s.contains(it.id)); }
+            if ("random".equals(mode)) Collections.shuffle(l);
+            else if ("recent".equals(mode)) { long cut = System.currentTimeMillis() - 30L * 86400_000; l.removeIf(it -> it.date < cut); l.sort((x, y) -> Long.compare(y.date, x.date)); }
+            else if ("captures".equals(mode)) l.removeIf(it -> it.video || !Ai.isCapture(this, it));
+            runOnUiThread(() -> { items = l;
+                if (l.isEmpty() && "captures".equals(mode)) Toast.makeText(this, "No hay capturas analizadas. Usa «Analizar todas ahora» primero.", Toast.LENGTH_LONG).show();
+                if (l.isEmpty() && "recent".equals(mode)) Toast.makeText(this, "Nada en los últimos 30 días", Toast.LENGTH_LONG).show();
+                show(); }); }).start();
+        TextView title = (TextView) top.getChildAt(0);
+        title.setText("random".equals(mode) ? "Aleatorio" : "recent".equals(mode) ? "Recientes" : "captures".equals(mode) ? "Capturas" : "Revisar");
     }
     /** Material "glass": translucent fill, thin light border. */
     android.graphics.drawable.GradientDrawable glass(int fill) {
@@ -76,12 +87,30 @@ public class ReviewActivity extends Ui {
             Bitmap b = Media.thumb(this, it, 1440);
             runOnUiThread(() -> { if (my == idx && b != null) img.setImageBitmap(b); });
             Ai.Verdict v = Ai.judge(this, it, hashes);
-            runOnUiThread(() -> {
-                if (my != idx) return;
-                hint.setText((v.kind == Ai.KEEP ? "✨ Guardar · " : v.kind == Ai.TRASH ? "✨ Basura · " : "✨ Tú decides · ") + v.why);
-                hint.setTextColor(v.kind == Ai.KEEP ? GREEN : v.kind == Ai.TRASH ? RED : FG); hint.setBackground(round(v.kind == Ai.KEEP ? GREEN2 : v.kind == Ai.TRASH ? RED2 : 0xffe9e8f2, 99));
-            });
+            boolean ask = !it.video && Cloud.on(this) && !Ai.hasCloud(this, it) && (v.kind == Ai.ASK || Cloud.all(this));
+            runOnUiThread(() -> { if (my == idx) verdict(v, ask); });
+            if (ask) { // one live question, without blocking: the phone's answer is already shown
+                Ai.Verdict cv = Cloud.judge(this, it);
+                if (cv != null) { Ai.setCloud(this, it.key(), cv); runOnUiThread(() -> { if (my == idx) verdict(cv, false); }); }
+                else runOnUiThread(() -> { if (my == idx) hint.setText(hint.getText().toString().replace("  · ☁️ consultando…", "")); });
+            }
         }).start();
+    }
+    private void verdict(Ai.Verdict v, boolean asking) {
+        hint.setText((v.kind == Ai.KEEP ? "✨ Guardar · " : v.kind == Ai.TRASH ? "✨ Basura · " : "✨ Tú decides · ") + v.why + (asking ? "  · ☁️ consultando…" : ""));
+        hint.setTextColor(v.kind == Ai.KEEP ? GREEN : v.kind == Ai.TRASH ? RED : FG); hint.setBackground(round(v.kind == Ai.KEEP ? GREEN2 : v.kind == Ai.TRASH ? RED2 : 0xffe9e8f2, 99));
+    }
+    /** Encrypts this one into the vault, then removes the WhatsApp original for good. */
+    private void vault() {
+        if (idx >= items.size()) return;
+        Media.Item it = items.get(idx);
+        Vault.unlock(this, "Mover a la bóveda", () -> new Thread(() -> {
+            boolean ok = Vault.add(this, it) != null;
+            runOnUiThread(() -> {
+                if (!ok) { Toast.makeText(this, "No se pudo cifrar", Toast.LENGTH_SHORT).show(); return; }
+                purge(Collections.singletonList(it), () -> { Media.markDone(this, Collections.singletonList(it), true); items.remove(it); show(); });
+            });
+        }).start());
     }
     /** 1 keep, -1 trash, 0 later. */
     private void act(int a) {

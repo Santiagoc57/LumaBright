@@ -13,6 +13,7 @@
         </activity>
         <activity android:name=".ReviewActivity" android:exported="false"/>
         <activity android:name=".GridActivity" android:exported="false"/>
+        <activity android:name=".BatchActivity" android:exported="false"/>
         <activity android:name=".AllActivity" android:exported="false"/>
         <activity android:name=".SimilarActivity" android:exported="false"/>
         <activity android:name=".MonthsActivity" android:exported="false"/>

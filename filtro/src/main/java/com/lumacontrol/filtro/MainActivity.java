@@ -17,7 +17,9 @@ public class MainActivity extends Ui {
         super.onCreate(b);
         ScrollView sv = new ScrollView(this); sv.setBackgroundColor(BG);
         col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setPadding(dp(16), dp(44), dp(16), dp(48));
-        sv.addView(col); setContentView(sv);
+        sv.addView(col); col.setPadding(dp(16), dp(44), dp(16), dp(120));
+        FrameLayout root = new FrameLayout(this); root.addView(sv); root.addView(dock(), new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        setContentView(root);
         List<String> need = new ArrayList<>();
         for (String p : new String[]{Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.POST_NOTIFICATIONS})
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) need.add(p);
@@ -37,6 +39,22 @@ public class MainActivity extends Ui {
             .setMultiChoiceItems(names, on, (d, w, c) -> on[w] = c)
             .setPositiveButton("Exportar", (d, w) -> { Set<String> s = new HashSet<>(); for (int i = 0; i < names.length; i++) if (on[i]) s.add(names[i]); if (!s.isEmpty()) ExportService.start(this, s.size(), s); })
             .setNegativeButton("Cancelar", null).show();
+    }
+    /** Floating glass bar: quick review modes + Limpieza. */
+    private View dock() {
+        LinearLayout bar = new LinearLayout(this); bar.setGravity(Gravity.CENTER_VERTICAL); bar.setPadding(dp(10), dp(8), dp(8), dp(8));
+        android.graphics.drawable.GradientDrawable bg = round(0xf2ffffff, 99); bg.setStroke(dp(1), 0xffe4e4ee); bar.setBackground(bg); bar.setElevation(dp(14));
+        String[][] it = {{"🔀", "Aleatorio", "random"}, {"🕘", "Recientes", "recent"}, {"📱", "Capturas", "captures"}};
+        for (String[] x : it) {
+            LinearLayout b = new LinearLayout(this); b.setOrientation(LinearLayout.VERTICAL); b.setGravity(Gravity.CENTER);
+            b.addView(text(x[0], 21, FG, false)); TextView l = text(x[1], 11, MUTED, false); b.addView(l);
+            b.setOnClickListener(v -> startActivity(new Intent(this, ReviewActivity.class).putExtra("mode", x[2])));
+            bar.addView(b, new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        TextView go = orb("✨", 0xffb06cff, 0xffff7a9c, 58, () -> startActivity(new Intent(this, GridActivity.class)));
+        bar.addView(go);
+        FrameLayout wrap = new FrameLayout(this); wrap.setPadding(dp(18), 0, dp(18), dp(22)); wrap.setClipToPadding(false);
+        wrap.addView(bar, new FrameLayout.LayoutParams(-1, -2)); return wrap;
     }
     @Override public void onRequestPermissionsResult(int r, String[] p, int[] g) { build(); }
 
@@ -131,12 +149,7 @@ public class MainActivity extends Ui {
         boolean all = p.getBoolean("cloudAll", false);
         row(g2, "✨", ACC, "Usar OpenAI para todas", all ? "Sí" : "Solo dudosas", () -> { p.edit().putBoolean("cloudAll", !all).apply(); build(); });
         int nb = CloudBatch.pending(this);
-        row(g2, "📦", 0xffff9f0a, "Enviar en lote (−50 %)", nb > 0 ? nb + " en proceso" : "Enviar", () -> {
-            if (!Cloud.on(this)) { askKey(); return; }
-            new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Enviar en lote")
-                .setMessage("Se envían a OpenAI, en lotes de 500, las fotos de los chats elegidos que aún no tienen respuesta de la nube (512 px, sin datos de ubicación). Cuesta la mitad y responde en menos de 24 h; al abrir la app se traen los resultados.")
-                .setPositiveButton("Enviar", (d, w) -> { CloudBatch.send(this); Toast.makeText(this, "Preparando lote…", Toast.LENGTH_SHORT).show(); col.postDelayed(this::build, 1500); })
-                .setNegativeButton("Cancelar", null).show(); });
+        row(g2, "📦", 0xffff9f0a, "Enviar en lote (−50 %)", CloudBatch.sending ? "Enviando…" : nb > 0 ? nb + " en proceso" : "Ver", () -> startActivity(new Intent(this, BatchActivity.class)));
         col.addView(g2);
         String err = p.getString("cloudError", null);
         TextView foot = text(err != null ? "⚠️ " + err : (CloudBatch.status.isEmpty() ? "" : CloudBatch.status + "\n") + (p.getBoolean("cloudAll", false) ? "Todas las fotos" : "Solo las dudosas") + " se envían a OpenAI pequeñas (512 px, JPEG 75 %, sin datos de ubicación). Consultas hechas: " + p.getInt("cloudCount", 0) + ".", 13, err != null ? RED : MUTED, false);
