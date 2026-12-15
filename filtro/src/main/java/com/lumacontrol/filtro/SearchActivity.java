@@ -19,7 +19,7 @@ public class SearchActivity extends Ui {
         {"😂 Memes", "un meme"}, {"🌅 Buenos días", "imagen de buenos días con flores y frase"}};
     private LinearLayout col, res; private EditText q; private TextView info; private List<Media.Item> items = new ArrayList<>();
     private volatile boolean stop; private final Handler h = new Handler(Looper.getMainLooper());
-    private String semQ = ""; private Map<String, Float> sem = new HashMap<>(); private String like;
+    private Map<String, Float> sem = new HashMap<>(); private String like;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -34,13 +34,14 @@ public class SearchActivity extends Ui {
         if (like == null) col.addView(q, lp(-1, -2, 14));
         info = text("Preparando…", 13, MUTED, false); col.addView(info, lp(-1, -2, 8));
         res = new LinearLayout(this); res.setOrientation(LinearLayout.VERTICAL); col.addView(res, lp(-1, -2, 8));
+        if (like == null && Find.active()) { q.setText(Find.q); q.setSelection(q.length()); }
         q.addTextChangedListener(new TextWatcher() { public void beforeTextChanged(CharSequence s, int a, int b2, int c) {} public void onTextChanged(CharSequence s, int a, int b2, int c) {}
             public void afterTextChanged(Editable e) { search(); } });
         q.setOnEditorActionListener((v, a, e) -> { remember(q.getText().toString().trim()); return false; });
         if (like == null && getIntent().getBooleanExtra("focus", false)) { q.requestFocus(); getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE); }
         new Thread(() -> {
             List<Media.Item> l = Media.pending(this, false);
-            runOnUiThread(() -> { items = l; search(); });
+            runOnUiThread(() -> { items = l; lastFor = ""; search(); });
             if (like != null) { float[] v = Meaning.vec(this, like); if (v != null) { Map<String, Float> m = Meaning.scores(this, l, v); runOnUiThread(() -> { sem = m; search(); }); } return; }
             int n = 0, todo = 0; for (Media.Item it : l) if (!it.video && Ai.searchable(this, it) == null) todo++;
             for (Media.Item it : l) {
@@ -59,43 +60,47 @@ public class SearchActivity extends Ui {
     }
     @Override protected void onDestroy() { stop = true; Ai.save(this); super.onDestroy(); }
 
+    private Find.Result last; private String lastFor = "";
     private void search() {
         res.removeAllViews();
-        String s = q.getText().toString().trim();
+        String s = like == null ? q.getText().toString().trim() : "";
+        if (like == null) Find.q = s;
         if (like == null && s.length() < 2) { home(); return; }
-        if (like == null && !s.equals(semQ) && Meaning.ready(this) && Meaning.count(this) > 0) {
+        if (like == null && !s.equals(lastFor)) {
+            res.addView(text("Buscando…", 15, MUTED, false));
             h.removeCallbacksAndMessages(null);
-            h.postDelayed(() -> new Thread(() -> { try { float[] v = Meaning.text(this, s); Map<String, Float> m = Meaning.scores(this, items, v);
-                runOnUiThread(() -> { sem = m; semQ = s; search(); }); } catch (Throwable e) { Meaning.error = String.valueOf(e.getMessage()); } }).start(), 450);
+            List<Media.Item> l = items;
+            h.postDelayed(() -> new Thread(() -> { Find.Result r = Find.run(this, l, s); runOnUiThread(() -> { last = r; lastFor = s; if (s.equals(q.getText().toString().trim())) search(); }); }).start(), 350);
             h.postDelayed(() -> remember(s), 2500);
+            return;
         }
-        // one order: meaning score, plus a bonus for exact words
-        String[] words = Ai.plain(s).split("\\s+");
-        boolean useSem = like != null || s.equals(semQ);
-        float best = -9; for (float f : (useSem ? sem.values() : Collections.<Float>emptyList())) best = Math.max(best, f);
-        List<Object[]> hits = new ArrayList<>();
-        for (Media.Item it : items) {
-            if (it.key().equals(like)) continue;
-            Float m = useSem ? sem.get(it.key()) : null;
-            boolean exact = false;
-            if (like == null) { String t = Ai.searchable(this, it); if (t != null) { exact = true; for (String w : words) if (!t.contains(w)) { exact = false; break; } } }
-            boolean close = m != null && m >= best - 0.12f;
-            if (!exact && !close) continue;
-            hits.add(new Object[]{it, (m == null ? 0 : m) + (exact ? 0.2f : 0), exact});
+        List<Media.Item> hits = new ArrayList<>(); Set<String> exact = new HashSet<>();
+        if (like != null) {
+            List<Object[]> o = new ArrayList<>(); float best = -9; for (float f : sem.values()) best = Math.max(best, f);
+            for (Media.Item it : items) { Float m = sem.get(it.key()); if (m != null && !it.key().equals(like) && m >= best - 0.12f) o.add(new Object[]{it, m}); }
+            o.sort((x, y) -> Float.compare((float) y[1], (float) x[1])); for (Object[] x : o) hits.add((Media.Item) x[0]);
+        } else if (last != null) { hits = last.items; exact = last.exact; }
+        res.addView(text(hits.size() + " resultados", 15, FG, true));
+        if (!hits.isEmpty()) {
+            List<Media.Item> fh = hits;
+            LinearLayout acts = new LinearLayout(this);
+            TextView one = chip("👆 Una por una", ACC, 0xffffffff); one.setOnClickListener(v -> { remember(s); startActivity(new android.content.Intent(this, ReviewActivity.class).putExtra("ids", ids(fh))); });
+            TextView all = chip("▦ Ver todas", CARD, FG); all.setElevation(dp(1)); all.setOnClickListener(v -> { remember(s); startActivity(new android.content.Intent(this, AllActivity.class).putExtra("ids", ids(fh))); });
+            TextView clean = chip("✨ Limpieza", CARD, FG); clean.setElevation(dp(1)); clean.setOnClickListener(v -> { remember(s); startActivity(new android.content.Intent(this, GridActivity.class)); });
+            for (TextView t : new TextView[]{one, all, clean}) { LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-2, -2); l.rightMargin = dp(8); acts.addView(t, l); }
+            HorizontalScrollView hs = new HorizontalScrollView(this); hs.setHorizontalScrollBarEnabled(false); hs.addView(acts); res.addView(hs, lp(-1, -2, 10));
         }
-        hits.sort((a, b) -> Float.compare((float) b[1], (float) a[1]));
-        res.addView(text(hits.size() + " resultados" + (useSem || like != null ? "" : Meaning.count(this) > 0 ? " · pensando…" : ""), 15, FG, true));
         int per = 3, size = cellSize(per, 16); LinearLayout row = null;
         for (int i = 0; i < Math.min(hits.size(), 300); i++) {
-            Media.Item it = (Media.Item) hits.get(i)[0];
+            Media.Item it = hits.get(i);
             if (i % per == 0) { row = new LinearLayout(this); res.addView(row, lp(-1, -2, i == 0 ? 10 : 4)); }
             FrameLayout c = cell(it, size, null, () -> { remember(s); openViewer(it); });
-            if ((boolean) hits.get(i)[2]) { TextView t = text("Aa", 10, 0xffffffff, true); t.setPadding(dp(5), dp(1), dp(5), dp(1)); t.setBackground(round(0x99000000, 99));
-                FrameLayout.LayoutParams tl = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START); tl.setMargins(dp(5), 0, 0, dp(5)); c.addView(t, tl); }
+            if (exact.contains(it.key())) exactBadge(c);
             LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(size, size); if (i % per > 0) l.leftMargin = dp(4); row.addView(c, l);
         }
-        if (!hits.isEmpty()) res.addView(text("«Aa»: la palabra aparece escrita en la foto o en su descripción. Las demás se parecen por significado.", 12, MUTED, false), lp(-1, -2, 10));
+        if (!hits.isEmpty() && like == null) res.addView(text("«Aa»: la palabra aparece escrita en la foto o en su descripción. Las demás se parecen por significado. Esta búsqueda queda activa en Limpieza, Ver todas y Una por una hasta que la quites.", 12, MUTED, false), lp(-1, -2, 10));
     }
+    static long[] ids(List<Media.Item> l) { long[] r = new long[l.size()]; for (int i = 0; i < r.length; i++) r[i] = l.get(i).id; return r; }
     /** Empty box: recent searches + smart albums. */
     private void home() {
         List<String> rec = recent();

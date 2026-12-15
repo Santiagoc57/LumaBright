@@ -88,19 +88,19 @@ public class GridActivity extends Ui {
         }).start();
     }
 
-    private int lastTotal; private String q = ""; private final android.os.Handler qh = new android.os.Handler(android.os.Looper.getMainLooper());
-    private Set<String> semKeys = new HashSet<>(); private String semQ = "";
+    private int lastTotal; private String q = Find.q; private final android.os.Handler qh = new android.os.Handler(android.os.Looper.getMainLooper());
+    private Find.Result fr; private String frFor = "", running = null;
     private List<Media.Item> match(List<Media.Item> l) {
-        if (q.trim().isEmpty()) return l; List<Media.Item> r = new ArrayList<>();
-        String qq = q.trim();
-        if (Meaning.ready(this) && Meaning.count(this) > 0 && !qq.equals(semQ)) new Thread(() -> { try {
-            List<Media.Item> all = new ArrayList<>(trashS); all.addAll(keepS); all.addAll(askS);
-            float[] v = Meaning.text(this, qq); Set<String> k = new HashSet<>(); for (Media.Item it : Meaning.rank(this, all, v, 80)) k.add(it.key());
-            runOnUiThread(() -> { semKeys = k; semQ = qq; if (qq.equals(q.trim())) results(lastTotal); }); } catch (Throwable ignored) {} }).start();
-        if (qq.equals(semQ)) for (Media.Item it : l) if (semKeys.contains(it.key())) r.add(it);
-        String[] words = Ai.plain(q.trim()).split("\\s+");
-        for (Media.Item it : l) { String s = Ai.searchable(this, it); if (s == null) s = Ai.plain(it.chat == null ? "" : it.chat); boolean ok = true; for (String w : words) if (!s.contains(w)) { ok = false; break; } if (ok && !r.contains(it)) r.add(it); }
-        return r;
+        String qq = q.trim(); if (qq.length() < 2) return l;
+        if (!qq.equals(frFor)) {
+            if (!qq.equals(running)) { running = qq;
+                List<Media.Item> all = new ArrayList<>(trashS); all.addAll(keepS); all.addAll(askS);
+                new Thread(() -> { Find.Result r = Find.run(this, all, qq); runOnUiThread(() -> { fr = r; frFor = qq; running = null; if (qq.equals(q.trim())) results(lastTotal); }); }).start(); }
+            return new ArrayList<>();
+        }
+        Map<String, Integer> pos = new HashMap<>(); for (int i = 0; i < fr.items.size(); i++) pos.put(fr.items.get(i).key(), i);
+        List<Media.Item> r = new ArrayList<>(); for (Media.Item it : l) if (pos.containsKey(it.key())) r.add(it);
+        r.sort((x, y) -> pos.get(x.key()) - pos.get(y.key())); return r;
     }
     private void results(int total) {
         lastTotal = total;
@@ -119,11 +119,12 @@ public class GridActivity extends Ui {
         boolean focus = !q.isEmpty();
         search.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) {} public void onTextChanged(CharSequence s, int a, int b, int c) {}
-            public void afterTextChanged(android.text.Editable e) { qh.removeCallbacksAndMessages(null); String nq = e.toString(); qh.postDelayed(() -> { if (!nq.equals(q)) { q = nq; results(lastTotal); } }, 450); } });
+            public void afterTextChanged(android.text.Editable e) { qh.removeCallbacksAndMessages(null); String nq = e.toString(); qh.postDelayed(() -> { if (!nq.equals(q)) { q = nq; Find.q = nq; results(lastTotal); } }, 450); } });
         col.addView(search, lp(-1, -2, 12));
         if (focus) { search.requestFocus(); search.setSelection(q.length()); }
+        if (!q.equals(Find.q)) { q = Find.q; search.setText(q); }
         List<Media.Item> trashS = match(this.trashS), keepS = match(this.keepS), askS = match(this.askS);
-        if (!q.trim().isEmpty()) col.addView(text((trashS.size() + keepS.size() + askS.size()) + " coinciden" + (Meaning.count(this) > 0 ? "" : " · activa «Buscar por significado» para que entienda lo que se ve"), 13, MUTED, false), lp(-1, -2, 6));
+        if (q.trim().length() > 1) col.addView(text((!q.trim().equals(frFor) ? "Buscando…" : (trashS.size() + keepS.size() + askS.size()) + " coinciden · la búsqueda sigue activa en las otras pantallas") + (Meaning.count(this) > 0 ? "" : " · activa «Buscar por significado» para que entienda lo que se ve"), 13, MUTED, false), lp(-1, -2, 6));
         boolean showT = !mode.equals("keep"), showK = !mode.equals("trash");
         if ((showT ? trashS.size() : 0) + (showK ? keepS.size() : 0) + (mode.equals("both") ? askS.size() : 0) == 0)
             col.addView(text(total == 0 ? "No hay nada pendiente. ¡Todo revisado!" : "En este grupo la IA no encontró nada de esto. Analiza las siguientes o mira las dudosas.", 15, MUTED, false), lp(-1, -2, 12));
@@ -155,6 +156,7 @@ public class GridActivity extends Ui {
         for (int i = 0; i < list.size(); i++) {
             if (i % per == 0) { row = new LinearLayout(this); col.addView(row, lp(-1, -2, i == 0 ? 12 : 4)); }
             FrameLayout cell = cell(list.get(i), size, sel, null);
+            if (fr != null && q.trim().equals(frFor) && fr.exact.contains(list.get(i).key())) exactBadge(cell);
             LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(size, size); if (i % per > 0) cl.leftMargin = dp(4);
             row.addView(cell, cl);
         }

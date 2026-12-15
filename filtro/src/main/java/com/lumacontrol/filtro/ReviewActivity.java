@@ -49,14 +49,17 @@ public class ReviewActivity extends Ui {
         long[] only = getIntent().getLongArrayExtra("ids");
         String mode = getIntent().getStringExtra("mode");
         new Thread(() -> { List<Media.Item> l = Media.pending(this, oldest);
-            if (only != null) { Set<Long> s = new HashSet<>(); for (long x : only) s.add(x); l.removeIf(it -> !s.contains(it.id)); }
+            if (only != null) { Map<Long, Media.Item> m = new HashMap<>(); for (Media.Item it : l) m.put(it.id, it); l = new ArrayList<>(); for (long x : only) if (m.containsKey(x)) l.add(m.get(x)); }
+            else if (Find.active()) l = Find.run(this, l, Find.q).items;
             if ("random".equals(mode)) Collections.shuffle(l);
             else if ("recent".equals(mode)) { long cut = System.currentTimeMillis() - 30L * 86400_000; l.removeIf(it -> it.date < cut); l.sort((x, y) -> Long.compare(y.date, x.date)); }
             else if ("captures".equals(mode)) l.removeIf(it -> it.video || !Ai.isCapture(this, it));
-            runOnUiThread(() -> { items = l;
-                if (l.isEmpty() && "captures".equals(mode)) Toast.makeText(this, "No hay capturas analizadas. Usa «Analizar todas ahora» primero.", Toast.LENGTH_LONG).show();
-                if (l.isEmpty() && "recent".equals(mode)) Toast.makeText(this, "Nada en los últimos 30 días", Toast.LENGTH_LONG).show();
+            List<Media.Item> fl = l;
+            runOnUiThread(() -> { items = fl;
+                if (fl.isEmpty() && "captures".equals(mode)) Toast.makeText(this, "No hay capturas analizadas. Usa «Analizar todas ahora» primero.", Toast.LENGTH_LONG).show();
+                if (fl.isEmpty() && "recent".equals(mode)) Toast.makeText(this, "Nada en los últimos 30 días", Toast.LENGTH_LONG).show();
                 show(); }); }).start();
+        if (only == null && Find.active()) top.addView(findChip(this::recreate), 1, lp(-2, -2, 6));
         TextView title = (TextView) top.getChildAt(0);
         title.setText("random".equals(mode) ? "Aleatorio" : "recent".equals(mode) ? "Recientes" : "captures".equals(mode) ? "Capturas" : "Revisar");
     }

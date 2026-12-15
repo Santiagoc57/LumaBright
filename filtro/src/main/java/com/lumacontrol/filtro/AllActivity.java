@@ -29,7 +29,8 @@ public class AllActivity extends Ui {
         search = new EditText(this); search.setHint("🔍  Buscar: chat, texto en la foto, perro, factura…"); search.setSingleLine(true); search.setTextSize(15);
         search.setTextColor(FG); search.setHintTextColor(MUTED); search.setBackground(round(0xffe9e8f2, 99)); search.setPadding(dp(16), dp(10), dp(16), dp(10));
         search.addTextChangedListener(new android.text.TextWatcher() { public void beforeTextChanged(CharSequence s, int a, int b2, int c) {} public void onTextChanged(CharSequence s, int a, int b2, int c) {}
-            public void afterTextChanged(android.text.Editable e) { refresh(); } });
+            public void afterTextChanged(android.text.Editable e) { if (!trashMode) Find.q = e.toString(); qh.removeCallbacksAndMessages(null); qh.postDelayed(AllActivity.this::refresh, 400); } });
+        if (!trashMode && Find.active()) search.setText(Find.q);
         head.addView(search, lp(-1, -2, 10));
         HorizontalScrollView hs = new HorizontalScrollView(this); hs.setHorizontalScrollBarEnabled(false);
         chips = new LinearLayout(this); hs.addView(chips); head.addView(hs, lp(-1, -2, 12));
@@ -49,6 +50,8 @@ public class AllActivity extends Ui {
         new Thread(() -> {
             List<Media.Item> l = trashMode ? trashAll() : Media.pending(this, Media.prefs(this).getBoolean("oldest", false));
             l.removeIf(it -> it.date < from || it.date >= to);
+            long[] only = getIntent().getLongArrayExtra("ids");
+            if (only != null) { Map<Long, Media.Item> m = new HashMap<>(); for (Media.Item it : l) m.put(it.id, it); l.clear(); for (long x : only) if (m.containsKey(x)) l.add(m.get(x)); }
             runOnUiThread(() -> { all = l; sel.retainAll(keys(l)); buildChips(); refresh(); });
         }).start();
     }
@@ -76,12 +79,18 @@ public class AllActivity extends Ui {
                 case "Más de un año": ok = now - it.date > 365L * 86400_000; break;
                 default: ok = true;
             }
-            if (ok && search != null && search.length() > 1) {
-                String hay = ((it.chat == null ? "" : it.chat) + " " + it.name + " " + (Ai.searchable(this, it) == null ? "" : Ai.searchable(this, it))).toLowerCase(Locale.ROOT);
-                for (String w : search.getText().toString().toLowerCase(Locale.ROOT).trim().split("\\s+")) if (!hay.contains(w)) { ok = false; break; }
-            }
             if (ok) shown.add(it);
         }
+        String sq = search == null ? "" : search.getText().toString().trim();
+        if (sq.length() > 1 && getIntent().getLongArrayExtra("ids") == null) {
+            List<Media.Item> base = shown; int gen = ++searchGen; sub.setText("Buscando «" + sq + "»…");
+            new Thread(() -> { Find.Result r = Find.run(this, base, sq); runOnUiThread(() -> { if (gen != searchGen) return; exact = r.exact; shown = r.items; draw(); }); }).start();
+            return;
+        }
+        exact = new HashSet<>(); draw();
+    }
+    private int searchGen; private Set<String> exact = new HashSet<>(); private final android.os.Handler qh = new android.os.Handler(android.os.Looper.getMainLooper());
+    private void draw() {
         if (filter.startsWith("Grandes")) shown.sort((a, b) -> Long.compare(b.size, a.size));
         long bytes = 0; for (Media.Item it : shown) bytes += it.size;
         sub.setText(shown.size() + (trashMode ? " en la papelera · se borran solas a los 30 días" : " por revisar") + " · " + Media.mb(bytes));
@@ -94,6 +103,7 @@ public class AllActivity extends Ui {
             public View getView(int i, View cv, ViewGroup p) {
                 Media.Item it = shown.get(i);
                 FrameLayout c = cell(it, size, sel, null);
+                if (exact.contains(it.key())) exactBadge(c);
                 if (trashMode && it.expires > 0) {
                     long d = Math.max(0, (it.expires - System.currentTimeMillis()) / 86400_000);
                     TextView t = text(d + " d", 11, 0xffffffff, true); t.setPadding(dp(6), dp(1), dp(6), dp(1)); t.setBackground(round(0x99000000, 99));

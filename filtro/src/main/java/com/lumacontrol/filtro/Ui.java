@@ -138,6 +138,16 @@ abstract class Ui extends Activity {
         POOL.execute(() -> { android.graphics.Bitmap b = Media.thumb(this, it, 1280); if (b != null) runOnUiThread(() -> iv.setImageBitmap(b)); });
     }
     @Override public void onBackPressed() { if (peekView != null) unpeek(); else super.onBackPressed(); }
+    /** «Aa» badge: the words appear written in the photo / its description. */
+    void exactBadge(FrameLayout c) {
+        TextView t = text("Aa", 10, 0xffffffff, true); t.setPadding(dp(5), dp(1), dp(5), dp(1)); t.setBackground(round(0x99000000, 99));
+        FrameLayout.LayoutParams tl = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START); tl.setMargins(dp(5), 0, 0, dp(5)); c.addView(t, tl);
+    }
+    /** «🔍 perro ✕»: shows the search that is filtering this screen; ✕ clears it everywhere. */
+    TextView findChip(Runnable cleared) {
+        TextView c = chip("🔍 " + Find.q.trim() + "   ✕", ACC2, ACC);
+        c.setOnClickListener(v -> { Find.q = ""; cleared.run(); }); return c;
+    }
     void unpeek() { if (peekView != null) { ((ViewGroup) getWindow().getDecorView()).removeView(peekView); peekView = null; } }
     @Override public boolean dispatchTouchEvent(MotionEvent e) {
         if (peekView != null && !peekSticky && (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL)) { peekSticky = true; MotionEvent c = MotionEvent.obtain(e); c.setAction(MotionEvent.ACTION_CANCEL); super.dispatchTouchEvent(c); c.recycle(); return true; }
