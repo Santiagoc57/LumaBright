@@ -164,6 +164,28 @@ public class WeatherActivity extends Activity {
         add.setOnClickListener(v -> addPlace());
         row.addView(add, new LinearLayout.LayoutParams(dp(96), -2));
         if (pl.length() > 0) c.addView(text("Desliza para comparar · mantén presionado para quitar", 11.5f, MUTED, false));
+        if (placesData != null && pl.length() >= 2) {
+            List<Object[]> rk = new ArrayList<>();
+            for (int i = 0; i < pl.length() && i < placesData.length(); i++) try {
+                JSONObject d = placesData.getJSONObject(i).getJSONObject("daily");
+                rk.add(new Object[]{pl.optJSONObject(i).optString("n"), d.getJSONArray("temperature_2m_max").getDouble(0), d.optJSONArray("uv_index_max") == null ? 0.0 : d.getJSONArray("uv_index_max").optDouble(0, 0)});
+            } catch (Exception ignored) {}
+            if (rk.size() >= 2) {
+                rk.sort((x, y) -> Double.compare((double) y[1], (double) x[1]));
+                LinearLayout rc = card("🔥  Calor de hoy en tus lugares");
+                double top = (double) rk.get(0)[1], low = (double) rk.get(rk.size() - 1)[1];
+                for (Object[] o : rk) {
+                    double t = (double) o[1];
+                    LinearLayout row2 = new LinearLayout(this); row2.setGravity(Gravity.CENTER_VERTICAL); row2.setPadding(0, dp(6), 0, dp(6));
+                    row2.addView(text((t == top ? "🥵 " : t == low ? "🧊 " : "") + o[0], 15, FG, false), new LinearLayout.LayoutParams(0, -2, 1));
+                    View bar = new View(this); GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xff8fd8c8, t >= 34 ? 0xffff6b6b : t >= 28 ? 0xffffa24c : 0xffffe082}); g.setCornerRadius(dp(4)); bar.setBackground(g);
+                    row2.addView(bar, new LinearLayout.LayoutParams(dp((int) (30 + 90 * (t - low) / Math.max(1, top - low))), dp(8)));
+                    TextView tv = text(" " + Math.round(t) + "°", 15, FG, true); row2.addView(tv, new LinearLayout.LayoutParams(dp(48), -2));
+                    rc.addView(row2);
+                }
+                rc.addView(text("Máximas de hoy · UV más alto: " + Math.round((double) rk.stream().map(o -> (Double) o[2]).max(Double::compare).orElse(0.0)), 11.5f, MUTED, false));
+            }
+        }
         if (placesData == null && pl.length() > 0) loadPlaces(false);
     }
     private boolean loadingPlaces;
@@ -306,6 +328,8 @@ public class WeatherActivity extends Activity {
             dc.addView(r);
         }
 
+        heat(j, k, di, temp);
+
         // Detail tiles, two per row (UV, feels like, humidity, wind, sunrise, sunset).
         double uv = d.getJSONArray("uv_index_max").optDouble(di, 0);
         String uvTxt = uv >= 8 ? "Muy alto" : uv >= 6 ? "Alto" : uv >= 3 ? "Moderado" : "Bajo";
@@ -320,6 +344,57 @@ public class WeatherActivity extends Activity {
             {"🌅  Amanecer", d.getJSONArray("sunrise").getString(di).substring(11), ""},
             {"🌇  Atardecer", d.getJSONArray("sunset").getString(di).substring(11), ""}});
     }
+
+    /** «Sol y calor»: ground vs. air, how much it warmed up since 7 a. m., clouds, UV hour by hour, fire risk. */
+    private void heat(JSONObject j, int k, int di, double temp) throws JSONException {
+        JSONObject cur = j.getJSONObject("current"), h = j.getJSONObject("hourly");
+        JSONArray ht = h.getJSONArray("time"), htemp = h.getJSONArray("temperature_2m"), huv = h.optJSONArray("uv_index"), hsoil = h.optJSONArray("soil_temperature_0cm");
+        double soil = cur.optDouble("soil_temperature_0cm", hsoil == null ? Double.NaN : hsoil.optDouble(k, Double.NaN));
+        int cloud = cur.optInt("cloud_cover", -1), hum = cur.optInt("relative_humidity_2m", 60);
+        double wind = Math.max(cur.optDouble("wind_speed_10m", 0), cur.optDouble("wind_gusts_10m", 0) * 0.6);
+        String today = ht.getString(k).substring(0, 10); double at7 = Double.NaN;
+        for (int i = 0; i < ht.length(); i++) if (ht.getString(i).startsWith(today + "T07")) { at7 = htemp.getDouble(i); break; }
+        LinearLayout c = card("☀️  Sol y calor");
+        LinearLayout r = new LinearLayout(this);
+        stat(r, "Aire", Math.round(temp) + "°");
+        if (!Double.isNaN(soil)) stat(r, "Suelo", Math.round(soil) + "°");
+        int hr = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        if (!Double.isNaN(at7) && hr >= 8 && hr <= 18) stat(r, "Desde las 7 a. m.", (temp - at7 >= 0 ? "+" : "") + Math.round(temp - at7) + "°");
+        if (cloud >= 0) stat(r, "Nubes", cloud + "%");
+        c.addView(r);
+        List<String> notes = new ArrayList<>();
+        if (!Double.isNaN(soil) && soil >= 40) notes.add("🦶 El suelo está a " + Math.round(soil) + "°: no camines descalzo y cuida las patas de tus mascotas.");
+        else if (!Double.isNaN(soil) && soil - temp >= 6) notes.add("🌡 El suelo está " + Math.round(soil - temp) + "° más caliente que el aire.");
+        if (cloud >= 0 && cloud <= 20 && hr >= 9 && hr <= 16) notes.add("☀️ Cielo casi despejado: el sol pega más fuerte.");
+        // UV hour by hour today: when to avoid the sun
+        int from = -1, to = -1; double peak = 0;
+        if (huv != null) for (int i = 0; i < ht.length(); i++) {
+            if (!ht.getString(i).startsWith(today)) continue; double u = huv.optDouble(i, 0); peak = Math.max(peak, u);
+            int hh = Integer.parseInt(ht.getString(i).substring(11, 13)); if (u >= 6) { if (from < 0) from = hh; to = hh + 1; }
+        }
+        if (from >= 0) notes.add("🧴 Evita el sol directo de " + hour12(from) + " a " + hour12(to) + " (UV hasta " + Math.round(peak) + "): protector, sombrero, gafas y agua.");
+        // Fire risk: hot + dry + windy (like the Hot-Dry-Windy index)
+        int fire = (temp >= 30 ? 1 : 0) + (hum <= 40 ? 1 : 0) + (wind >= 20 ? 1 : 0) + (temp >= 34 && hum <= 30 ? 1 : 0);
+        if (fire >= 2) notes.add((fire >= 3 ? "🔥 Riesgo ALTO de incendio" : "🔥 Riesgo moderado de incendio") + " (calor " + Math.round(temp) + "°, humedad " + hum + "%, viento " + Math.round(wind) + " km/h): no hagas quemas ni dejes fogatas, apaga bien las colillas. Si ves humo o fuego, llama al 123.");
+        if (huv != null) {
+            HorizontalScrollView hs = new HorizontalScrollView(this); hs.setHorizontalScrollBarEnabled(false);
+            LinearLayout strip = new LinearLayout(this); strip.setPadding(0, dp(10), 0, dp(4)); hs.addView(strip);
+            for (int i = 0; i < ht.length(); i++) {
+                if (!ht.getString(i).startsWith(today)) continue; int hh = Integer.parseInt(ht.getString(i).substring(11, 13)); if (hh < 6 || hh > 18) continue;
+                double u = huv.optDouble(i, 0);
+                LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setGravity(Gravity.CENTER_HORIZONTAL);
+                TextView v = text(String.valueOf(Math.round(u)), 13, 0xff10151c, true); v.setGravity(Gravity.CENTER);
+                GradientDrawable g = new GradientDrawable(); g.setCornerRadius(dp(8)); g.setColor(u >= 11 ? 0xffb388ff : u >= 8 ? 0xffff6b6b : u >= 6 ? 0xffffa24c : u >= 3 ? 0xffffe082 : 0xff9ff0b5); v.setBackground(g);
+                col.addView(v, new LinearLayout.LayoutParams(dp(30), dp(26)));
+                col.addView(text(hour12(hh), 10.5f, MUTED, false));
+                LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-2, -2); l.rightMargin = dp(6); strip.addView(col, l);
+            }
+            c.addView(text("UV por hora", 12, MUTED, true), lpTop(10)); c.addView(hs);
+        }
+        for (String n : notes) { TextView t = text(n, 14, FG, false); t.setPadding(0, dp(8), 0, 0); c.addView(t); }
+    }
+    private static String hour12(int h) { return h == 0 || h == 24 ? "12 a. m." : h < 12 ? h + " a. m." : h == 12 ? "12 p. m." : (h - 12) + " p. m."; }
+    private LinearLayout.LayoutParams lpTop(int t) { LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-2, -2); l.topMargin = dp(t); return l; }
 
     private void tiles(String[][] items) {
         for (int i = 0; i < items.length; i += 2) {
@@ -353,7 +428,8 @@ public class WeatherActivity extends Activity {
         else if (uv >= 6) out.add("🧴 UV alto hoy (" + Math.round(uv) + "): usa protector solar");
         double lo = d.getJSONArray("temperature_2m_min").getDouble(di), hi = d.getJSONArray("temperature_2m_max").getDouble(di);
         if (lo <= 10) out.add("🧥 Mínima de " + Math.round(lo) + "°: abrígate");
-        if (hi >= 30) out.add("💧 Máxima de " + Math.round(hi) + "°: hidrátate");
+        if (hi >= 34) out.add("🥵 Calor fuerte (" + Math.round(hi) + "°): toma agua seguido, sobre todo niños y adultos mayores, y busca sombra");
+        else if (hi >= 30) out.add("💧 Máxima de " + Math.round(hi) + "°: hidrátate");
         if (hi - lo >= 12) out.add("🌗 Mucha diferencia entre día y noche (" + Math.round(hi - lo) + "°): lleva una capa");
         JSONArray p = d.getJSONArray("precipitation_probability_max");
         if (di + 1 < p.length() && p.optInt(di + 1) >= 60) out.add("☔ Mañana probable lluvia (" + p.optInt(di + 1) + "%)");

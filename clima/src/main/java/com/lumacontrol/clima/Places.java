@@ -38,7 +38,7 @@ class Places {
             for (int i = 0; i < pl.length(); i++) { if (i > 0) { la.append(','); lo.append(','); }
                 la.append(String.format(Locale.US, "%.2f", pl.getJSONObject(i).getDouble("lat"))); lo.append(String.format(Locale.US, "%.2f", pl.getJSONObject(i).getDouble("lon"))); }
             String raw = Weather.download("https://api.open-meteo.com/v1/forecast?latitude=" + la + "&longitude=" + lo
-                + "&current=temperature_2m,weather_code,is_day,precipitation&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=1&timezone=auto");
+                + "&current=temperature_2m,weather_code,is_day,precipitation&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max&forecast_days=1&timezone=auto");
             JSONArray out = raw.trim().startsWith("[") ? new JSONArray(raw) : new JSONArray().put(new JSONObject(raw));
             for (int i = 0; i < out.length(); i++) {
                 JSONObject cu = out.getJSONObject(i).getJSONObject("current");
