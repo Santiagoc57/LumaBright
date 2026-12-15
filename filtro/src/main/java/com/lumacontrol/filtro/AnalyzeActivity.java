@@ -2,87 +2,230 @@ package com.lumacontrol.filtro;
 
 import android.app.AlertDialog;
 import android.content.*;
+import android.graphics.drawable.GradientDrawable;
 import android.os.*;
 import android.view.*;
 import android.widget.*;
+import java.text.SimpleDateFormat;
+import java.util.*;
 
-/** «Analizar todo»: what is done, what is left, what failed, speed and time left. Never re-reads what was already read. */
+/** «Analizar»: Immich-style jobs (pause / only missing / redo all), live strip, what it found and what to clean first. */
 public class AnalyzeActivity extends Ui {
-    private LinearLayout col; private int[] st; private boolean live = true;
+    private LinearLayout col; private ScrollView sv; private Jobs.Stats st; private boolean live = true; private volatile boolean counting;
+    private final Runnable loop = () -> { if (live && !isFinishing()) tick(); };
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
-        ScrollView sv = new ScrollView(this); sv.setBackgroundColor(BG);
-        col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setPadding(dp(16), dp(52), dp(16), dp(40));
+        sv = new ScrollView(this); sv.setBackgroundColor(BG);
+        col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setPadding(dp(16), dp(52), dp(16), dp(48));
         sv.addView(col); setContentView(sv); build();
     }
     @Override protected void onResume() { super.onResume(); live = true; tick(); }
     @Override protected void onPause() { super.onPause(); live = false; }
-    private volatile boolean counting; private final Runnable loop = () -> { if (live && !isFinishing()) tick(); };
     private void tick() {
         Context c = getApplicationContext();
-        if (!counting) { counting = true; new Thread(() -> { try { int[] s = Indexer.stats(c); runOnUiThread(() -> { st = s; if (!isFinishing()) build(); }); } finally { counting = false; } }).start(); }
-        else build();
-        col.removeCallbacks(loop); if (live) col.postDelayed(loop, 2500);
+        if (!counting) { counting = true; new Thread(() -> { try { Jobs.Stats s = Jobs.stats(c); runOnUiThread(() -> { st = s; if (!isFinishing()) build(); }); } finally { counting = false; } }).start(); }
+        col.removeCallbacks(loop); if (live) col.postDelayed(loop, 3000);
     }
-    private static String pct(int a, int n) { return n == 0 ? "—" : (a * 100 / n) + " %"; }
+    private static String n(int v) { return String.format(Locale.getDefault(), "%,d", v).replace(',', '.'); }
+    private boolean modelOk() { return Meaning.ready(this); }
+
     private void build() {
         col.removeAllViews();
         col.addView(largeTitle("Analizar"));
-        boolean r1 = Indexer.running, r2 = Meaning.indexing, busy = r1 || r2;
+        if (st == null) { col.addView(text("Contando tus fotos…", 15, MUTED, false), lp(-2, -2, 12)); return; }
+        hero();
+        strip();
+        col.addView(caption("Trabajos"));
+        for (int j = 0; j < Jobs.N; j++) job(j);
+        if (!Meaning.error.isEmpty()) { TextView e = text("⚠️ " + Meaning.error, 13, RED, false); e.setPadding(dp(4), dp(8), dp(4), 0); col.addView(e); }
+        found();
+        tips();
+        TextView info = text("Cada trabajo solo procesa lo que le falta: si se corta o lo pausas, sigue donde quedó. «Rehacer todo» borra solo los resultados de ese trabajo. "
+            + "Sigue con la app cerrada; para que Android no lo corte: Ajustes › Apps › Luma Filtro › Batería › Sin restricciones.", 12.5f, MUTED, false);
+        info.setPadding(dp(4), dp(22), dp(4), 0); col.addView(info);
+    }
+
+    // ---------- hero ----------
+    private void hero() {
+        int ok = 0, all = 0; long eta = 0;
+        for (int j = 0; j < Jobs.N; j++) { if (j == Jobs.MEANING && !modelOk()) continue; ok += st.ok[j]; all += st.all[j]; eta += (long) st.left[j] * Jobs.ms(this, j); }
+        if (Jobs.running >= 0 && Jobs.total > 0) { int j = Jobs.running; long per = Jobs.done > 0 ? (System.currentTimeMillis() - Jobs.startedAt) / Jobs.done : Jobs.ms(this, j); eta += (long) st.left[j] * (per - Jobs.ms(this, j)); }
+        float f = all == 0 ? 1f : ok / (float) all;
+        boolean busy = Jobs.busy();
         BatteryManager bm = getSystemService(BatteryManager.class); boolean charging = bm != null && bm.isCharging();
-        String state = r1 ? "▶ Trabajando: paso 1" : r2 ? "▶ Trabajando: paso 2" : Meaning.downloading ? "⬇️ Descargando el modelo " + (Meaning.got * 100 / Meaning.SIZE) + " %" : "⏸ En pausa";
-        col.addView(text(state + (charging ? " · 🔌 cargando" : " · 🔋 sin cargar"), 15, busy ? ACC : MUTED, true));
-        if (st == null) { col.addView(text("Contando tus fotos…", 14, MUTED, false)); return; }
-        int n = st[0], a = st[1], f1 = st[2], v = st[3], vp = st[4], vf = st[5], left1 = n - a - f1;
 
-        TextView go = button(busy ? "⏸ Pausar" : (left1 + vp == 0 ? "✓ Todo al día" : "▶ Analizar lo que falta (" + (left1 + vp) + ")"), busy ? RED2 : ACC2, busy ? RED : ACC);
-        go.setOnClickListener(x -> {
-            if (busy) { Indexer.stop(); Toast.makeText(this, "Pausado. Lo ya hecho queda guardado.", Toast.LENGTH_SHORT).show(); }
-            else if (left1 + vp == 0) return;
-            else if (!Meaning.ready(this) && !Meaning.downloading) new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Paso 2 necesita un modelo")
-                .setMessage("Para buscar por significado hay que descargar un modelo de 388 MB (usa Wi-Fi). El paso 1 funciona sin él.")
-                .setPositiveButton("Descargar y analizar", (d, w) -> { Indexer.start(this); Meaning.download(this); })
-                .setNegativeButton("Solo paso 1", (d, w) -> Indexer.start(this)).show();
-            else Indexer.start(this);
-            col.postDelayed(this::tick, 700);
-        });
-        col.addView(go, lp(-1, -2, 14));
+        FrameLayout hero = new FrameLayout(this); hero.setBackground(heroBg()); hero.setClipToOutline(true); hero.setElevation(dp(8));
+        if (Build.VERSION.SDK_INT >= 28) { hero.setOutlineSpotShadowColor(0xffd07cff); hero.setOutlineAmbientShadowColor(0xffd07cff); }
+        LinearLayout hc = new LinearLayout(this); hc.setOrientation(LinearLayout.VERTICAL); hc.setPadding(dp(22), dp(22), dp(22), dp(22));
+        LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout tl = new LinearLayout(this); tl.setOrientation(LinearLayout.VERTICAL);
+        String lab = Jobs.running >= 0 ? "ANALIZANDO · " + Jobs.NAME[Jobs.running].toUpperCase() : Meaning.indexing ? "ANALIZANDO · ENTENDER" : busy ? "EN COLA" : f >= 1f ? "TODO AL DÍA" : "EN PAUSA";
+        TextView l = display(lab, 13, 0xffffffff, 800); l.setLetterSpacing(0.12f); tl.addView(l);
+        TextView big = display(Math.round(f * 100) + " %", 46, 0xffffffff, 800); big.setLetterSpacing(-0.03f); tl.addView(big, lp(-2, -2, 8));
+        tl.addView(display(n(ok) + " de " + n(all) + " tareas", 14, 0xccffffff, 500), lp(-2, -2, 2));
+        top.addView(tl, new LinearLayout.LayoutParams(0, -2, 1));
+        MainActivity.Ring ring = new MainActivity.Ring(this); ring.bg.setColor(0x33ffffff); ring.fg.setColor(0xffffffff); ring.tx.setColor(0x00ffffff); ring.now(f);
+        top.addView(ring, new LinearLayout.LayoutParams(dp(92), dp(92)));
+        hc.addView(top);
+        String when = "";
+        if (eta > 0 && f < 1f) { long end = System.currentTimeMillis() + eta; Calendar a = Calendar.getInstance(), b = Calendar.getInstance(); b.setTimeInMillis(end);
+            String day = a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR) ? "hoy" : b.get(Calendar.DAY_OF_YEAR) - a.get(Calendar.DAY_OF_YEAR) == 1 ? "mañana" : "el " + new SimpleDateFormat("EEEE", new Locale("es")).format(b.getTime());
+            when = "Faltan ≈ " + Meaning.left(eta) + " · termina " + day + " a las " + new SimpleDateFormat("h:mm a", new Locale("es")).format(b.getTime()).replace("a. m.", "a. m.").toLowerCase(); }
+        else if (f >= 1f) when = "No queda nada por analizar ✓";
+        TextView w = display(when, 15, 0xf2ffffff, 600); hc.addView(w, lp(-2, -2, 16));
+        TextView pw = display((charging ? "🔌 Cargando" : "🔋 Sin cargar") + (busy && !charging ? " · gasta batería" : ""), 13, 0xb3ffffff, 500); hc.addView(pw, lp(-2, -2, 4));
+        TextView go = display(busy ? "⏸  Pausar todo" : f >= 1f ? "✓  Al día" : "▶  Analizar lo que falta", 16, 0xff111111, 800); go.setGravity(Gravity.CENTER);
+        go.setPadding(dp(18), dp(14), dp(18), dp(14)); go.setBackground(round(0xffffffff, 99));
+        press(go, () -> { if (busy) { Jobs.pauseAll(); toast("Pausado. Lo ya hecho queda guardado."); } else if (f < 1f) startAll(); col.postDelayed(this::tick, 600); });
+        hc.addView(go, lp(-1, -2, 18));
+        hero.addView(hc);
+        sparkle(hero, Gravity.BOTTOM | Gravity.END, 26, 90, 12); sparkle(hero, Gravity.TOP | Gravity.END, 128, 16, 10);
+        col.addView(hero, lp(-1, -2, 16));
+    }
+    private void startAll() {
+        if (!modelOk() && !Meaning.downloading) new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("«Entender» necesita un modelo")
+            .setMessage("Para buscar por significado hay que descargar un modelo de 388 MB (usa Wi-Fi). Los demás trabajos funcionan sin él.")
+            .setPositiveButton("Descargar y analizar", (d, x) -> { Jobs.enqueueAll(this); Meaning.download(this); })
+            .setNegativeButton("Sin «Entender»", (d, x) -> Jobs.enqueueAll(this)).show();
+        else Jobs.enqueueAll(this);
+    }
+    private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
 
-        col.addView(caption("Paso 1 · Leer (rápido)"));
-        LinearLayout g1 = group(); col.addView(g1);
-        card(g1, "Clasifica, lee el texto y busca similares.", a, n, left1, f1,
-            r1 ? "Leyendo " + Indexer.done + " de " + Indexer.total + (Indexer.speed.isEmpty() ? "" : " · " + Indexer.speed + " · faltan ≈ " + Indexer.eta) : null);
-
-        col.addView(caption("Paso 2 · Entender (lento, solo fotos)"));
-        LinearLayout g2 = group(); col.addView(g2);
-        int photos = v + vp + vf;
-        if (!Meaning.ready(this)) { TextView t = text(Meaning.downloading ? "Descargando el modelo…" : "Falta descargar el modelo (388 MB).", 14, MUTED, false); t.setPadding(dp(16), dp(14), dp(16), dp(14)); g2.addView(t); }
-        else card(g2, "Para buscar por significado y decidir las dudosas.", v, photos, vp, vf,
-            r2 ? "Entendiendo " + Meaning.done + " de " + Meaning.total + (Meaning.speed.isEmpty() ? "" : " · " + Meaning.speed + " · faltan ≈ " + Meaning.left(estimate(vp))) : null);
-        if (!Meaning.error.isEmpty()) col.addView(text("⚠️ " + Meaning.error, 12.5f, RED, false));
-
-        if (f1 + vf > 0) {
-            LinearLayout g3 = group(); col.addView(g3, lp(-1, -2, 14));
-            row(g3, "↻", ACC, "Reintentar las que fallaron", (f1 + vf) + " no se pudieron leer", () -> {
-                new Thread(() -> { Ai.retryFailed(this); Meaning.retryFailed(this); runOnUiThread(this::tick); }).start(); });
+    // ---------- live strip ----------
+    private void strip() {
+        List<Media.Item> r; synchronized (Jobs.recent) { r = new ArrayList<>(Jobs.recent); }
+        if (r.isEmpty() || !Jobs.busy()) return;
+        col.addView(caption("En vivo"));
+        HorizontalScrollView hs = new HorizontalScrollView(this); hs.setHorizontalScrollBarEnabled(false);
+        LinearLayout row = new LinearLayout(this); hs.addView(row);
+        int s = dp(62);
+        for (int i = 0; i < r.size(); i++) {
+            ImageView iv = new ImageView(this); iv.setScaleType(ImageView.ScaleType.CENTER_CROP); iv.setBackground(round(0xffe6e6ec, 16)); iv.setClipToOutline(true);
+            iv.setAlpha(1f - i * 0.05f); loadThumb(iv, r.get(i), 160);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(s, s); if (i > 0) lp.leftMargin = dp(8); row.addView(iv, lp);
         }
-        TextView info = text("• Lo que ya se leyó nunca se vuelve a leer: si se corta o lo pausas, sigue con lo que falta.\n"
-            + "• Sigue aunque cierres la app o apagues la pantalla.\n"
-            + "• Con el teléfono cargando, el paso 2 sigue solo cada hora.\n"
-            + "• Para que Android no lo corte: Ajustes › Apps › Luma Filtro › Batería › Sin restricciones.", 12.5f, MUTED, false);
-        info.setPadding(0, dp(14), 0, 0); col.addView(info);
+        col.addView(hs);
     }
-    private long estimate(int left) {
-        try { float s = Float.parseFloat(Meaning.speed.split(" ")[0]); return (long) (s * 1000 * left); } catch (Exception e) { return 0; }
+
+    // ---------- one card per job ----------
+    private void job(int j) {
+        boolean run = Jobs.isRunning(j), wait = Jobs.queued().contains(j), needModel = j == Jobs.MEANING && !modelOk();
+        int ok = st.ok[j], all = st.all[j], left = st.left[j], fail = st.fail[j];
+        LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL); card.setPadding(dp(16), dp(16), dp(16), dp(14));
+        card.setBackground(round(CARD, 26)); card.setElevation(dp(1));
+        LinearLayout h = new LinearLayout(this); h.setGravity(Gravity.CENTER_VERTICAL);
+        TextView ic = text(Jobs.ICON[j], 19, 0xffffffff, true); ic.setGravity(Gravity.CENTER);
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, Jobs.COLOR[j]); g.setCornerRadius(dp(13)); ic.setBackground(g);
+        h.addView(ic, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        LinearLayout tt = new LinearLayout(this); tt.setOrientation(LinearLayout.VERTICAL); tt.setPadding(dp(12), 0, dp(8), 0);
+        tt.addView(display(Jobs.NAME[j], 19, FG, 800)); tt.addView(text(Jobs.DESC[j], 12.5f, MUTED, false), lp(-2, -2, 2));
+        h.addView(tt, new LinearLayout.LayoutParams(0, -2, 1));
+        String state = needModel ? "Sin modelo" : run ? "Trabajando" : wait ? "En cola" : left == 0 ? "Al día" : "En pausa";
+        int sc = run ? Jobs.COLOR[j][1] : left == 0 && !needModel ? GREEN : wait ? 0xffff9f0a : MUTED;
+        TextView chip = display(state, 12, sc, 700); chip.setPadding(dp(10), dp(5), dp(10), dp(6)); chip.setBackground(round((sc & 0x00ffffff) | 0x1f000000, 99)); h.addView(chip);
+        card.addView(h);
+
+        if (!needModel) {
+            card.addView(bar(all == 0 ? 1f : ok / (float) all, Jobs.COLOR[j]), lp(-1, dp(8), 14));
+            LinearLayout nums = new LinearLayout(this);
+            num(nums, n(ok), "listas", FG); num(nums, n(left), "en espera", left > 0 ? 0xffff9f0a : MUTED); if (fail > 0) num(nums, n(fail), "fallaron", RED);
+            num(nums, all == 0 ? "—" : (ok * 100 / Math.max(1, all)) + " %", "hecho", Jobs.COLOR[j][1]);
+            card.addView(nums, lp(-1, -2, 12));
+            if (run && Jobs.running == j && Jobs.total > 0) {
+                long per = Jobs.done > 0 ? (System.currentTimeMillis() - Jobs.startedAt) / Jobs.done : 0;
+                card.addView(text("▶ " + n(Jobs.done) + " de " + n(Jobs.total) + (per > 0 ? " · " + String.format(Locale.getDefault(), "%.1f s c/u", per / 1000f) + " · faltan ≈ " + Meaning.left(per * (Jobs.total - Jobs.done)) : ""), 13, Jobs.COLOR[j][1], true), lp(-2, -2, 8));
+            }
+        }
+        LinearLayout btns = new LinearLayout(this);
+        if (needModel) btn(btns, Meaning.downloading ? "Descargando " + (Meaning.got * 100 / Meaning.SIZE) + " %" : "⬇ Descargar modelo (388 MB)", true, j, () -> { if (!Meaning.downloading) Meaning.download(this); });
+        else {
+            if (run || wait) btn(btns, "⏸ Pausar", true, j, () -> { Jobs.pause(j); toast("«" + Jobs.NAME[j] + "» en pausa"); });
+            else btn(btns, left > 0 ? "▶ Faltantes (" + n(left) + ")" : "✓ Al día", left > 0, j, () -> { if (left > 0) Jobs.enqueue(this, j); });
+            btn(btns, "↻ Rehacer todo", false, j, () -> new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Rehacer «" + Jobs.NAME[j] + "»")
+                .setMessage("Borra los resultados de este trabajo y lo vuelve a hacer con las " + n(all) + (j == Jobs.MEANING ? ". Es lento: puede tardar horas." : ".") + " Tus fotos y decisiones no se tocan.")
+                .setPositiveButton("Rehacer", (d, x) -> { Jobs.redo(this, j); toast("Rehaciendo «" + Jobs.NAME[j] + "»"); }).setNegativeButton("Cancelar", null).show());
+            if (fail > 0) btn(btns, "Reintentar " + n(fail), false, j, () -> new Thread(() -> { if (j == Jobs.READ) Ai.retryFailed(this); else Meaning.retryFailed(this); Jobs.enqueue(this, j); }).start());
+        }
+        card.addView(btns, lp(-1, -2, 14));
+        col.addView(card, lp(-1, -2, 12));
     }
-    private void card(LinearLayout g, String what, int ok, int all, int left, int fail, String now) {
-        LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(dp(16), dp(14), dp(16), dp(14));
-        box.addView(text(what, 13, MUTED, false));
-        TextView nb = display(ok + " de " + all + " · " + pct(ok, all), 26, FG, 800); nb.setLetterSpacing(-0.02f); box.addView(nb, lp(-2, -2, 6));
-        ProgressBar pb = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal); pb.setMax(Math.max(1, all)); pb.setProgress(ok);
-        box.addView(pb, lp(-1, dp(14), 6));
-        box.addView(text("✓ Hechas: " + ok + "     ⏳ Faltan: " + left + (fail > 0 ? "     ⚠️ Fallaron: " + fail : ""), 14, FG, false));
-        if (now != null) box.addView(text("▶ " + now, 13.5f, ACC, true));
-        g.addView(box);
+    private View bar(float f, int[] c) {
+        FrameLayout b = new FrameLayout(this); b.setBackground(round(0xffefeef5, 99)); b.setClipToOutline(true);
+        View fill = new View(this); GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, c); g.setCornerRadius(dp(99)); fill.setBackground(g);
+        b.addView(fill, new FrameLayout.LayoutParams(0, -1));
+        b.post(() -> { ViewGroup.LayoutParams p = fill.getLayoutParams(); p.width = Math.round(b.getWidth() * Math.max(0.02f, Math.min(1f, f))); fill.setLayoutParams(p); });
+        return b;
+    }
+    private void num(LinearLayout row, String v, String what, int color) {
+        LinearLayout s = new LinearLayout(this); s.setOrientation(LinearLayout.VERTICAL);
+        s.addView(display(v, 18, color, 800)); s.addView(text(what, 12, MUTED, false));
+        row.addView(s, new LinearLayout.LayoutParams(0, -2, 1));
+    }
+    private void btn(LinearLayout row, String s, boolean primary, int j, Runnable r) {
+        TextView b = display(s, 13.5f, primary ? 0xffffffff : FG, 700); b.setGravity(Gravity.CENTER); b.setSingleLine(true); b.setPadding(dp(12), dp(10), dp(12), dp(11));
+        if (primary) { GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, Jobs.COLOR[j]); g.setCornerRadius(dp(99)); b.setBackground(g); }
+        else b.setBackground(round(0xfff0eff5, 99));
+        press(b, () -> { r.run(); col.postDelayed(this::tick, 700); });
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-2, -2); if (row.getChildCount() > 0) l.leftMargin = dp(8); row.addView(b, l);
+    }
+
+    // ---------- what it found ----------
+    private static final String[][] FOUND = {{Jobs.F_DUP, "⧉", "copias exactas"}, {Jobs.F_MEME, "🗯", "memes, cadenas, saludos"}, {Jobs.F_CAP, "📱", "capturas de pantalla"},
+        {Jobs.F_BLUR, "🌫", "fotos movidas o desenfocadas"}, {Jobs.F_DARK, "🌑", "casi negras"}, {Jobs.F_BURN, "☀️", "casi blancas"},
+        {Jobs.F_DOC, "📄", "recibos y papeles"}, {Jobs.F_FACE, "🙂", "fotos con gente"}};
+    private static final int[] FCOL = {0xff10a36a, 0xffe0479e, 0xffe8365d, 0xff2a7bff, 0xff3a3a46, 0xffff7a1a, 0xff5b4cf0, 0xffaf52de};
+    private void found() {
+        List<Integer> show = new ArrayList<>(); for (int i = 0; i < FOUND.length; i++) if (st.found.containsKey(FOUND[i][0])) show.add(i);
+        if (show.isEmpty()) return;
+        col.addView(caption("Lo que encontré"));
+        LinearLayout row = null;
+        for (int k = 0; k < show.size(); k++) {
+            int i = show.get(k); String key = FOUND[i][0]; List<Media.Item> l = st.found.get(key);
+            if (k % 2 == 0) { row = new LinearLayout(this); col.addView(row, lp(-1, -2, k == 0 ? 0 : 10)); }
+            LinearLayout t = new LinearLayout(this); t.setOrientation(LinearLayout.VERTICAL); t.setPadding(dp(16), dp(14), dp(14), dp(14));
+            GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.BL_TR, new int[]{0xffffffff, 0xffffffff, (FCOL[i] & 0x00ffffff) | 0x30000000}); bg.setCornerRadius(dp(24)); t.setBackground(bg); t.setElevation(dp(1));
+            LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
+            top.addView(display(n(l.size()), 26, FCOL[i], 800), new LinearLayout.LayoutParams(0, -2, 1)); top.addView(text(FOUND[i][1], 20, FG, false));
+            t.addView(top);
+            t.addView(display(key, 16, FG, 800), lp(-2, -2, 4));
+            t.addView(text(FOUND[i][2] + " · " + Media.mb(st.bytes.get(key)), 12, MUTED, false), lp(-2, -2, 2));
+            press(t, () -> open(key, l));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1); if (k % 2 == 1) lp.leftMargin = dp(10); row.addView(t, lp);
+        }
+        if (show.size() % 2 == 1) { LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(0, 1, 1); fl.leftMargin = dp(10); row.addView(new View(this), fl); }
+    }
+    private void open(String title, List<Media.Item> l) {
+        long[] ids = new long[l.size()]; for (int i = 0; i < ids.length; i++) ids[i] = l.get(i).id;
+        startActivity(new Intent(this, AllActivity.class).putExtra("ids", ids).putExtra("title", title));
+    }
+
+    // ---------- recommendations ----------
+    private void tips() {
+        List<Object[]> t = new ArrayList<>();
+        tip(t, Jobs.F_DUP, "Puedes borrar %d duplicados (%s) sin perder nada", "Siempre queda la primera copia.");
+        tip(t, Jobs.F_MEME, "Hay %d memes y cadenas (%s)", "Saludos de buenos días, frases y afiches reenviados.");
+        tip(t, Jobs.F_BLUR, "%d fotos salieron movidas o borrosas (%s)", "Revísalas rápido: casi nunca se guardan.");
+        tip(t, Jobs.F_DARK, "%d fotos casi negras (%s)", "Suelen ser tomas accidentales.");
+        tip(t, Jobs.F_BURN, "%d fotos casi blancas (%s)", "Quemadas o tomadas contra la luz.");
+        tip(t, Jobs.F_CAP, "%d capturas de pantalla (%s)", "Muchas ya no sirven.");
+        if (t.isEmpty()) return;
+        t.sort((a, b) -> Long.compare((long) b[3], (long) a[3]));
+        col.addView(caption("Recomendaciones"));
+        for (int i = 0; i < Math.min(3, t.size()); i++) {
+            Object[] x = t.get(i);
+            LinearLayout c = new LinearLayout(this); c.setGravity(Gravity.CENTER_VERTICAL); c.setPadding(dp(16), dp(14), dp(12), dp(14)); c.setBackground(round(CARD, 22)); c.setElevation(dp(1));
+            LinearLayout tx = new LinearLayout(this); tx.setOrientation(LinearLayout.VERTICAL);
+            tx.addView(display((String) x[1], 15.5f, FG, 700)); tx.addView(text((String) x[2], 12.5f, MUTED, false), lp(-2, -2, 3));
+            c.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
+            TextView b = display("Revisar", 13.5f, 0xffffffff, 800); b.setPadding(dp(14), dp(9), dp(14), dp(10)); b.setBackground(round(0xff111111, 99));
+            @SuppressWarnings("unchecked") List<Media.Item> l = (List<Media.Item>) x[4]; String key = (String) x[0];
+            press(b, () -> open(key, l)); c.addView(b);
+            col.addView(c, lp(-1, -2, i == 0 ? 0 : 10));
+        }
+    }
+    private void tip(List<Object[]> t, String key, String fmt, String sub) {
+        List<Media.Item> l = st.found.get(key); if (l == null || l.size() < 3) return;
+        long by = st.bytes.get(key);
+        t.add(new Object[]{key, String.format(Locale.getDefault(), fmt, l.size(), Media.mb(by)), sub, by, l});
     }
 }

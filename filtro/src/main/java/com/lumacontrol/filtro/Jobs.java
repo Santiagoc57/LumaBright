@@ -1,0 +1,132 @@
+package com.lumacontrol.filtro;
+
+import android.app.*;
+import android.content.*;
+import java.util.*;
+
+/** «Analizar» as Immich-style jobs: each one only processes what it is missing, can be paused, or redone from scratch. */
+class Jobs {
+    static final int READ = 0, DUP = 1, SIMILAR = 2, QUALITY = 3, MEANING = 4, N = 5;
+    static final String[] NAME = {"Leer", "Duplicados", "Similares", "Calidad", "Entender"};
+    static final String[] DESC = {"Texto, caras y etiquetas · ML Kit", "Archivos idénticos reenviados", "Huella visual de fotos casi iguales", "Borrosas, oscuras y quemadas", "Búsqueda por significado · EmbeddingGemma"};
+    static final String[] ICON = {"👁", "⧉", "◐", "✦", "🧠"};
+    static final int[][] COLOR = {{0xff7c5cff, 0xff5b4cf0}, {0xff34d399, 0xff10a36a}, {0xff3ec6ff, 0xff2a7bff}, {0xffffb340, 0xffff7a1a}, {0xffc86bfa, 0xffe0479e}};
+    static final boolean[] PHOTOS = {false, false, true, true, true};
+    static final long[] DEFAULT_MS = {250, 25, 30, 45, 2500};
+
+    static volatile int running = -1, done, total; static volatile boolean stop; static volatile long startedAt;
+    private static final LinkedHashSet<Integer> queue = new LinkedHashSet<>();
+    static final ArrayDeque<Media.Item> recent = new ArrayDeque<>();
+
+    static boolean busy() { return running >= 0 || Meaning.indexing || !queued().isEmpty(); }
+    static synchronized List<Integer> queued() { return new ArrayList<>(queue); }
+    static boolean isRunning(int j) { return running == j || (j == MEANING && Meaning.indexing && running != MEANING); }
+    static long ms(Context c, int j) { return Media.prefs(c).getLong("jobMs" + j, DEFAULT_MS[j]); }
+
+    static boolean applies(int j, Media.Item it) { return !PHOTOS[j] || !it.video; }
+    static boolean isDone(Context c, int j, Media.Item it) {
+        switch (j) {
+            case READ: return Ai.analyzed(c, it);
+            case DUP: return Ai.hasHash(c, it);
+            case SIMILAR: return Similar.has(c, it);
+            case QUALITY: return Ai.hasQuality(c, it);
+            default: return Meaning.has(c, it);
+        }
+    }
+    static boolean isFailed(Context c, int j, Media.Item it) { return j == READ ? Ai.failed(c, it) : j == MEANING && Meaning.failed(c, it); }
+    private static boolean run(Context c, int j, Media.Item it) {
+        switch (j) {
+            case READ: return Ai.analyze(c, it);
+            case DUP: return Ai.dupHash(c, it);
+            case SIMILAR: return Similar.hash(c, it) != null;
+            case QUALITY: return Ai.quality(c, it);
+            default: return Meaning.add(c, it);
+        }
+    }
+    private static void save(Context c, int j) { if (j == SIMILAR) Similar.save(c); else if (j != MEANING) Ai.save(c); }
+
+    /** Queue a job (only what it is missing) and make sure the worker is running. */
+    static void enqueue(Context ctx, int... js) {
+        Context c = ctx.getApplicationContext();
+        synchronized (Jobs.class) { for (int j : js) if (j != MEANING || Meaning.ready(c)) if (running != j) queue.add(j); }
+        if (!queued().isEmpty()) c.startForegroundService(new Intent(c, IndexService.class).putExtra("jobs", true));
+    }
+    static void enqueueAll(Context c) { enqueue(c, READ, DUP, SIMILAR, QUALITY, MEANING); }
+    /** Pause one job (running or waiting). */
+    static void pause(int j) { synchronized (Jobs.class) { queue.remove(j); } if (running == j) stop = true; if (j == MEANING) Meaning.indexing = false; }
+    static void pauseAll() { synchronized (Jobs.class) { queue.clear(); } stop = true; Meaning.indexing = false; }
+    /** «Rehacer todo»: forget this job's results and run it again. */
+    static void redo(Context c, int j) {
+        pause(j);
+        new Thread(() -> {
+            while (running == j) try { Thread.sleep(200); } catch (InterruptedException ignored) {}
+            switch (j) {
+                case READ: Ai.clearFields(c, "f", "t", "L", "l", "k", "w", "x"); break;
+                case DUP: Ai.clearFields(c, "h"); break;
+                case SIMILAR: Similar.clear(c); break;
+                case QUALITY: Ai.clearFields(c, "qb", "qm", "qd", "qo"); break;
+                default: Meaning.clearAll(c);
+            }
+            enqueue(c, j);
+        }).start();
+    }
+
+    /** Worker loop, inside IndexService. */
+    static void work(Context c, NotificationManager nm) {
+        while (true) {
+            int j;
+            synchronized (Jobs.class) { Iterator<Integer> i = queue.iterator(); if (!i.hasNext()) return; j = i.next(); i.remove(); running = j; stop = false; }
+            try {
+                if (j == MEANING) { if (Meaning.indexing) continue; Meaning.indexing = true; Meaning.error = ""; try { Meaning.labels(c); } catch (Throwable e) { Meaning.error = "Modelo: " + e.getMessage(); } }
+                List<Media.Item> todo = new ArrayList<>();
+                for (Media.Item it : Media.pending(c, false)) if (applies(j, it) && !isDone(c, j, it) && !isFailed(c, j, it)) todo.add(it);
+                total = todo.size(); done = 0; startedAt = System.currentTimeMillis();
+                for (Media.Item it : todo) {
+                    if (stop || (j == MEANING && !Meaning.indexing)) break;
+                    run(c, j, it); done++;
+                    synchronized (recent) { recent.addFirst(it); while (recent.size() > 14) recent.removeLast(); }
+                    if (done % 10 == 0 || (j == MEANING && done % 3 == 0)) {
+                        long per = (System.currentTimeMillis() - startedAt) / done;
+                        if (done >= 10) Media.prefs(c).edit().putLong("jobMs" + j, Math.max(1, per)).apply();
+                        if (done % 10 == 0) save(c, j);
+                        nm.notify(12, new Notification.Builder(c, "index").setSmallIcon(R.drawable.ic_filtro).setOngoing(true)
+                            .setContentTitle("Analizando · " + NAME[j]).setContentText(done + " de " + total + " · faltan ≈ " + Meaning.left(per * (total - done)))
+                            .setProgress(total, done, false).setContentIntent(PendingIntent.getActivity(c, 4, new Intent(c, AnalyzeActivity.class), PendingIntent.FLAG_IMMUTABLE)).build());
+                    }
+                }
+            } catch (Throwable e) { Meaning.error = NAME[j] + ": " + e.getMessage(); }
+            finally { save(c, j); if (j == MEANING) Meaning.indexing = false; running = -1; }
+        }
+    }
+
+    /** One pass over the pending items: per-job counts + findings. */
+    static class Stats {
+        int items; int[] ok = new int[N], left = new int[N], fail = new int[N], all = new int[N];
+        final Map<String, List<Media.Item>> found = new LinkedHashMap<>(); final Map<String, Long> bytes = new HashMap<>();
+        void add(String k, Media.Item it) { found.computeIfAbsent(k, x -> new ArrayList<>()).add(it); bytes.merge(k, it.size, Long::sum); }
+    }
+    static final String F_CAP = "Capturas", F_MEME = "Memes y cadenas", F_DUP = "Duplicados", F_DOC = "Documentos", F_FACE = "Con personas", F_BLUR = "Borrosas", F_DARK = "Oscuras", F_BURN = "Quemadas";
+    static Stats stats(Context c) {
+        Stats s = new Stats(); List<Media.Item> l = Media.pending(c, false); s.items = l.size();
+        Map<String, List<Media.Item>> byHash = new HashMap<>();
+        for (Media.Item it : l) {
+            for (int j = 0; j < N; j++) { if (!applies(j, it)) continue; s.all[j]++; if (isDone(c, j, it)) s.ok[j]++; else if (isFailed(c, j, it)) s.fail[j]++; else s.left[j]++; }
+            org.json.JSONObject o = Ai.entry(c, it); if (o == null) continue;
+            String h = o.optString("h"); if (!h.isEmpty()) byHash.computeIfAbsent(h, x -> new ArrayList<>()).add(it);
+            if (o.has("f")) {
+                String w = Ai.why(c, it); boolean cap = Ai.isCapture(c, it);
+                if (cap) s.add(F_CAP, it);
+                if (w.startsWith("Meme") || w.startsWith("Cadena")) s.add(F_MEME, it);
+                if (w.startsWith("Documento")) s.add(F_DOC, it);
+                if (o.optInt("f") > 0) s.add(F_FACE, it);
+                if (o.has("qb") && o.optInt("qb") >= 0 && !cap && o.optString("t").length() < 40) {
+                    if (o.optInt("qb") < 40 && o.optInt("qm") > 30) s.add(F_BLUR, it);
+                    if (o.optInt("qm") < 35 || o.optInt("qd") > 70) s.add(F_DARK, it);
+                    if (o.optInt("qo") > 45) s.add(F_BURN, it);
+                }
+            }
+        }
+        for (List<Media.Item> g : byHash.values()) if (g.size() > 1) { g.sort((a, b) -> Long.compare(a.date, b.date)); for (int i = 1; i < g.size(); i++) s.add(F_DUP, g.get(i)); }
+        return s;
+    }
+}

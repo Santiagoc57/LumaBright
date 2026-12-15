@@ -12,7 +12,7 @@ public class MeaningJob extends JobService {
             .setPeriodic(3600_000L).setPersisted(true).build());
     }
     @Override public boolean onStartJob(JobParameters p) {
-        if (!Meaning.ready(this) || Meaning.indexing) return false;
+        if (!Meaning.ready(this) || Meaning.indexing || Jobs.running >= 0) return false;
         Meaning.indexing = true; Meaning.error = "";
         new Thread(() -> { try { Meaning.runIndex(this); } finally { Meaning.indexing = false; jobFinished(p, false); } }).start();
         return true;

@@ -28,6 +28,20 @@ class Meaning {
     private static synchronized void markFail(Context c, Media.Item it) {
         Set<String> s = new HashSet<>(Media.prefs(c).getStringSet("vecFail", Collections.emptySet())); s.add(it.key()); Media.prefs(c).edit().putStringSet("vecFail", s).apply();
     }
+    /** Jobs: read one photo and append its vector. */
+    static boolean add(Context c, Media.Item it) {
+        if (has(c, it)) return true;
+        float[] v; try { v = image(c, it); } catch (Throwable e) { error = "Modelo: " + e.getMessage(); v = null; }
+        if (v == null) { markFail(c, it); return false; }
+        synchronized (Meaning.class) {
+            try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new FileOutputStream(file(c), true)))) { out.writeUTF(it.key()); for (float f : v) out.writeFloat(f); }
+            catch (IOException e) { error = "Guardar: " + e.getMessage(); return false; }
+            vecs.put(it.key(), v);
+        }
+        if (!error.isEmpty()) error = "";
+        return true;
+    }
+    static synchronized void clearAll(Context c) { load(c); vecs.clear(); file(c).delete(); retryFailed(c); }
     static void retryFailed(Context c) { Media.prefs(c).edit().remove("vecFail").apply(); }
 
     static void download(Context ctx) {
@@ -46,7 +60,7 @@ class Meaning {
                 }
                 if (part.length() != SIZE) throw new IOException("descarga incompleta");
                 part.renameTo(model(c));
-                if (!Indexer.running) index(c); // downloaded: start understanding the photos right away
+                Jobs.enqueue(c, Jobs.MEANING); // downloaded: start understanding the photos right away
             } catch (Exception e) { error = "Descarga: " + e.getMessage(); }
             downloading = false;
         }).start();
@@ -68,8 +82,8 @@ class Meaning {
 
     /** Indexes every photo in the chosen albums that has no vector yet. Resumes where it left off. */
     static void index(Context ctx) {
-        if (indexing || !ready(ctx)) return; indexing = true; error = "";
-        ctx.startForegroundService(new Intent(ctx, IndexService.class));
+        if (indexing || !ready(ctx)) return;
+        Jobs.enqueue(ctx, Jobs.MEANING);
     }
     /** Runs inside IndexService (keeps going with the app closed or the screen off). */
     static void runIndex(Context c) {

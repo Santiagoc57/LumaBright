@@ -83,7 +83,7 @@ public class MainActivity extends Ui {
         FrameLayout hero = new FrameLayout(this); hero.setBackground(heroBg()); hero.setClipToOutline(true); hero.setElevation(dp(8));
         if (Build.VERSION.SDK_INT >= 28) { hero.setOutlineSpotShadowColor(0xffd07cff); hero.setOutlineAmbientShadowColor(0xffd07cff); }
         LinearLayout hc = new LinearLayout(this); hc.setOrientation(LinearLayout.VERTICAL); hc.setPadding(dp(24), dp(24), dp(22), dp(22));
-        boolean busy = Indexer.running || Meaning.indexing || Meaning.downloading;
+        boolean busy = Jobs.busy() || Meaning.downloading;
         TextView lab = display(busy ? "ANALIZANDO…" : "POR REVISAR", 14, 0xffffffff, 800); lab.setLetterSpacing(0.12f); hc.addView(lab);
         TextView big = display("…", 46, 0xffffffff, 800); big.setLetterSpacing(-0.03f); big.setShadowLayer(dp(8), 0, dp(2), 0x55000000); hc.addView(big, lp(-2, -2, 10));
         TextView sub = display(" ", 15, 0xe6ffffff, 500); hc.addView(sub, lp(-2, -2, 4));
@@ -152,7 +152,7 @@ public class MainActivity extends Ui {
                 if (isFinishing()) return;
                 big.setText(n == 0 ? "Todo listo ✓" : String.format(Locale.getDefault(), "%,d", n).replace(',', '.'));
                 sub.setText(n == 0 ? "No queda nada por revisar" : "fotos y videos · " + Media.mb(by));
-                prog.setText(Indexer.running ? "⚡ Paso 1 · " + pct(Indexer.done, Indexer.total) : Meaning.indexing ? "⚡ Paso 2 · " + pct(Meaning.done, Meaning.total) : Meaning.downloading ? "⬇️ Modelo" : pct + " % revisado");
+                prog.setText(Jobs.running >= 0 ? "⚡ " + Jobs.NAME[Jobs.running] + " · " + pct(Jobs.done, Jobs.total) : Meaning.indexing ? "⚡ Entender" : Meaning.downloading ? "⬇️ Modelo" : pct + " % revisado");
                 if (tr > 0) { badge.setText(tr > 99 ? "99+" : String.valueOf(tr)); badge.setVisibility(View.VISIBLE); }
                 recP.setText(withDot(rc + " esta semana", 0xff3ec6ff)); capP.setText(withDot(cp + " por revisar", 0xffff6b8b));
                 months(months, m, grid);
@@ -179,22 +179,6 @@ public class MainActivity extends Ui {
             badge.setVisibility(View.GONE); FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(-2, dp(26), Gravity.TOP | Gravity.END); bl.topMargin = -dp(9); bl.rightMargin = -dp(9); f.addView(badge, bl);
         }
         press(f, r); f.setLayoutParams(new LinearLayout.LayoutParams(dp(54), dp(54))); return f;
-    }
-    private android.graphics.drawable.Drawable heroBg() {
-        GradientDrawable rainbow = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xff1fd1c1, 0xff6ee7b7, 0xfffcd34d, 0xfffb923c, 0xfff472b6, 0xffa855f7, 0xff6366f1});
-        GradientDrawable sides = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xf2000000, 0x22000000, 0x00000000, 0x22000000, 0xf2000000});
-        GradientDrawable down = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0x00000000, 0x33000000, 0xcc000000, 0xff000000});
-        GradientDrawable diag = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xcc000000, 0x00000000, 0x00000000});
-        for (GradientDrawable g : new GradientDrawable[]{rainbow, sides, down, diag}) g.setCornerRadius(dp(36));
-        return new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{rainbow, diag, sides, down});
-    }
-    private void sparkle(FrameLayout f, int gravity, int mx, int my, int sp) {
-        TextView s = text("✦", sp, 0xffffffff, false); s.setAlpha(0.9f);
-        FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(-2, -2, gravity);
-        if ((gravity & Gravity.END) == Gravity.END) l.rightMargin = dp(mx); else l.leftMargin = dp(mx);
-        if ((gravity & Gravity.BOTTOM) == Gravity.BOTTOM) l.bottomMargin = dp(my); else l.topMargin = dp(my);
-        f.addView(s, l);
-        s.animate().alpha(0.35f).setDuration(1400 + mx * 10).withEndAction(() -> s.animate().alpha(0.95f).setDuration(1400).start()).start();
     }
     private void months(LinearLayout box, Map<String, List<Media.Item>> m, boolean grid) {
         box.removeAllViews();
@@ -247,6 +231,7 @@ public class MainActivity extends Ui {
             bg.setStyle(android.graphics.Paint.Style.STROKE); bg.setStrokeWidth(11 * d); bg.setColor(ACC2);
             fg.setStyle(android.graphics.Paint.Style.STROKE); fg.setStrokeWidth(11 * d); fg.setStrokeCap(android.graphics.Paint.Cap.ROUND); fg.setColor(ACC);
             tx.setTextAlign(android.graphics.Paint.Align.CENTER); tx.setTextSize(22 * d); tx.setColor(FG); tx.setTypeface(android.graphics.Typeface.DEFAULT_BOLD); }
+        void now(float f) { v = f; invalidate(); }
         void set(float f) { android.animation.ValueAnimator a = android.animation.ValueAnimator.ofFloat(0, f); a.setDuration(700); a.addUpdateListener(x -> { v = (float) x.getAnimatedValue(); invalidate(); }); a.start(); }
         @Override protected void onDraw(android.graphics.Canvas c) {
             float p = bg.getStrokeWidth() / 2 + 2; android.graphics.RectF r = new android.graphics.RectF(p, p, getWidth() - p, getHeight() - p);

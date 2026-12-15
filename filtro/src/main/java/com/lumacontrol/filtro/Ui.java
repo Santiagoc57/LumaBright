@@ -94,6 +94,22 @@ abstract class Ui extends Activity {
         LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, -2, 1); if (row.getChildCount() > 0) l.leftMargin = dp(12);
         row.addView(t, l); return pl;
     }
+    android.graphics.drawable.Drawable heroBg() {
+        GradientDrawable rainbow = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xff1fd1c1, 0xff6ee7b7, 0xfffcd34d, 0xfffb923c, 0xfff472b6, 0xffa855f7, 0xff6366f1});
+        GradientDrawable sides = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xf2000000, 0x22000000, 0x00000000, 0x22000000, 0xf2000000});
+        GradientDrawable down = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0x00000000, 0x33000000, 0xcc000000, 0xff000000});
+        GradientDrawable diag = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xcc000000, 0x00000000, 0x00000000});
+        for (GradientDrawable g : new GradientDrawable[]{rainbow, sides, down, diag}) g.setCornerRadius(dp(36));
+        return new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{rainbow, diag, sides, down});
+    }
+    void sparkle(FrameLayout f, int gravity, int mx, int my, int sp) {
+        TextView s = text("✦", sp, 0xffffffff, false); s.setAlpha(0.9f);
+        FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(-2, -2, gravity);
+        if ((gravity & Gravity.END) == Gravity.END) l.rightMargin = dp(mx); else l.leftMargin = dp(mx);
+        if ((gravity & Gravity.BOTTOM) == Gravity.BOTTOM) l.bottomMargin = dp(my); else l.topMargin = dp(my);
+        f.addView(s, l);
+        s.animate().alpha(0.35f).setDuration(1400 + mx * 10).withEndAction(() -> s.animate().alpha(0.95f).setDuration(1400).start()).start();
+    }
     void press(View t, Runnable r) {
         t.setOnClickListener(v -> { v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); r.run(); });
         t.setOnTouchListener((v, e) -> { if (e.getAction() == MotionEvent.ACTION_DOWN) v.animate().scaleX(0.96f).scaleY(0.96f).setDuration(80).start(); else if (e.getAction() != MotionEvent.ACTION_MOVE) v.animate().scaleX(1f).scaleY(1f).setDuration(140).start(); return false; });

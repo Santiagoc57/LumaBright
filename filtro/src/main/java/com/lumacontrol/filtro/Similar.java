@@ -19,6 +19,8 @@ class Similar {
     static synchronized void save(Context c) {
         try (FileWriter w = new FileWriter(new File(c.getFilesDir(), "dhash.txt"))) { for (Map.Entry<String, Long> e : cache(c).entrySet()) w.write(e.getKey() + " " + e.getValue() + "\n"); } catch (IOException ignored) {}
     }
+    static boolean has(Context c, Media.Item it) { return cache(c).containsKey(it.key()); }
+    static synchronized void clear(Context c) { cache(c).clear(); save(c); }
     static Long hash(Context c, Media.Item it) {
         Long h = cache(c).get(it.key()); if (h != null) return h;
         Bitmap b = Media.thumb(c, it, 96); if (b == null) return null;

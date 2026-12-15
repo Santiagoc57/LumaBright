@@ -91,6 +91,45 @@ class Ai {
         Verdict v = raw(c, it, seenHashes);
         return Learn.adjust(c, it, v, faces(c, it));
     }
+    static JSONObject entry(Context c, Media.Item it) { return cache(c).optJSONObject(it.key()); }
+    private static synchronized JSONObject ensure(Context c, Media.Item it) {
+        JSONObject o = cache(c).optJSONObject(it.key());
+        if (o == null) { o = new JSONObject(); try { cache(c).put(it.key(), o); } catch (Exception ignored) {} }
+        return o;
+    }
+    /** Remove some fields from every entry («Rehacer todo» of a job). */
+    static synchronized void clearFields(Context c, String... f) {
+        JSONObject a = cache(c); for (Iterator<String> i = a.keys(); i.hasNext(); ) { JSONObject o = a.optJSONObject(i.next()); if (o != null) for (String k : f) o.remove(k); }
+        save(c);
+    }
+    static boolean hasHash(Context c, Media.Item it) { JSONObject o = entry(c, it); return o != null && o.has("h"); }
+    /** Duplicates job: exact fingerprint (size + first 64 KB). */
+    static boolean dupHash(Context c, Media.Item it) {
+        JSONObject o = ensure(c, it); if (o.has("h")) return true;
+        String h = md5(c, it); try { synchronized (Ai.class) { o.put("h", h == null ? "" : h); } } catch (Exception ignored) {}
+        return h != null;
+    }
+    static boolean hasQuality(Context c, Media.Item it) { JSONObject o = entry(c, it); return o != null && o.has("qb"); }
+    /** Quality job: sharpness (Laplacian variance), brightness, % dark and % burnt pixels. */
+    static boolean quality(Context c, Media.Item it) {
+        JSONObject o = ensure(c, it); if (o.has("qb")) return true;
+        Bitmap b = Media.thumb(c, it, 256);
+        try {
+            if (b == null) { synchronized (Ai.class) { o.put("qb", -1); } return false; }
+            if (b.getConfig() == Bitmap.Config.HARDWARE) { Bitmap sw = b.copy(Bitmap.Config.ARGB_8888, false); b.recycle(); b = sw; if (b == null) return false; }
+            int w = b.getWidth(), h = b.getHeight(); int[] px = new int[w * h]; b.getPixels(px, 0, w, 0, 0, w, h);
+            int[] g = new int[w * h]; long sum = 0; int dark = 0, burnt = 0;
+            for (int i = 0; i < px.length; i++) { int p = px[i]; int l = (((p >> 16) & 255) * 3 + ((p >> 8) & 255) * 6 + (p & 255)) / 10; g[i] = l; sum += l; if (l < 25) dark++; if (l > 245) burnt++; }
+            double m = 0, m2 = 0; int n = 0;
+            for (int y = 1; y < h - 1; y++) for (int x = 1; x < w - 1; x++) { int i = y * w + x; int lap = g[i - 1] + g[i + 1] + g[i - w] + g[i + w] - 4 * g[i]; m += lap; m2 += (double) lap * lap; n++; }
+            double var = n == 0 ? 0 : m2 / n - (m / n) * (m / n);
+            synchronized (Ai.class) { o.put("qb", (int) var).put("qm", (int) (sum / px.length)).put("qd", dark * 100 / px.length).put("qo", burnt * 100 / px.length); }
+            return true;
+        } catch (Exception e) { return false; }
+        finally { if (b != null && !b.isRecycled()) b.recycle(); }
+    }
+    /** What a photo is, for «Lo que encontré» (no learning / no model). */
+    static String why(Context c, Media.Item it) { JSONObject o = entry(c, it); return o == null || !o.has("f") ? "" : classify(c, it, o).why; }
     /** Step 1 already done for this item (ML Kit features stored). */
     static boolean analyzed(Context c, Media.Item it) { JSONObject o = cache(c).optJSONObject(it.key()); return o != null && o.has("f"); }
     /** Failed twice (corrupt / unreadable): not retried until «Reintentar». */
