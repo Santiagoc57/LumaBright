@@ -52,9 +52,15 @@ public class GridActivity extends Ui {
         }).start();
     }
 
+    private int lastTotal;
     private void results(int total) {
+        lastTotal = total;
         col.removeAllViews();
-        col.addView(largeTitle("Limpieza"));
+        LinearLayout hr = new LinearLayout(this); hr.setGravity(Gravity.CENTER_VERTICAL);
+        hr.addView(largeTitle("Limpieza"), new LinearLayout.LayoutParams(0, -2, 1));
+        TextView tr = chip("🗑 Papelera", CARD, FG); tr.setElevation(dp(1)); tr.setOnClickListener(v -> startActivity(new Intent(this, AllActivity.class).putExtra("mode", "trash"))); hr.addView(tr);
+        col.addView(hr);
+        col.addView(sizePicker(() -> results(lastTotal)), lp(-2, -2, 12));
         if (trashS.isEmpty() && keepS.isEmpty()) {
             col.addView(text(total == 0 ? "No hay nada pendiente. ¡Todo revisado!" : "En este grupo la IA no está segura de nada: revísalas una por una.", 15, MUTED, false), lp(-1, -2, 12));
         }
@@ -69,7 +75,7 @@ public class GridActivity extends Ui {
         }
         section("Para guardar", keepS, selK, GREEN);
         if (!keepS.isEmpty()) {
-            TextView k = button("Guardar " + selK.size() + " en Google Fotos", GREEN, BG);
+            TextView k = button("Guardar " + selK.size() + " en Google Fotos", GREEN, 0xffffffff);
             k.setOnClickListener(v -> {
                 List<Media.Item> l = new ArrayList<>(); for (Media.Item it : keepS) if (selK.contains(it.key())) l.add(it);
                 k.setText("Guardando…"); k.setEnabled(false);
@@ -77,48 +83,52 @@ public class GridActivity extends Ui {
                     runOnUiThread(() -> { Toast.makeText(this, f + " guardadas en «WhatsApp guardadas»", Toast.LENGTH_SHORT).show(); keepS.removeAll(l); results(total - l.size()); }); }).start();
             });
             col.addView(k, lp(-1, -2, 10));
+            if (selK.size() < keepS.size() && !selK.isEmpty()) {
+                TextView k2 = button("Guardar " + selK.size() + " y mandar " + (keepS.size() - selK.size()) + " a la papelera", CARD, RED);
+                k2.setElevation(dp(1));
+                k2.setOnClickListener(v -> {
+                    List<Media.Item> keep = new ArrayList<>(), rest = new ArrayList<>();
+                    for (Media.Item it : keepS) (selK.contains(it.key()) ? keep : rest).add(it);
+                    new Thread(() -> { for (Media.Item it : keep) Media.keep(this, it); Media.markDone(this, keep, true);
+                        runOnUiThread(() -> { keepS.removeAll(keep); trash(rest, () -> { keepS.removeAll(rest); results(lastTotal - keep.size()); }); }); }).start();
+                });
+                col.addView(k2, lp(-1, -2, 8));
+            }
         }
         if (asked > 0) {
-            TextView a = button("👆 Revisar " + asked + " dudosas una por una", CARD, FG);
+            TextView a = button("👆 Revisar " + asked + " dudosas una por una", CARD, ACC); a.setElevation(dp(1));
             a.setOnClickListener(v -> startActivity(new Intent(this, ReviewActivity.class)));
             col.addView(a, lp(-1, -2, 18));
         }
         if (total > BATCH) {
-            TextView more = button("Analizar las siguientes " + BATCH, CARD, ACC);
+            TextView more = button("Analizar las siguientes " + BATCH, ACC2, ACC);
             more.setOnClickListener(v -> analyse());
             col.addView(more, lp(-1, -2, 10));
         }
-        col.addView(text("Toca una foto para quitarle o ponerle la selección; mantenla presionada para verla en grande.", 12.5f, MUTED, false), lp(-1, -2, 14));
+        col.addView(text("Toca una foto para marcarla o desmarcarla. Mantenla presionada para verla en grande como tarjeta.", 12.5f, MUTED, false), lp(-1, -2, 14));
     }
     private void section(String title, List<Media.Item> list, Set<String> sel, int color) {
         if (list.isEmpty()) return;
-        TextView ht = text(title + "  " + list.size(), 22, FG, true); col.addView(ht, lp(-1, -2, 26)); TextView hs = text(list == trashS ? "Cadenas, memes, capturas y duplicadas" : "Personas, mascotas, paseos y momentos", 14, MUTED, false); col.addView(hs, lp(-1, -2, 2)); TextView spacer = new TextView(this); col.addView(spacer, lp(-1, dp(8), 0));
-        int per = 3, size = (getResources().getDisplayMetrics().widthPixels - dp(32) - dp(2) * (per - 1)) / per;
+        LinearLayout h = new LinearLayout(this); h.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout tt = new LinearLayout(this); tt.setOrientation(LinearLayout.VERTICAL);
+        tt.addView(text(title + "  " + list.size(), 22, FG, true));
+        tt.addView(text(list == trashS ? "Cadenas, memes, capturas y duplicadas" : "Personas, mascotas, paseos y momentos", 14, MUTED, false));
+        h.addView(tt, new LinearLayout.LayoutParams(0, -2, 1));
+        boolean allOn = sel.size() == list.size();
+        TextView t = chip(allOn ? "Desmarcar todo" : "Marcar todo", color == RED ? RED2 : GREEN2, color);
+        t.setOnClickListener(v -> { if (sel.size() == list.size()) sel.clear(); else for (Media.Item it : list) sel.add(it.key()); results(lastTotal); });
+        h.addView(t);
+        col.addView(h, lp(-1, -2, 26));
+        int per = cols(), size = cellSize(per, 16);
         LinearLayout row = null;
         for (int i = 0; i < list.size(); i++) {
-            if (i % per == 0) { row = new LinearLayout(this); col.addView(row, lp(-1, -2, 2)); }
-            Media.Item it = list.get(i);
-            FrameLayout cell = new FrameLayout(this);
-            ImageView iv = new ImageView(this); iv.setScaleType(ImageView.ScaleType.CENTER_CROP); iv.setBackgroundColor(CARD);
-            cell.addView(iv, new FrameLayout.LayoutParams(-1, -1));
-            TextView mark = text("✓", 14, 0xffffffff, true); mark.setGravity(Gravity.CENTER);
-            android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable(); d.setShape(android.graphics.drawable.GradientDrawable.OVAL); d.setColor(ACC); d.setStroke(dp(1.5f), 0xffffffff); mark.setBackground(d);
-            FrameLayout.LayoutParams ml = new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.TOP | Gravity.END); ml.topMargin = ml.rightMargin = dp(5);
-            cell.addView(mark, ml);
-            if (it.video) { TextView pv = text("▶", 18, 0xffffffff, true); cell.addView(pv, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER)); }
-            Runnable paint = () -> { boolean on = sel.contains(it.key()); mark.setVisibility(on ? View.VISIBLE : View.INVISIBLE); iv.setAlpha(on ? 1f : 0.4f); };
-            paint.run();
-            cell.setOnClickListener(v -> { if (!sel.remove(it.key())) sel.add(it.key()); paint.run(); refreshButtons(); });
-            cell.setOnLongClickListener(v -> {
-                Toast.makeText(this, why.containsKey(it.key()) ? why.get(it.key()) : "", Toast.LENGTH_SHORT).show();
-                openViewer(it);
-                return true;
-            });
-            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(size, size); if (i % per > 0) cl.leftMargin = dp(2);
+            if (i % per == 0) { row = new LinearLayout(this); col.addView(row, lp(-1, -2, i == 0 ? 12 : 4)); }
+            FrameLayout cell = cell(list.get(i), size, sel, null);
+            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(size, size); if (i % per > 0) cl.leftMargin = dp(4);
             row.addView(cell, cl);
-            new Thread(() -> { Bitmap b = Media.thumb(this, it, 300); if (b != null) runOnUiThread(() -> iv.setImageBitmap(b)); }).start();
         }
     }
+    @Override void onSelection() { refreshButtons(); }
     private void refreshButtons() {
         for (int i = 0; i < col.getChildCount(); i++) {
             View v = col.getChildAt(i);

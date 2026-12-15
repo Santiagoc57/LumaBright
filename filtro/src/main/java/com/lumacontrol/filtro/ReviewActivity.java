@@ -20,22 +20,22 @@ public class ReviewActivity extends Ui {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
-        FrameLayout root = new FrameLayout(this); root.setBackgroundColor(0xff000000);
+        FrameLayout root = new FrameLayout(this); root.setBackgroundColor(BG);
         stage = new FrameLayout(this);
-        img = new ImageView(this); img.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        stage.addView(img, new FrameLayout.LayoutParams(-1, -1));
-        play = text("▶", 54, 0xffffffff, true); play.setGravity(Gravity.CENTER); play.setVisibility(View.GONE);
+        img = new ImageView(this); img.setScaleType(ImageView.ScaleType.CENTER_CROP); img.setBackground(round(0xff15151c, 32)); img.setClipToOutline(true); img.setElevation(dp(10));
+        FrameLayout.LayoutParams il = new FrameLayout.LayoutParams(-1, -1); il.setMargins(dp(18), dp(150), dp(18), dp(130)); stage.addView(img, il);
+        play = text("▶", 54, 0xffffffff, true); play.setElevation(dp(12)); play.setGravity(Gravity.CENTER); play.setVisibility(View.GONE);
         stage.addView(play, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         root.addView(stage, new FrameLayout.LayoutParams(-1, -1));
-        LinearLayout top = new LinearLayout(this); top.setOrientation(LinearLayout.VERTICAL); top.setPadding(dp(16), dp(36), dp(16), dp(10)); top.setBackgroundColor(0x99000000);
-        counter = text("", 14, MUTED, false); top.addView(counter);
+        LinearLayout top = new LinearLayout(this); top.setOrientation(LinearLayout.VERTICAL); top.setPadding(dp(16), dp(36), dp(16), dp(10)); 
+        counter = text("", 14, MUTED, false); top.addView(largeTitle("Revisar")); top.addView(counter);
         hint = text("", 15, FG, true); hint.setPadding(dp(12), dp(6), dp(12), dp(6)); top.addView(hint, lp(-2, -2, 6));
-        info = text("", 12, MUTED, false); top.addView(info, lp(-2, -2, 4));
+        info = text("", 13, MUTED, false); top.addView(info, lp(-2, -2, 4));
         root.addView(top, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
-        LinearLayout bar = new LinearLayout(this); bar.setGravity(Gravity.CENTER); bar.setPadding(0, dp(12), 0, dp(30)); bar.setBackgroundColor(0x99000000);
+        LinearLayout bar = new LinearLayout(this); bar.setGravity(Gravity.CENTER); bar.setPadding(0, dp(12), 0, dp(30)); 
         bar.addView(circle("🗑", RED, () -> act(-1)));
-        bar.addView(circle("↩", 0xff2c2c2e, this::undo));
-        bar.addView(circle("⏭", 0xff2c2c2e, () -> act(0)));
+        bar.addView(circle("↩", CARD, this::undo));
+        bar.addView(circle("⏭", CARD, () -> act(0)));
         bar.addView(circle("✓", GREEN, () -> act(1)));
         root.addView(bar, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         setContentView(root);
@@ -45,7 +45,7 @@ public class ReviewActivity extends Ui {
         new Thread(() -> { List<Media.Item> l = Media.pending(this, oldest); runOnUiThread(() -> { items = l; show(); }); }).start();
     }
     private View circle(String g, int color, Runnable r) {
-        TextView t = text(g, 24, 0xffffffff, true); t.setGravity(Gravity.CENTER);
+        TextView t = text(g, 24, color == CARD ? FG : 0xffffffff, true); t.setGravity(Gravity.CENTER); t.setElevation(dp(4));
         android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable(); d.setShape(android.graphics.drawable.GradientDrawable.OVAL); d.setColor(color); t.setBackground(d);
         t.setOnClickListener(v -> { v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); r.run(); });
         LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(dp(62), dp(62)); l.leftMargin = l.rightMargin = dp(10); t.setLayoutParams(l); return t;
@@ -57,7 +57,7 @@ public class ReviewActivity extends Ui {
         info.setText(new SimpleDateFormat("EEE d MMM yyyy · h:mm a", new Locale("es")).format(new Date(it.date)) + " · " + Media.mb(it.size).replace(" MB", " MB").replace("0 MB", "<1 MB")
             + (it.path.contains("Video") ? " · video" : ""));
         play.setVisibility(it.video ? View.VISIBLE : View.GONE);
-        hint.setText("✨ Analizando…"); hint.setBackground(round(0x55ffffff, 14));
+        hint.setText("✨ Analizando…"); hint.setTextColor(ACC); hint.setBackground(round(ACC2, 99));
         img.setImageBitmap(null);
         final int my = idx;
         new Thread(() -> {
@@ -67,7 +67,7 @@ public class ReviewActivity extends Ui {
             runOnUiThread(() -> {
                 if (my != idx) return;
                 hint.setText((v.kind == Ai.KEEP ? "✨ Guardar · " : v.kind == Ai.TRASH ? "✨ Basura · " : "✨ Tú decides · ") + v.why);
-                hint.setBackground(round(v.kind == Ai.KEEP ? 0xcc1e7a43 : v.kind == Ai.TRASH ? 0xcc8a2b2b : 0x66ffffff, 14));
+                hint.setTextColor(v.kind == Ai.KEEP ? GREEN : v.kind == Ai.TRASH ? RED : FG); hint.setBackground(round(v.kind == Ai.KEEP ? GREEN2 : v.kind == Ai.TRASH ? RED2 : 0xffe9e8f2, 99));
             });
         }).start();
     }
@@ -112,7 +112,7 @@ public class ReviewActivity extends Ui {
                         float dx = e.getRawX() - sx, dy = e.getRawY() - sy;
                         if (Math.abs(dx) > dp(8) || Math.abs(dy) > dp(8)) moved = true;
                         img.setTranslationX(dx); img.setTranslationY(Math.min(0, dy)); img.setRotation(dx / 40f);
-                        stage.setBackgroundColor(dx > dp(60) ? 0x3325d366 : dx < -dp(60) ? 0x33ff5a5a : dy < -dp(80) ? 0x335ec8ff : 0);
+                        stage.setBackgroundColor(dx > dp(60) ? 0x3317a663 : dx < -dp(60) ? 0x33e5484d : dy < -dp(80) ? 0x335b4cf0 : 0);
                         return true;
                     }
                     case MotionEvent.ACTION_UP: {

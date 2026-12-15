@@ -30,39 +30,58 @@ public class MainActivity extends Ui {
     private void build() {
         col.removeAllViews();
         SharedPreferences p = Media.prefs(this);
-        col.addView(largeTitle("Filtro"));
-        TextView sub = text("Contando lo que llegó por WhatsApp…", 15, MUTED, false); sub.setPadding(0, dp(2), 0, 0); col.addView(sub);
-        // Summary card
-        LinearLayout hero = new LinearLayout(this); hero.setOrientation(LinearLayout.VERTICAL); hero.setBackground(round(CARD, 16)); hero.setPadding(dp(18), dp(16), dp(18), dp(18));
-        TextView big = text("–", 44, FG, true); hero.addView(big);
-        TextView what = text("por revisar", 15, MUTED, false); hero.addView(what);
-        LinearLayout st = new LinearLayout(this); st.setPadding(0, dp(14), 0, 0);
-        stat(st, String.valueOf(p.getInt("kept", 0)), "guardadas", GREEN); stat(st, String.valueOf(p.getInt("trashed", 0)), "a la papelera", RED); stat(st, Media.mb(p.getLong("freed", 0)), "liberados", ACC);
-        hero.addView(st);
+        LinearLayout hr = new LinearLayout(this); hr.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout ht = new LinearLayout(this); ht.setOrientation(LinearLayout.VERTICAL);
+        ht.addView(text("LUMA", 12, ACC, true)); ht.addView(largeTitle("Filtro"));
+        hr.addView(ht, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView trashBtn = chip("🗑  Papelera", CARD, FG); trashBtn.setElevation(dp(1));
+        trashBtn.setOnClickListener(v -> startActivity(new Intent(this, AllActivity.class).putExtra("mode", "trash"))); hr.addView(trashBtn);
+        col.addView(hr);
+        TextView sub = text("Lo que llegó por WhatsApp", 15, MUTED, false); col.addView(sub);
+
+        // Hero: progress ring + numbers (like PhotoClean's stats panel)
+        LinearLayout hero = new LinearLayout(this); hero.setGravity(Gravity.CENTER_VERTICAL); hero.setBackground(round(CARD, 28)); hero.setElevation(dp(2)); hero.setPadding(dp(20), dp(20), dp(20), dp(20));
+        Ring ring = new Ring(this); hero.addView(ring, new LinearLayout.LayoutParams(dp(104), dp(104)));
+        LinearLayout hn = new LinearLayout(this); hn.setOrientation(LinearLayout.VERTICAL); hn.setPadding(dp(18), 0, 0, 0);
+        TextView big = text("–", 36, FG, true); big.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)); hn.addView(big);
+        TextView what = text("por revisar", 14, MUTED, false); hn.addView(what);
+        TextView freed = text(Media.mb(p.getLong("freed", 0)) + " liberados", 14, ACC, true); freed.setPadding(dp(10), dp(4), dp(10), dp(4)); freed.setBackground(round(ACC2, 99));
+        hn.addView(freed, lp(-2, -2, 10));
+        hero.addView(hn, new LinearLayout.LayoutParams(0, -2, 1));
         col.addView(hero, lp(-1, -2, 18));
+        LinearLayout st = new LinearLayout(this);
+        stat(st, String.valueOf(p.getInt("kept", 0)), "guardadas", GREEN, GREEN2); stat(st, String.valueOf(p.getInt("trashed", 0)), "a la papelera", RED, RED2);
+        TextView trashCount = stat(st, "…", "en papelera", FG, 0xffe9e8f2);
+        col.addView(st, lp(-1, -2, 10));
+        TextView t1 = new TextView(this), t2 = new TextView(this), t3 = new TextView(this);
         new Thread(() -> {
             List<Media.Item> pend = Media.pending(this, false);
-            long bytes = 0; int vids = 0; for (Media.Item it : pend) { bytes += it.size; if (it.video) vids++; }
-            int n = pend.size(), v = vids; long by = bytes;
+            long bytes = 0; int vids = 0, big2 = 0; for (Media.Item it : pend) { bytes += it.size; if (it.video) vids++; if (it.size > 2_000_000) big2++; }
+            int n = pend.size(), v = vids, bg = big2; long by = bytes;
+            int tr = Media.trashed(this).size();
+            int done = Media.done(this).size();
             runOnUiThread(() -> {
                 big.setText(String.format(Locale.getDefault(), "%,d", n).replace(',', '.'));
-                what.setText(n == 0 ? "Todo revisado ✓" : "por revisar · " + (n - v) + " fotos" + (v > 0 ? ", " + v + " videos" : "") + " · " + Media.mb(by));
-                sub.setText("Lo que llegó por WhatsApp");
+                what.setText(n == 0 ? "Todo revisado ✓" : "por revisar · " + Media.mb(by));
+                ring.set(done + n == 0 ? 1f : done / (float) (done + n));
+                trashCount.setText(String.valueOf(tr));
+                t1.setText(n + " fotos y videos"); t2.setText(v + " videos · " + bg + " pesadas"); t3.setText(tr + " recuperables");
             });
         }).start();
 
-        TextView ai = button("✨  Limpieza rápida con IA", ACC, 0xffffffff);
-        ai.setOnClickListener(v -> startActivity(new Intent(this, GridActivity.class)));
-        col.addView(ai, lp(-1, -2, 16));
-        TextView one = button("Revisar una por una", CARD, ACC);
-        one.setOnClickListener(v -> startActivity(new Intent(this, ReviewActivity.class)));
-        col.addView(one, lp(-1, -2, 10));
+        // Tiles
+        LinearLayout r1 = new LinearLayout(this), r2 = new LinearLayout(this);
+        tile(r1, "✨", "Limpieza con IA", "La IA separa guardar y basura", ACC, true, null, () -> startActivity(new Intent(this, GridActivity.class)));
+        tile(r1, "👆", "Una por una", "Desliza → guardar, ← basura", 0xffff9f0a, false, null, () -> startActivity(new Intent(this, ReviewActivity.class)));
+        tile(r2, "▦", "Ver todas", "Miniaturas, filtros y tamaño", 0xff0a84ff, false, t2, () -> startActivity(new Intent(this, AllActivity.class)));
+        tile(r2, "🗑", "Papelera", "Restaura o borra del todo", RED, false, t3, () -> startActivity(new Intent(this, AllActivity.class).putExtra("mode", "trash")));
+        col.addView(r1, lp(-1, -2, 18)); col.addView(r2, lp(-1, -2, 10));
 
         albums(p);
         col.addView(caption("Revisión"));
         LinearLayout g1 = group();
         boolean old = p.getBoolean("oldest", false);
-        row(g1, "↕", 0xff5e5ce6, "Orden", old ? "Más viejas primero" : "Más nuevas primero", () -> { p.edit().putBoolean("oldest", !old).apply(); build(); });
+        row(g1, "↕", ACC, "Orden", old ? "Más viejas primero" : "Más nuevas primero", () -> { p.edit().putBoolean("oldest", !old).apply(); build(); });
         boolean daily = p.getBoolean("daily", true);
         row(g1, "🔔", 0xffff9f0a, "Aviso cada noche", daily ? "9:00 p. m." : "Apagado", () -> { p.edit().putBoolean("daily", !daily).apply(); Daily.schedule(this); build(); });
         col.addView(g1);
@@ -107,10 +126,10 @@ public class MainActivity extends Ui {
             l.sort((a, b) -> a.getKey().equals(Media.NO_CHAT) ? 1 : b.getKey().equals(Media.NO_CHAT) ? -1 : b.getValue() - a.getValue());
             runOnUiThread(() -> {
                 g.removeAllViews();
-                row(g, sel.isEmpty() ? "✓" : " ", sel.isEmpty() ? ACC : 0xff3a3a3c, "Todos los chats", null, () -> { p.edit().remove("albums").apply(); build(); });
+                row(g, sel.isEmpty() ? "✓" : " ", sel.isEmpty() ? ACC : 0xffd9d8e3, "Todos los chats", null, () -> { p.edit().remove("albums").apply(); build(); });
                 for (Map.Entry<String, Integer> e : l) {
-                    String chat = e.getKey(); boolean on = sel.contains(chat);
-                    row(g, on ? "✓" : " ", on ? ACC : 0xff3a3a3c, chat, String.valueOf(e.getValue()), () -> {
+                    String chat = e.getKey(); if (chat.equals(Media.NO_CHAT)) continue; boolean on = sel.contains(chat);
+                    row(g, on ? "✓" : " ", on ? ACC : 0xffd9d8e3, chat, String.valueOf(e.getValue()), () -> {
                         Set<String> s2 = Media.albums(this); if (!s2.remove(chat)) s2.add(chat); p.edit().putStringSet("albums", s2).apply(); build(); });
                 }
             });
@@ -118,10 +137,38 @@ public class MainActivity extends Ui {
         TextView t = text("Elige uno o varios (tu novia, un amigo, un grupo…): la limpieza y la revisión mostrarán solo esos.", 13, MUTED, false);
         t.setPadding(dp(16), dp(7), dp(16), 0); col.addView(t);
     }
-    private void stat(LinearLayout row, String big, String small, int color) {
-        LinearLayout s = new LinearLayout(this); s.setOrientation(LinearLayout.VERTICAL);
-        s.addView(text(big, 20, color, true)); s.addView(text(small, 12.5f, MUTED, false));
-        row.addView(s, new LinearLayout.LayoutParams(0, -2, 1));
+    private TextView stat(LinearLayout row, String big, String small, int color, int bg) {
+        LinearLayout s = new LinearLayout(this); s.setOrientation(LinearLayout.VERTICAL); s.setBackground(round(bg, 20)); s.setPadding(dp(14), dp(12), dp(10), dp(12));
+        TextView b = text(big, 20, color, true); s.addView(b); s.addView(text(small, 12.5f, MUTED, false));
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, -2, 1); if (row.getChildCount() > 0) l.leftMargin = dp(8);
+        row.addView(s, l); return b;
+    }
+    private void tile(LinearLayout row, String icon, String title, String desc, int color, boolean filled, TextView extra, Runnable r) {
+        LinearLayout t = new LinearLayout(this); t.setOrientation(LinearLayout.VERTICAL); t.setPadding(dp(16), dp(16), dp(14), dp(16));
+        t.setBackground(round(filled ? color : CARD, 26)); t.setElevation(dp(filled ? 4 : 1)); t.setMinimumHeight(dp(140));
+        TextView ic = text(icon, 20, 0xffffffff, true); ic.setGravity(Gravity.CENTER); ic.setBackground(round(filled ? 0x33ffffff : color, 14));
+        t.addView(ic, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        TextView ti = text(title, 17, filled ? 0xffffffff : FG, true); t.addView(ti, lp(-2, -2, 14));
+        t.addView(text(desc, 12.5f, filled ? 0xddffffff : MUTED, false));
+        if (extra != null) { extra.setTextSize(12.5f); extra.setTextColor(color); extra.setTypeface(android.graphics.Typeface.create("sans-serif-medium", 0)); t.addView(extra, lp(-2, -2, 4)); }
+        t.setOnClickListener(v -> r.run());
+        t.setOnTouchListener((v, e) -> { if (e.getAction() == MotionEvent.ACTION_DOWN) v.animate().scaleX(0.97f).scaleY(0.97f).setDuration(80).start(); else if (e.getAction() != MotionEvent.ACTION_MOVE) v.animate().scaleX(1f).scaleY(1f).setDuration(120).start(); return false; });
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, -2, 1); if (row.getChildCount() > 0) l.leftMargin = dp(10);
+        row.addView(t, l);
+    }
+    /** Progress ring: how much of WhatsApp's media you already reviewed. */
+    static class Ring extends View {
+        float v; final android.graphics.Paint bg = new android.graphics.Paint(1), fg = new android.graphics.Paint(1), tx = new android.graphics.Paint(1);
+        Ring(android.content.Context c) { super(c); float d = c.getResources().getDisplayMetrics().density;
+            bg.setStyle(android.graphics.Paint.Style.STROKE); bg.setStrokeWidth(11 * d); bg.setColor(ACC2);
+            fg.setStyle(android.graphics.Paint.Style.STROKE); fg.setStrokeWidth(11 * d); fg.setStrokeCap(android.graphics.Paint.Cap.ROUND); fg.setColor(ACC);
+            tx.setTextAlign(android.graphics.Paint.Align.CENTER); tx.setTextSize(22 * d); tx.setColor(FG); tx.setTypeface(android.graphics.Typeface.DEFAULT_BOLD); }
+        void set(float f) { android.animation.ValueAnimator a = android.animation.ValueAnimator.ofFloat(0, f); a.setDuration(700); a.addUpdateListener(x -> { v = (float) x.getAnimatedValue(); invalidate(); }); a.start(); }
+        @Override protected void onDraw(android.graphics.Canvas c) {
+            float p = bg.getStrokeWidth() / 2 + 2; android.graphics.RectF r = new android.graphics.RectF(p, p, getWidth() - p, getHeight() - p);
+            c.drawArc(r, 0, 360, false, bg); c.drawArc(r, -90, 360 * v, false, fg);
+            c.drawText(Math.round(v * 100) + "%", getWidth() / 2f, getHeight() / 2f - (tx.descent() + tx.ascent()) / 2, tx);
+        }
     }
     private void edit(String title, String msg, String value, boolean secret, boolean multi, java.util.function.Consumer<String> done) {
         EditText e = new EditText(this); e.setText(value); e.setTextColor(FG);

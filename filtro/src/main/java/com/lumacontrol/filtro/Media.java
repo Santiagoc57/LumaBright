@@ -14,7 +14,7 @@ import java.util.*;
 class Media {
     static final String KEEP_DIR = "Pictures/WhatsApp guardadas";
     static class Item {
-        long id; Uri uri; boolean video; long size, date; String name, path, chat;
+        long id; Uri uri; boolean video; long size, date; String name, path, chat; long expires;
         String key() { return String.valueOf(id); }
     }
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("filtro", Context.MODE_PRIVATE); }
@@ -46,6 +46,27 @@ class Media {
                 Item it = new Item(); it.id = k.getLong(0); it.video = k.getInt(1) == 3; it.size = k.getLong(2); it.date = k.getLong(3) * 1000; it.name = k.getString(4); it.path = k.getString(5);
                 if (done.contains(it.key())) continue;
                 String ch = Senders.chatFor(c, it.date); it.chat = ch == null ? NO_CHAT : ch;
+                it.uri = ContentUris.withAppendedId(it.video ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : MediaStore.Images.Media.EXTERNAL_CONTENT_URI, it.id);
+                out.add(it);
+            }
+        } catch (Exception ignored) {}
+        return out;
+    }
+
+    /** WhatsApp media currently in the system trash (recoverable). */
+    static List<Item> trashed(Context c) {
+        List<Item> out = new ArrayList<>();
+        android.os.Bundle q = new android.os.Bundle();
+        q.putString(ContentResolver.QUERY_ARG_SQL_SELECTION, MediaStore.Files.FileColumns.RELATIVE_PATH + " LIKE ? AND " + MediaStore.Files.FileColumns.MEDIA_TYPE + " IN (1,3)");
+        q.putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, new String[]{"Android/media/com.whatsapp/WhatsApp/Media/%"});
+        q.putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_ONLY);
+        q.putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, MediaStore.Files.FileColumns.DATE_EXPIRES + " ASC");
+        String[] cols = {MediaStore.Files.FileColumns._ID, MediaStore.Files.FileColumns.MEDIA_TYPE, MediaStore.Files.FileColumns.SIZE,
+            MediaStore.Files.FileColumns.DATE_ADDED, MediaStore.Files.FileColumns.DISPLAY_NAME, MediaStore.Files.FileColumns.RELATIVE_PATH, MediaStore.Files.FileColumns.DATE_EXPIRES};
+        try (Cursor k = c.getContentResolver().query(MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL), cols, q, null)) {
+            if (k != null) while (k.moveToNext()) {
+                Item it = new Item(); it.id = k.getLong(0); it.video = k.getInt(1) == 3; it.size = k.getLong(2); it.date = k.getLong(3) * 1000; it.name = k.getString(4); it.path = k.getString(5);
+                it.expires = k.getLong(6) * 1000;
                 it.uri = ContentUris.withAppendedId(it.video ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : MediaStore.Images.Media.EXTERNAL_CONTENT_URI, it.id);
                 out.add(it);
             }

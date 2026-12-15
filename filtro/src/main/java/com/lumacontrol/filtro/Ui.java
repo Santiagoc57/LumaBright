@@ -12,7 +12,8 @@ import java.util.*;
 
 /** Shared look and the "move to trash" flow (one system confirmation for the whole batch; recoverable for 30 days). */
 abstract class Ui extends Activity {
-    static final int BG = 0xff000000, CARD = 0xff1c1c1e, SEP = 0xff38383a, FG = 0xffffffff, MUTED = 0xff8e8e93, ACC = 0xff0a84ff, GREEN = 0xff30d158, RED = 0xffff453a;
+    static final int BG = 0xfff4f4fa, CARD = 0xffffffff, SEP = 0xffe8e8ef, FG = 0xff1b1b23, MUTED = 0xff70707c, ACC = 0xff5b4cf0, ACC2 = 0xffece9ff, GREEN = 0xff17a663, GREEN2 = 0xffdcf5e8, RED = 0xffe5484d, RED2 = 0xffffe4e4;
+    static final int REQ_RESTORE = 42, REQ_PURGE = 43;
     static final int REQ_TRASH = 41;
     int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
     TextView text(CharSequence s, float sp, int color, boolean bold) {
@@ -21,7 +22,7 @@ abstract class Ui extends Activity {
     }
     GradientDrawable round(int c, float r) { GradientDrawable g = new GradientDrawable(); g.setColor(c); g.setCornerRadius(dp(r)); return g; }
     TextView button(String s, int bg, int fg) {
-        TextView b = text(s, 17, fg, true); b.setGravity(Gravity.CENTER); b.setPadding(dp(16), dp(15), dp(16), dp(15)); b.setBackground(round(bg, 14));
+        TextView b = text(s, 17, fg, true); b.setGravity(Gravity.CENTER); b.setPadding(dp(16), dp(15), dp(16), dp(15)); b.setBackground(round(bg, 28));
         b.setOnTouchListener((v, e) -> { if (e.getAction() == MotionEvent.ACTION_DOWN) v.setAlpha(0.6f); else if (e.getAction() != MotionEvent.ACTION_MOVE) v.setAlpha(1f); return false; });
         return b;
     }
@@ -32,20 +33,109 @@ abstract class Ui extends Activity {
     /** iOS section caption above a grouped list. */
     TextView caption(String s) { TextView t = text(s.toUpperCase(new Locale("es")), 13, MUTED, false); t.setPadding(dp(16), dp(26), dp(16), dp(7)); return t; }
     /** iOS inset grouped list; add rows with {@link #row}. */
-    LinearLayout group() { LinearLayout g = new LinearLayout(this); g.setOrientation(LinearLayout.VERTICAL); g.setBackground(round(CARD, 12)); return g; }
+    LinearLayout group() { LinearLayout g = new LinearLayout(this); g.setOrientation(LinearLayout.VERTICAL); g.setBackground(round(CARD, 24)); g.setElevation(dp(1)); g.setClipToOutline(true); return g; }
     View row(LinearLayout g, String icon, int iconBg, String title, String value, Runnable r) {
         if (g.getChildCount() > 0) { View sep = new View(this); sep.setBackgroundColor(SEP); LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-1, 1); l.leftMargin = dp(icon == null ? 16 : 58); g.addView(sep, l); }
         LinearLayout r0 = new LinearLayout(this); r0.setGravity(Gravity.CENTER_VERTICAL); r0.setPadding(dp(16), dp(11), dp(14), dp(11)); r0.setMinimumHeight(dp(48));
-        if (icon != null) { TextView ic = text(icon, 15, FG, false); ic.setGravity(Gravity.CENTER); ic.setBackground(round(iconBg, 7));
-            LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(dp(29), dp(29)); il.rightMargin = dp(13); r0.addView(ic, il); }
+        if (icon != null) { TextView ic = text(icon, 15, 0xffffffff, true); ic.setGravity(Gravity.CENTER); ic.setBackground(round(iconBg, 7));
+            ic.setBackground(round(iconBg, 10)); LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(dp(32), dp(32)); il.rightMargin = dp(13); r0.addView(ic, il); }
         r0.addView(text(title, 17, FG, false), new LinearLayout.LayoutParams(0, -2, 1));
         if (value != null) { TextView v = text(value, 17, MUTED, false); v.setSingleLine(true); v.setEllipsize(android.text.TextUtils.TruncateAt.END); v.setMaxWidth(dp(170)); r0.addView(v); }
-        if (r != null) { r0.addView(text("  ›", 20, 0xff5a5a5e, false)); r0.setOnClickListener(x -> r.run());
-            r0.setOnTouchListener((x, e) -> { if (e.getAction() == MotionEvent.ACTION_DOWN) x.setBackgroundColor(0xff2c2c2e); else if (e.getAction() != MotionEvent.ACTION_MOVE) x.setBackground(null); return false; }); }
+        if (r != null) { r0.addView(text("  ›", 20, 0xffc4c4cc, false)); r0.setOnClickListener(x -> r.run());
+            r0.setOnTouchListener((x, e) -> { if (e.getAction() == MotionEvent.ACTION_DOWN) x.setBackgroundColor(0xfff0eff6); else if (e.getAction() != MotionEvent.ACTION_MOVE) x.setBackground(null); return false; }); }
         g.addView(r0); return r0;
     }
     void openViewer(Media.Item it) {
         startActivity(new Intent(this, ViewerActivity.class).putExtra("uri", it.uri.toString()).putExtra("video", it.video));
+    }
+
+    // ---------- thumbnails, cells, hold-to-peek ----------
+    static final android.util.LruCache<String, android.graphics.Bitmap> THUMBS = new android.util.LruCache<String, android.graphics.Bitmap>((int) (Runtime.getRuntime().maxMemory() / 6)) {
+        @Override protected int sizeOf(String k, android.graphics.Bitmap b) { return b.getByteCount(); } };
+    static final java.util.concurrent.ExecutorService POOL = java.util.concurrent.Executors.newFixedThreadPool(4);
+    void loadThumb(ImageView iv, Media.Item it, int px) {
+        String k = it.key() + "@" + (px > 400 ? 2 : 1); iv.setTag(k);
+        android.graphics.Bitmap b = THUMBS.get(k); if (b != null) { iv.setImageBitmap(b); return; }
+        iv.setImageDrawable(null);
+        POOL.execute(() -> { android.graphics.Bitmap bm = Media.thumb(this, it, px > 400 ? 720 : 360); if (bm == null) return; THUMBS.put(k, bm);
+            runOnUiThread(() -> { if (k.equals(iv.getTag())) { iv.setImageBitmap(bm); iv.setAlpha(0f); iv.animate().alpha(1f).setDuration(120).start(); } }); });
+    }
+    int cols() { return Media.prefs(this).getInt("cols", 3); }
+    int cellSize(int cols, int sidePad) { return (getResources().getDisplayMetrics().widthPixels - dp(sidePad) * 2 - dp(4) * (cols - 1)) / cols; }
+    /** Square thumbnail with Material check. sel == null → no selection. Hold → big preview while pressed. */
+    FrameLayout cell(Media.Item it, int size, Set<String> sel, Runnable onTap) {
+        FrameLayout cell = new FrameLayout(this);
+        cell.setBackground(round(0xffe4e4ec, size > dp(150) ? 20 : 12)); cell.setClipToOutline(true);
+        ImageView iv = new ImageView(this); iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        cell.addView(iv, new FrameLayout.LayoutParams(-1, -1));
+        loadThumb(iv, it, size);
+        if (it.video) { TextView pv = text("▶", 12, 0xffffffff, true); pv.setPadding(dp(7), dp(2), dp(7), dp(2)); pv.setBackground(round(0x88000000, 99));
+            FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START); l.leftMargin = l.bottomMargin = dp(6); cell.addView(pv, l); }
+        if (sel != null) {
+            TextView mark = text("", 13, 0xffffffff, true); mark.setGravity(Gravity.CENTER);
+            FrameLayout.LayoutParams ml = new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.TOP | Gravity.END); ml.topMargin = ml.rightMargin = dp(6);
+            cell.addView(mark, ml);
+            Runnable paint = () -> { boolean on = sel.contains(it.key());
+                GradientDrawable d = new GradientDrawable(); d.setShape(GradientDrawable.OVAL); d.setColor(on ? ACC : 0x33000000); d.setStroke(dp(1.6f), 0xffffffff); mark.setBackground(d);
+                mark.setText(on ? "✓" : ""); iv.animate().scaleX(on ? 1f : 0.9f).scaleY(on ? 1f : 0.9f).alpha(on ? 1f : 0.55f).setDuration(110).start(); };
+            iv.setScaleX(sel.contains(it.key()) ? 1f : 0.9f); iv.setScaleY(iv.getScaleX()); iv.setAlpha(sel.contains(it.key()) ? 1f : 0.55f); paint.run();
+            cell.setOnClickListener(v -> { if (onTap != null) { onTap.run(); return; } if (!sel.remove(it.key())) sel.add(it.key()); v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); paint.run(); onSelection(); });
+        } else if (onTap != null) cell.setOnClickListener(v -> onTap.run());
+        cell.setOnLongClickListener(v -> { peek(it); return true; });
+        return cell;
+    }
+    void onSelection() {}
+
+    private View peekView;
+    /** Press and hold a thumbnail: it opens big as a card until you lift the finger. */
+    void peek(Media.Item it) {
+        unpeek();
+        FrameLayout ov = new FrameLayout(this); ov.setBackgroundColor(0x99101018);
+        LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL); card.setBackground(round(CARD, 28)); card.setClipToOutline(true); card.setElevation(dp(12));
+        ImageView iv = new ImageView(this); iv.setScaleType(ImageView.ScaleType.FIT_CENTER); iv.setAdjustViewBounds(true); iv.setBackgroundColor(0xff101014);
+        int w = getResources().getDisplayMetrics().widthPixels - dp(36);
+        iv.setMaxHeight((int) (getResources().getDisplayMetrics().heightPixels * 0.68));
+        card.addView(iv, new LinearLayout.LayoutParams(-1, -2));
+        Ai.Verdict v = Ai.cached(this, it);
+        String date = new java.text.SimpleDateFormat("d MMM yyyy · h:mm a", new Locale("es")).format(new Date(it.date));
+        TextView t = text((it.chat != null && !Media.NO_CHAT.equals(it.chat) ? it.chat + " · " : "") + date + " · " + Media.mb(it.size), 13, MUTED, false);
+        t.setPadding(dp(18), dp(12), dp(18), v == null ? dp(14) : dp(2)); card.addView(t);
+        if (v != null) { TextView h = text("✨ " + v.why, 15, v.kind == Ai.KEEP ? GREEN : v.kind == Ai.TRASH ? RED : FG, true); h.setPadding(dp(18), 0, dp(18), dp(14)); card.addView(h); }
+        ov.addView(card, new FrameLayout.LayoutParams(w, -2, Gravity.CENTER));
+        ((ViewGroup) getWindow().getDecorView()).addView(ov, new FrameLayout.LayoutParams(-1, -1));
+        card.setScaleX(0.86f); card.setScaleY(0.86f); card.setAlpha(0f); card.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(170).start();
+        ov.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        peekView = ov;
+        POOL.execute(() -> { android.graphics.Bitmap b = Media.thumb(this, it, 1280); if (b != null) runOnUiThread(() -> iv.setImageBitmap(b)); });
+    }
+    void unpeek() { if (peekView != null) { ((ViewGroup) getWindow().getDecorView()).removeView(peekView); peekView = null; } }
+    @Override public boolean dispatchTouchEvent(MotionEvent e) {
+        if (peekView != null && (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL)) { unpeek(); MotionEvent c = MotionEvent.obtain(e); c.setAction(MotionEvent.ACTION_CANCEL); super.dispatchTouchEvent(c); c.recycle(); return true; }
+        return super.dispatchTouchEvent(e);
+    }
+    /** Segmented control: thumbnails per row. */
+    View sizePicker(Runnable changed) {
+        LinearLayout seg = new LinearLayout(this); seg.setBackground(round(0xffe9e8f2, 99)); seg.setPadding(dp(3), dp(3), dp(3), dp(3));
+        int cur = cols();
+        for (int n : new int[]{1, 2, 3, 4, 6}) {
+            TextView o = text(n == 1 ? "▢" : n == 2 ? "▢▢" : n == 3 ? "▦" : n == 4 ? "⊞" : "⣿", 13, n == cur ? FG : MUTED, true);
+            o.setGravity(Gravity.CENTER); o.setPadding(dp(12), dp(6), dp(12), dp(6)); if (n == cur) { o.setBackground(round(CARD, 99)); o.setElevation(dp(1)); }
+            o.setOnClickListener(v -> { Media.prefs(this).edit().putInt("cols", n).apply(); changed.run(); });
+            seg.addView(o);
+        }
+        return seg;
+    }
+    TextView chip(String s, int bg, int fg) { TextView t = text(s, 14, fg, true); t.setPadding(dp(14), dp(8), dp(14), dp(8)); t.setBackground(round(bg, 99)); return t; }
+
+    private List<Media.Item> restoring = new ArrayList<>(); private Runnable afterOther;
+    void restore(List<Media.Item> items, Runnable after) { other(items, after, true); }
+    void purge(List<Media.Item> items, Runnable after) { other(items, after, false); }
+    private void other(List<Media.Item> items, Runnable after, boolean restore) {
+        if (items.isEmpty()) return;
+        List<Uri> uris = new ArrayList<>(); for (Media.Item it : items) uris.add(it.uri);
+        restoring = new ArrayList<>(items); afterOther = after;
+        try { startIntentSenderForResult((restore ? MediaStore.createTrashRequest(getContentResolver(), uris, false) : MediaStore.createDeleteRequest(getContentResolver(), uris)).getIntentSender(), restore ? REQ_RESTORE : REQ_PURGE, null, 0, 0, 0); }
+        catch (Exception e) { Toast.makeText(this, "No se pudo", Toast.LENGTH_SHORT).show(); }
     }
 
     private List<Media.Item> trashing = new ArrayList<>();
@@ -59,6 +149,13 @@ abstract class Ui extends Activity {
     }
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_RESTORE || req == REQ_PURGE) {
+            if (res == RESULT_OK) {
+                if (req == REQ_RESTORE) Media.markDone(this, restoring, false);
+                Toast.makeText(this, restoring.size() + (req == REQ_RESTORE ? " restauradas" : " borradas para siempre"), Toast.LENGTH_SHORT).show();
+            }
+            Runnable a = afterOther; afterOther = null; if (a != null) a.run(); return;
+        }
         if (req != REQ_TRASH) return;
         if (res == RESULT_OK) {
             long freed = 0; for (Media.Item it : trashing) freed += it.size;
