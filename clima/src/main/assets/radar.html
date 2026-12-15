@@ -57,7 +57,7 @@ html,body{margin:0;height:100%;background:#0b0f14;font-family:'Google Sans',Robo
 <div id="side"><button id="zin">＋</button><button id="zout">－</button><button id="me">◎</button></div>
 <div id="msg">Cargando radar…</div>
 <canvas id="wind"></canvas>
-<div id="chips"><button id="cRain" class="on">☔ Lluvia</button><button id="cTemp">🌡 Temperatura</button><button id="cSat">🛰 Satélite</button><button id="cHeat">🔥 Calor GOES</button></div>
+<div id="chips"><button id="cRain" class="on">☔ Lluvia</button><button id="cTemp">🌡 Temperatura</button></div>
 <div id="bottom" class="card">
   <div id="row"><button id="play">▶</button><div id="info"><div><span id="now">--:--</span><span id="tag">Ahora</span></div><div id="day"></div></div></div>
   <div id="track"><div id="rail"><div id="future"></div><div id="fill"></div></div><div id="nowmark"></div><div id="knob"></div></div>
@@ -196,13 +196,6 @@ function drawTemps(){tempLayer.clearLayers(); if(!tempOn||!grid) return;
   grid.pts.forEach(function(p){L.marker([p.lat,p.lon],{interactive:false,icon:L.divIcon({className:'',html:'<div class="tl" style="background:'+tcol(p.t)+'">'+Math.round(p.t)+'°</div>',iconSize:[36,18],iconAnchor:[18,9]})}).addTo(tempLayer);});}
 map.on('moveend',function(){clearTimeout(gridTimer);gridTimer=setTimeout(loadGrid,400);clearWind();});
 chip('cTemp',function(on){tempOn=on;if(on&&!grid)loadGrid();drawTemps();});
-// GOES-19 (GOES-East) via NASA GIBS: real colour, and clean infrared (band 13) = how hot the ground / cloud tops are.
-function goes(layer,ext,lvl,op){var d=new Date(Date.now()-40*60000);d.setUTCMinutes(Math.floor(d.getUTCMinutes()/10)*10,0,0);
-  return L.tileLayer('https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/'+layer+'/default/'+d.toISOString().slice(0,19)+'Z/GoogleMapsCompatible_Level'+lvl+'/{z}/{y}/{x}.'+ext,{maxNativeZoom:lvl,maxZoom:14,opacity:op,zIndex:5,attribution:'GOES-19 · NASA GIBS'});}
-var satL=null,heatL=null;
-chip('cSat',function(on){if(satL){map.removeLayer(satL);satL=null;} if(on){satL=goes('GOES-East_ABI_GeoColor','jpg',7,.85).addTo(map);}});
-chip('cHeat',function(on){if(heatL){map.removeLayer(heatL);heatL=null;} if(on){heatL=goes('GOES-East_ABI_Band13_Clean_Infrared','png',6,.7).addTo(map);
-  document.getElementById('msg').textContent='Infrarrojo GOES-19 (hace ~40 min): colores cálidos = suelo caliente; azul/blanco = nubes frías.';document.getElementById('msg').style.display='block';setTimeout(function(){document.getElementById('msg').style.display='none';},5000);}});
 // Wind particles: bilinear wind from the grid, short fading trails.
 var cv=document.getElementById('wind'),cx=cv.getContext('2d'),parts=[],windRaf=null;
 function sizeCv(){cv.width=innerWidth*devicePixelRatio;cv.height=innerHeight*devicePixelRatio;cx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);}
