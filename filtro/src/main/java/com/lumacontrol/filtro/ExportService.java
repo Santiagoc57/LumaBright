@@ -15,7 +15,7 @@ public class ExportService extends AccessibilityService {
     static final String WA = "com.whatsapp";
     private final Handler h = new Handler(Looper.getMainLooper());
     private String step = "idle", current; private final Set<String> done = new HashSet<>();
-    private long since; private int count, max, scrolls; private final Set<String> seen = new HashSet<>(); private final List<String> order = new ArrayList<>();
+    private long since; private int count, max, scrolls, skipped; private final Set<String> seen = new HashSet<>(); private final List<String> order = new ArrayList<>();
 
     /** Reads the chat list first so you can pick. */
     static void collect(Context c) {
@@ -60,14 +60,14 @@ public class ExportService extends AccessibilityService {
                     return;
                 }
                 Set<String> only = p.getStringSet("autoOnly", new HashSet<>());
-                if (count >= max || (!only.isEmpty() && done.containsAll(only))) { stop("Listo: " + count + " chats exportados"); return; }
+                if (count >= max || (!only.isEmpty() && done.containsAll(only))) { stop("Listo: " + count + " chats exportados" + (skipped > 0 ? " · " + skipped + " muy grandes (sus fotos igual se analizan)" : "")); return; }
                 for (AccessibilityNodeInfo n : names) {
                     String name = String.valueOf(n.getText());
                     if (done.contains(name)) continue;
                     if (!only.isEmpty() && !only.contains(name)) continue;
                     done.add(name); current = name; click(n); go("open"); return;
                 }
-                if (scrolls++ > 40 || !scroll(r)) stop("Listo: " + count + " chats exportados");
+                if (scrolls++ > 40 || !scroll(r)) stop("Listo: " + count + " chats exportados" + (skipped > 0 ? " · " + skipped + " muy grandes (sus fotos igual se analizan)" : ""));
                 return;
             }
             case "open":
@@ -83,6 +83,11 @@ public class ExportService extends AccessibilityService {
                 return;
             }
             case "wait": // WhatsApp builds the zip (can take minutes in big chats)
+                if (!r.findAccessibilityNodeInfosByText("No se pudo exportar").isEmpty() || !r.findAccessibilityNodeInfosByText("Couldn't export").isEmpty()) {
+                    // Chat too big with media: skip it (its photos are still analyzed from the WhatsApp folder)
+                    AccessibilityNodeInfo ok = id(r, "android:id/button1"); if (ok != null) click(ok); else clickText(r, "Aceptar", true);
+                    skipped++; go("back"); return;
+                }
                 if (clickText(r, "Álbum en Luma Filtro", false)) { p.edit().putLong("lastImport", 0).apply(); go("import"); return; }
                 if (!pkg.equals(WA)) { AccessibilityNodeInfo s = scrollable(r); if (s != null) s.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD); }
                 if (waited() > 15 * 60_000) back("list");
