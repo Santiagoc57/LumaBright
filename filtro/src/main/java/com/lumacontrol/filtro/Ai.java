@@ -45,18 +45,21 @@ class Ai {
     static synchronized void save(Context c) {
         try (FileOutputStream out = new FileOutputStream(new File(c.getFilesDir(), "ai.json"))) { out.write(cache(c).toString().getBytes("UTF-8")); } catch (Exception ignored) {}
     }
+    static boolean hasCloud(Context c, Media.Item it) { JSONObject o = cache(c).optJSONObject(it.key()); return o != null && o.has("ck"); }
+    static synchronized void setCloud(Context c, String key, Verdict v) {
+        try { JSONObject o = cache(c).optJSONObject(key); if (o == null) o = new JSONObject(); o.put("ck", v.kind).put("cw", v.why); cache(c).put(key, o); } catch (org.json.JSONException ignored) {}
+    }
     /** AI-only verdict (for learning what you corrected). */
     static Verdict cachedRaw(Context c, Media.Item it) {
         JSONObject o = cache(c).optJSONObject(it.key());
+        if (o != null && o.has("ck") && (Cloud.all(c) || !o.has("f"))) return new Verdict(o.optInt("ck"), o.optString("cw"));
         if (o == null || !o.has("f")) return null;
         Verdict v = classify(c, it, o);
         return v.kind == ASK && o.has("ck") ? new Verdict(o.optInt("ck"), o.optString("cw")) : v;
     }
     static Verdict cached(Context c, Media.Item it) {
+        Verdict v = cachedRaw(c, it); if (v == null) return null;
         JSONObject o = cache(c).optJSONObject(it.key());
-        if (o == null || !o.has("f")) return null;
-        Verdict v = classify(c, it, o);
-        if (v.kind == ASK && o.has("ck")) v = new Verdict(o.optInt("ck"), o.optString("cw"));
         return Learn.adjust(c, it, v, o.optInt("f"));
     }
 
@@ -85,9 +88,10 @@ class Ai {
         JSONObject o = cache(c).optJSONObject(it.key());
         if (o == null || !o.has("f")) o = extract(c, it);
         if (o == null) return new Verdict(ASK, "Sin vista previa");
+        if (o.has("ck") && Cloud.all(c)) return new Verdict(o.optInt("ck"), o.optString("cw"));
         Verdict v = classify(c, it, o);
         if (v.kind == ASK && o.has("ck")) return new Verdict(o.optInt("ck"), o.optString("cw"));
-        if (v.kind == ASK && Cloud.on(c)) {
+        if ((v.kind == ASK || Cloud.all(c)) && Cloud.on(c)) {
             Verdict cv = Cloud.judge(c, it);
             if (cv != null) { try { o.put("ck", cv.kind).put("cw", cv.why); } catch (org.json.JSONException ignored) {} return cv; }
         }

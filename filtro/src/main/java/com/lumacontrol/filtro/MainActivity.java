@@ -24,7 +24,7 @@ public class MainActivity extends Ui {
         if (!need.isEmpty()) requestPermissions(need.toArray(new String[0]), 1);
         Daily.schedule(this);
     }
-    @Override protected void onResume() { super.onResume(); build(); pickChats(); }
+    @Override protected void onResume() { super.onResume(); build(); pickChats(); if (Cloud.on(this)) CloudBatch.poll(this); }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); }
     /** After ExportService read your WhatsApp chat list: choose which ones to export. */
     private void pickChats() {
@@ -120,10 +120,26 @@ public class MainActivity extends Ui {
             p.edit().putBoolean("cloud", !cloud).apply(); build(); });
         row(g2, "🔑", 0xff8e8e93, "Clave de API", key.isEmpty() ? "Agregar" : "••••" + key.substring(Math.max(0, key.length() - 4)), this::askKey);
         row(g2, "📝", 0xff30d158, "Tus reglas", "Editar", this::askRules);
-        row(g2, "⚙", 0xff636366, "Modelo", p.getString("model", Cloud.DEF_MODEL), this::askModel);
+        row(g2, "⚙", 0xff636366, "Modelo", Cloud.model(this), this::askModel);
+        boolean r2 = p.getBoolean("review2", true);
+        row(g2, "🔍", 0xff5856d6, "Segunda revisión (dudosas)", r2 ? Cloud.model2(this) : "Apagada", () -> {
+            String[] o = {"Usar " + Cloud.model2(this), "Cambiar modelo…", "Apagar"};
+            new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Segunda revisión").setItems(o, (d, w) -> {
+                if (w == 0) { p.edit().putBoolean("review2", true).apply(); build(); }
+                else if (w == 1) edit("Modelo de segunda revisión", "Uno más fuerte, solo para las dudosas.", Cloud.model2(this), false, false, m -> p.edit().putString("model2", m.isEmpty() ? Cloud.DEF_MODEL2 : m).putBoolean("review2", true).apply());
+                else { p.edit().putBoolean("review2", false).apply(); build(); } }).show(); });
+        boolean all = p.getBoolean("cloudAll", false);
+        row(g2, "✨", ACC, "Usar OpenAI para todas", all ? "Sí" : "Solo dudosas", () -> { p.edit().putBoolean("cloudAll", !all).apply(); build(); });
+        int nb = CloudBatch.pending(this);
+        row(g2, "📦", 0xffff9f0a, "Enviar en lote (−50 %)", nb > 0 ? nb + " en proceso" : "Enviar", () -> {
+            if (!Cloud.on(this)) { askKey(); return; }
+            new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Enviar en lote")
+                .setMessage("Se envían a OpenAI, en lotes de 500, las fotos de los chats elegidos que aún no tienen respuesta de la nube (512 px, sin datos de ubicación). Cuesta la mitad y responde en menos de 24 h; al abrir la app se traen los resultados.")
+                .setPositiveButton("Enviar", (d, w) -> { CloudBatch.send(this); Toast.makeText(this, "Preparando lote…", Toast.LENGTH_SHORT).show(); col.postDelayed(this::build, 1500); })
+                .setNegativeButton("Cancelar", null).show(); });
         col.addView(g2);
         String err = p.getString("cloudError", null);
-        TextView foot = text(err != null ? "⚠️ " + err : "Solo las fotos en las que la IA del teléfono duda se envían a OpenAI, pequeñas (512 px). Consultas hechas: " + p.getInt("cloudCount", 0) + ".", 13, err != null ? RED : MUTED, false);
+        TextView foot = text(err != null ? "⚠️ " + err : (CloudBatch.status.isEmpty() ? "" : CloudBatch.status + "\n") + (p.getBoolean("cloudAll", false) ? "Todas las fotos" : "Solo las dudosas") + " se envían a OpenAI pequeñas (512 px, JPEG 75 %, sin datos de ubicación). Consultas hechas: " + p.getInt("cloudCount", 0) + ".", 13, err != null ? RED : MUTED, false);
         foot.setPadding(dp(16), dp(7), dp(16), 0); col.addView(foot);
 
         col.addView(caption("Google Fotos"));
