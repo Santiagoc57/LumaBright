@@ -113,6 +113,7 @@ class Media {
         v.clear(); v.put(MediaStore.MediaColumns.IS_PENDING, 0); cr.update(dst, v, null, null);
         prefs(c).edit().putInt("kept", prefs(c).getInt("kept", 0) + 1).apply();
         synchronized (MOVED) { MOVED.add(it.key()); }
+        Learn.record(c, it, Ai.KEEP);
         return true;
     }
     static Bitmap thumb(Context c, Item it, int px) {

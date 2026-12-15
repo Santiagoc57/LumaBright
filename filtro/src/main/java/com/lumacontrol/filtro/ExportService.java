@@ -15,10 +15,15 @@ public class ExportService extends AccessibilityService {
     static final String WA = "com.whatsapp";
     private final Handler h = new Handler(Looper.getMainLooper());
     private String step = "idle", current; private final Set<String> done = new HashSet<>();
-    private long since; private int count, max, scrolls;
+    private long since; private int count, max, scrolls; private final Set<String> seen = new HashSet<>(); private final List<String> order = new ArrayList<>();
 
-    static void start(Context c, int max) {
-        Media.prefs(c).edit().putBoolean("autoRun", true).putInt("autoMax", max).putLong("lastImport", 0).apply();
+    /** Reads the chat list first so you can pick. */
+    static void collect(Context c) {
+        Media.prefs(c).edit().putBoolean("autoRun", true).putString("autoMode", "collect").putInt("autoMax", 80).remove("waChats").apply();
+        Intent i = c.getPackageManager().getLaunchIntentForPackage(WA); if (i != null) c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+    }
+    static void start(Context c, int max, Set<String> only) {
+        Media.prefs(c).edit().putBoolean("autoRun", true).putString("autoMode", "export").putStringSet("autoOnly", only == null ? new HashSet<>() : only).putInt("autoMax", max).putLong("lastImport", 0).apply();
         Intent i = c.getPackageManager().getLaunchIntentForPackage(WA); if (i != null) c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
     }
     static boolean enabled(Context c) {
@@ -45,10 +50,21 @@ public class ExportService extends AccessibilityService {
                 if (!pkg.equals(WA)) { if (waited() > 4000) relaunch(); return; }
                 List<AccessibilityNodeInfo> names = r.findAccessibilityNodeInfosByViewId(WA + ":id/conversations_row_contact_name");
                 if (names.isEmpty()) { if (has(r, WA + ":id/conversation_contact_name")) performGlobalAction(GLOBAL_ACTION_BACK); else if (waited() > 6000) relaunch(); return; }
-                if (count >= max) { stop("Listo: " + count + " chats exportados"); return; }
+                if ("collect".equals(p.getString("autoMode", ""))) {
+                    for (AccessibilityNodeInfo n : names) { String nm = String.valueOf(n.getText()); if (!seen.contains(nm)) { seen.add(nm); order.add(nm); } }
+                    if (order.size() >= 80 || scrolls++ > 25 || !scroll(r)) {
+                        p.edit().putBoolean("autoRun", false).putString("waChats", String.join("\n", order)).apply(); step = "idle"; order.clear(); seen.clear();
+                        getSystemService(NotificationManager.class).cancel(7);
+                        startActivity(new Intent(this, MainActivity.class).putExtra("pickChats", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
+                    }
+                    return;
+                }
+                Set<String> only = p.getStringSet("autoOnly", new HashSet<>());
+                if (count >= max || (!only.isEmpty() && done.containsAll(only))) { stop("Listo: " + count + " chats exportados"); return; }
                 for (AccessibilityNodeInfo n : names) {
                     String name = String.valueOf(n.getText());
                     if (done.contains(name)) continue;
+                    if (!only.isEmpty() && !only.contains(name)) continue;
                     done.add(name); current = name; click(n); go("open"); return;
                 }
                 if (scrolls++ > 40 || !scroll(r)) stop("Listo: " + count + " chats exportados");

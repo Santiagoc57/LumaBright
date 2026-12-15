@@ -183,7 +183,7 @@ abstract class Ui extends Activity {
         }
         if (req != REQ_TRASH) return;
         if (res == RESULT_OK) {
-            long freed = 0; int junk = 0; for (Media.Item it : trashing) { boolean moved; synchronized (Media.MOVED) { moved = Media.MOVED.remove(it.key()); } if (!moved) { freed += it.size; junk++; } }
+            long freed = 0; int junk = 0; for (Media.Item it : trashing) { boolean moved; synchronized (Media.MOVED) { moved = Media.MOVED.remove(it.key()); } if (!moved) { freed += it.size; junk++; Learn.record(this, it, Ai.TRASH); } }
             Media.markDone(this, trashing, true);
             SharedPreferences p = Media.prefs(this);
             p.edit().putLong("freed", p.getLong("freed", 0) + freed).putInt("trashed", p.getInt("trashed", 0) + junk).apply();

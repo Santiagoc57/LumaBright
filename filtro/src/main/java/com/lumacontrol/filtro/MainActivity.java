@@ -24,7 +24,20 @@ public class MainActivity extends Ui {
         if (!need.isEmpty()) requestPermissions(need.toArray(new String[0]), 1);
         Daily.schedule(this);
     }
-    @Override protected void onResume() { super.onResume(); build(); }
+    @Override protected void onResume() { super.onResume(); build(); pickChats(); }
+    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); }
+    /** After ExportService read your WhatsApp chat list: choose which ones to export. */
+    private void pickChats() {
+        if (!getIntent().getBooleanExtra("pickChats", false)) return;
+        getIntent().removeExtra("pickChats");
+        String[] names = Media.prefs(this).getString("waChats", "").split("\n");
+        if (names.length == 0 || names[0].isEmpty()) return;
+        boolean[] on = new boolean[names.length];
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("¿Qué chats exporto?")
+            .setMultiChoiceItems(names, on, (d, w, c) -> on[w] = c)
+            .setPositiveButton("Exportar", (d, w) -> { Set<String> s = new HashSet<>(); for (int i = 0; i < names.length; i++) if (on[i]) s.add(names[i]); if (!s.isEmpty()) ExportService.start(this, s.size(), s); })
+            .setNegativeButton("Cancelar", null).show();
+    }
     @Override public void onRequestPermissionsResult(int r, String[] p, int[] g) { build(); }
 
     private void build() {
@@ -90,6 +103,7 @@ public class MainActivity extends Ui {
         col.addView(caption("Revisión"));
         LinearLayout g1 = group();
         boolean old = p.getBoolean("oldest", false);
+        row(g1, "🧠", 0xffaf52de, "Criterios de la IA", "Editar", () -> startActivity(new Intent(this, CriteriaActivity.class)));
         row(g1, "↕", ACC, "Orden", old ? "Más viejas primero" : "Más nuevas primero", () -> { p.edit().putBoolean("oldest", !old).apply(); build(); });
         boolean daily = p.getBoolean("daily", true);
         boolean comp = p.getBoolean("compress", true);
@@ -131,11 +145,11 @@ public class MainActivity extends Ui {
         }
         row(g, "⇪", ACC, "Exportar mis chats", "Automático", () -> {
             if (!ExportService.enabled(this)) { Toast.makeText(this, "Activa «Luma Filtro · exportar chats» en Accesibilidad", Toast.LENGTH_LONG).show(); startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)); return; }
-            String[] o = {"Los 10 más recientes", "Los 25 más recientes", "Los 60 más recientes", "Todos"}; int[] n = {10, 25, 60, 999};
+            String[] o = {"Elegir cuáles…", "Los 10 más recientes", "Los 25 más recientes", "Los 60 más recientes", "Todos"}; int[] n = {0, 10, 25, 60, 999};
             new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Exportar chats a Luma Filtro")
-                .setItems(o, (d, w) -> new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Antes de empezar")
+                .setItems(o, (d, w) -> { if (w == 0) { ExportService.collect(this); return; } new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Antes de empezar")
                     .setMessage("Se abre WhatsApp y Luma Filtro va chat por chat: ⋮ › Más › Exportar chat › Incluir archivos. Cada chat tarda de segundos a un par de minutos. No toques WhatsApp mientras tanto; puedes detenerlo desde la notificación.")
-                    .setPositiveButton("Empezar", (d2, w2) -> ExportService.start(this, n[w])).setNegativeButton("Cancelar", null).show()).show();
+                    .setPositiveButton("Empezar", (d2, w2) -> ExportService.start(this, n[w], null)).setNegativeButton("Cancelar", null).show(); }).show();
         });
         TextView loading = text("Cargando chats…", 15, MUTED, false); loading.setPadding(dp(16), dp(14), dp(16), dp(14)); g.addView(loading);
         new Thread(() -> {
@@ -148,12 +162,14 @@ public class MainActivity extends Ui {
                 row(g, sel.isEmpty() ? "✓" : " ", sel.isEmpty() ? ACC : 0xffd9d8e3, "Todos los chats", null, () -> { p.edit().remove("albums").apply(); build(); });
                 for (Map.Entry<String, Integer> e : l) {
                     String chat = e.getKey(); if (chat.equals(Media.NO_CHAT)) continue; boolean on = sel.contains(chat);
-                    row(g, on ? "✓" : " ", on ? ACC : 0xffd9d8e3, chat, String.valueOf(e.getValue()), () -> {
+                    String rl = Learn.rule(this, chat);
+                    View rv = row(g, on ? "✓" : " ", on ? ACC : 0xffd9d8e3, chat, (rl.isEmpty() ? "" : (rl.equals("keep") ? "♥ " : "🗑 ")) + e.getValue(), () -> {
                         Set<String> s2 = Media.albums(this); if (!s2.remove(chat)) s2.add(chat); p.edit().putStringSet("albums", s2).apply(); build(); });
+                    rv.setOnLongClickListener(x -> { CriteriaActivity.pickRule(this, chat, this::build); return true; });
                 }
             });
         }).start();
-        TextView t = text("Elige uno o varios: la limpieza y la revisión mostrarán solo esos.\n\nPara las fotos que ya tenías: en WhatsApp abre el chat (tu novia, un amigo, un grupo) › ⋮ › Más › Exportar chat › Incluir archivos › Luma Filtro. Se crea su álbum al instante.", 13, MUTED, false);
+        TextView t = text("Elige uno o varios: todo (limpieza, similares, buscar…) trabaja solo con esos. Mantén presionado un chat para ponerle una regla (guardar todo, todo basura…).\n\nPara las fotos que ya tenías: en WhatsApp abre el chat (tu novia, un amigo, un grupo) › ⋮ › Más › Exportar chat › Incluir archivos › Luma Filtro. Se crea su álbum al instante.", 13, MUTED, false);
         t.setPadding(dp(16), dp(7), dp(16), 0); col.addView(t);
     }
     private TextView stat(LinearLayout row, String big, String small, int color, int bg) {

@@ -45,9 +45,19 @@ class Ai {
     static synchronized void save(Context c) {
         try (FileOutputStream out = new FileOutputStream(new File(c.getFilesDir(), "ai.json"))) { out.write(cache(c).toString().getBytes("UTF-8")); } catch (Exception ignored) {}
     }
+    /** AI-only verdict (for learning what you corrected). */
+    static Verdict cachedRaw(Context c, Media.Item it) {
+        JSONObject o = cache(c).optJSONObject(it.key());
+        if (o == null || !o.has("f")) return null;
+        Verdict v = classify(c, it, o);
+        return v.kind == ASK && o.has("ck") ? new Verdict(o.optInt("ck"), o.optString("cw")) : v;
+    }
     static Verdict cached(Context c, Media.Item it) {
         JSONObject o = cache(c).optJSONObject(it.key());
-        return o == null ? null : new Verdict(o.optInt("k"), o.optString("w"));
+        if (o == null || !o.has("f")) return null;
+        Verdict v = classify(c, it, o);
+        if (v.kind == ASK && o.has("ck")) v = new Verdict(o.optInt("ck"), o.optString("cw"));
+        return Learn.adjust(c, it, v, o.optInt("f"));
     }
 
     /** Blocking (call off the main thread). */
@@ -58,58 +68,71 @@ class Ai {
     }
     /** Reads text/labels for a photo already judged before text was stored. */
     static void index(Context c, Media.Item it) {
-        if (searchable(c, it) != null || it.video) return;
-        init(); Bitmap b = Media.thumb(c, it, 800); if (b == null) return;
-        try { InputImage img = InputImage.fromBitmap(b, 0);
-            String txt = Tasks.await(text.process(img), 8, TimeUnit.SECONDS).getText().toLowerCase(Locale.ROOT);
-            StringBuilder lb = new StringBuilder(); for (ImageLabel l : Tasks.await(labeler.process(img), 8, TimeUnit.SECONDS)) lb.append(es(l.getText())).append(' ');
-            JSONObject o = cache(c).optJSONObject(it.key()); if (o == null) o = new JSONObject().put("k", ASK).put("w", "");
-            o.put("t", txt.length() > 600 ? txt.substring(0, 600) : txt).put("l", lb.toString());
-            synchronized (Ai.class) { cache(c).put(it.key(), o); }
-        } catch (Exception ignored) {} finally { b.recycle(); }
+        JSONObject o = cache(c).optJSONObject(it.key());
+        if (it.video || (o != null && o.has("f"))) return;
+        extract(c, it);
     }
+    /** Final verdict: AI features → your criteria → your chat rules → what it learned from you. Blocking. */
     static synchronized Verdict judge(Context c, Media.Item it, Set<String> seenHashes) {
-        Verdict v = cached(c, it);
-        if (v != null && v.why.indexOf("Duplicad") < 0) return v;
-        String h = hash(c, it);
-        if (h != null && !seenHashes.add(h)) return put(c, it, new Verdict(TRASH, "Duplicado (ya la tienes)"));
-        if (v != null) { if (v.kind == ASK && Cloud.on(c) && !v.why.startsWith("☁")) return askOrCloud(c, it, v); return v; }
+        Verdict v = raw(c, it, seenHashes);
+        return Learn.adjust(c, it, v, faces(c, it));
+    }
+    static int faces(Context c, Media.Item it) { JSONObject o = cache(c).optJSONObject(it.key()); return o == null ? 0 : o.optInt("f", 0); }
+    /** What the AI thinks with your criteria (no rules / learning). Cached features are re-classified instantly when criteria change. */
+    static Verdict raw(Context c, Media.Item it, Set<String> seenHashes) {
+        String h = Crit.on(c, "dup") ? hash(c, it) : null;
+        if (h != null && seenHashes != null && !seenHashes.add(h)) return new Verdict(TRASH, "Duplicado");
+        JSONObject o = cache(c).optJSONObject(it.key());
+        if (o == null || !o.has("f")) o = extract(c, it);
+        if (o == null) return new Verdict(ASK, "Sin vista previa");
+        Verdict v = classify(c, it, o);
+        if (v.kind == ASK && o.has("ck")) return new Verdict(o.optInt("ck"), o.optString("cw"));
+        if (v.kind == ASK && Cloud.on(c)) {
+            Verdict cv = Cloud.judge(c, it);
+            if (cv != null) { try { o.put("ck", cv.kind).put("cw", cv.why); } catch (JSONException ignored) {} return cv; }
+        }
+        return v;
+    }
+    /** Runs ML Kit once and stores faces, text and labels. */
+    private static JSONObject extract(Context c, Media.Item it) {
         init();
         Bitmap b = Media.thumb(c, it, 640);
-        if (b == null) return put(c, it, new Verdict(ASK, "Sin vista previa"));
+        if (b == null) return null;
+        if (b.getConfig() == Bitmap.Config.HARDWARE) { Bitmap sw = b.copy(Bitmap.Config.ARGB_8888, false); b.recycle(); b = sw; if (b == null) return null; }
         try {
             InputImage img = InputImage.fromBitmap(b, 0);
             int nFaces = Tasks.await(faces.process(img), 8, TimeUnit.SECONDS).size();
             String txt = Tasks.await(text.process(img), 8, TimeUnit.SECONDS).getText().toLowerCase(Locale.ROOT);
-            List<ImageLabel> ls = Tasks.await(labeler.process(img), 8, TimeUnit.SECONDS);
-            Set<String> labels = new HashSet<>(); for (ImageLabel l : ls) labels.add(l.getText());
-            lastText = txt; lastLabels = labels;
-            for (String w : CHAIN) if (txt.contains(w)) return put(c, it, new Verdict(TRASH, "Cadena / saludo («" + w + "»)"));
-            boolean flat = false; for (String l : labels) if (FLAT.contains(l)) flat = true;
-            int letters = txt.replaceAll("[^a-záéíóúñ]", "").length();
-            if (nFaces > 0 && letters < 60) return put(c, it, new Verdict(KEEP, nFaces == 1 ? "Una persona" : nFaces + " personas"));
-            if (it.video && nFaces > 0) return put(c, it, new Verdict(KEEP, "Video con personas"));
-            if (letters > 140) return flat ? put(c, it, new Verdict(TRASH, "Meme o captura con mucho texto")) : askOrCloud(c, it, new Verdict(ASK, "Documento o captura (¿recibo?)"));
-            if (flat && letters > 20) return put(c, it, new Verdict(TRASH, "Meme / imagen reenviada"));
-            for (String l : labels) if (NICE.contains(l)) return put(c, it, new Verdict(KEEP, "Foto: " + es(l)));
-            if (it.size < 40_000 && !it.video) return put(c, it, new Verdict(TRASH, "Imagen pequeña reenviada"));
-            return askOrCloud(c, it, new Verdict(ASK, labels.isEmpty() ? "Sin pistas" : "Contiene: " + es(labels.iterator().next())));
-        } catch (Exception e) { return put(c, it, new Verdict(ASK, "No se pudo analizar")); }
+            StringBuilder raw = new StringBuilder(), sp = new StringBuilder();
+            for (ImageLabel l : Tasks.await(labeler.process(img), 8, TimeUnit.SECONDS)) { raw.append(l.getText()).append('|'); sp.append(es(l.getText())).append(' '); }
+            JSONObject o = new JSONObject().put("f", nFaces).put("t", txt.length() > 600 ? txt.substring(0, 600) : txt).put("L", raw.toString()).put("l", sp.toString()).put("k", ASK).put("w", "");
+            synchronized (Ai.class) { cache(c).put(it.key(), o); }
+            return o;
+        } catch (Exception e) { return null; }
         finally { b.recycle(); }
     }
-    /** Hybrid: only the doubtful ones go to OpenAI (if you turned it on). */
-    private static Verdict askOrCloud(Context c, Media.Item it, Verdict local) {
-        if (!Cloud.on(c)) return put(c, it, local);
-        Verdict v = Cloud.judge(c, it);
-        return put(c, it, v != null ? v : local);
-    }
-    private static String lastText; private static Set<String> lastLabels;
-    private static Verdict put(Context c, Media.Item it, Verdict v) {
-        try { JSONObject o = new JSONObject().put("k", v.kind).put("w", v.why);
-            if (lastText != null) { o.put("t", lastText.length() > 600 ? lastText.substring(0, 600) : lastText); StringBuilder b = new StringBuilder(); for (String l : lastLabels) b.append(es(l)).append(' '); o.put("l", b.toString()); }
-            synchronized (Ai.class) { cache(c).put(it.key(), o); } } catch (Exception ignored) {}
-        lastText = null; lastLabels = null;
-        return v;
+    static Verdict classify(Context c, Media.Item it, JSONObject o) {
+        int nFaces = o.optInt("f"); String txt = o.optString("t"); String sp = o.optString("l");
+        Set<String> labels = new HashSet<>(Arrays.asList(o.optString("L").split("\\|"))); labels.remove("");
+        String hay = txt + " " + sp;
+        for (String w : Crit.words(c, "keepWords")) if (hay.contains(w)) return new Verdict(KEEP, "Tu palabra «" + w + "»");
+        for (String w : Crit.words(c, "junkWords")) if (hay.contains(w)) return new Verdict(TRASH, "Tu palabra «" + w + "»");
+        if (Crit.on(c, "chain")) for (String w : CHAIN) if (txt.contains(w)) return new Verdict(TRASH, "Cadena / saludo («" + w + "»)");
+        boolean flat = false; for (String l : labels) if (FLAT.contains(l)) flat = true;
+        int letters = txt.replaceAll("[^a-záéíóúñ]", "").length();
+        if (Crit.on(c, "faces") && nFaces > 0 && letters < 60) return new Verdict(KEEP, nFaces == 1 ? "Una persona" : nFaces + " personas");
+        if (Crit.on(c, "faces") && it.video && nFaces > 0) return new Verdict(KEEP, "Video con personas");
+        if (letters > 140) {
+            if (flat && Crit.on(c, "textMeme")) return new Verdict(TRASH, "Meme o captura con mucho texto");
+            if (!flat && Crit.on(c, "docs")) return new Verdict(KEEP, "Documento o recibo");
+            return new Verdict(ASK, flat ? "Captura con mucho texto" : "Documento o captura (¿recibo?)");
+        }
+        if (Crit.on(c, "flatMeme") && flat && letters > 20) return new Verdict(TRASH, "Meme / afiche");
+        if (Crit.on(c, "screens") && labels.contains("Screenshot")) return new Verdict(TRASH, "Captura de pantalla");
+        if (Crit.on(c, "scenes")) for (String l : labels) if (NICE.contains(l)) return new Verdict(KEEP, "Foto: " + es(l));
+        if (Crit.on(c, "small") && it.size < 40_000 && !it.video) return new Verdict(TRASH, "Imagen pequeña reenviada");
+        if (Crit.on(c, "oldVideo") && it.video && System.currentTimeMillis() - it.date > 180L * 86400_000 && nFaces == 0) return new Verdict(TRASH, "Video viejo sin personas");
+        return new Verdict(ASK, labels.isEmpty() ? "Sin pistas" : "Contiene: " + es(labels.iterator().next()));
     }
     /** Size + first 64 KB: same picture forwarded in several groups. */
     private static String hash(Context c, Media.Item it) {
