@@ -16,28 +16,31 @@ public class ReviewActivity extends Ui {
     private final List<Media.Item> toTrash = new ArrayList<>();
     private final Deque<Object[]> undo = new ArrayDeque<>(); // {item, action}
     private final Set<String> hashes = new HashSet<>();
-    private ImageView img; private TextView counter, hint, info, play; private FrameLayout stage;
+    private ImageView img; private TextView counter, hint, info, play, from; private FrameLayout stage;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
-        FrameLayout root = new FrameLayout(this); root.setBackgroundColor(BG);
-        stage = new FrameLayout(this);
+        LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(BG); root.setClipChildren(false);
+        LinearLayout top = new LinearLayout(this); top.setOrientation(LinearLayout.VERTICAL); top.setPadding(dp(16), dp(50), dp(16), dp(4));
+        counter = text("", 14, MUTED, false); top.addView(largeTitle("Revisar")); top.addView(counter);
+        hint = text("", 15, FG, true); hint.setPadding(dp(12), dp(6), dp(12), dp(6)); hint.setSingleLine(true); hint.setEllipsize(android.text.TextUtils.TruncateAt.END); top.addView(hint, lp(-2, -2, 8));
+        info = text("", 13, MUTED, false); top.addView(info, lp(-2, -2, 6));
+        root.addView(top);
+        stage = new FrameLayout(this); stage.setClipChildren(false); stage.setClipToPadding(false);
         img = new ImageView(this); img.setScaleType(ImageView.ScaleType.CENTER_CROP); img.setBackground(round(0xff15151c, 32)); img.setClipToOutline(true); img.setElevation(dp(10));
-        FrameLayout.LayoutParams il = new FrameLayout.LayoutParams(-1, -1); il.setMargins(dp(18), dp(150), dp(18), dp(130)); stage.addView(img, il);
+        FrameLayout.LayoutParams il = new FrameLayout.LayoutParams(-1, -1); il.setMargins(dp(18), dp(10), dp(18), dp(14)); stage.addView(img, il);
         play = text("▶", 54, 0xffffffff, true); play.setElevation(dp(12)); play.setGravity(Gravity.CENTER); play.setVisibility(View.GONE);
         stage.addView(play, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
-        root.addView(stage, new FrameLayout.LayoutParams(-1, -1));
-        LinearLayout top = new LinearLayout(this); top.setOrientation(LinearLayout.VERTICAL); top.setPadding(dp(16), dp(50), dp(16), dp(10)); 
-        counter = text("", 14, MUTED, false); top.addView(largeTitle("Revisar")); top.addView(counter);
-        hint = text("", 15, FG, true); hint.setPadding(dp(12), dp(6), dp(12), dp(6)); top.addView(hint, lp(-2, -2, 6));
-        info = text("", 13, MUTED, false); top.addView(info, lp(-2, -2, 4));
-        root.addView(top, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
-        LinearLayout bar = new LinearLayout(this); bar.setGravity(Gravity.CENTER); bar.setPadding(0, dp(12), 0, dp(30)); 
-        bar.addView(circle("🗑", RED, () -> act(-1)));
-        bar.addView(circle("↩", CARD, this::undo));
-        bar.addView(circle("⏭", CARD, () -> act(0)));
-        bar.addView(circle("✓", GREEN, () -> act(1)));
-        root.addView(bar, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        root.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
+        from = text("", 15, FG, true); from.setGravity(Gravity.CENTER); from.setSingleLine(true); from.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        from.setPadding(dp(16), dp(7), dp(16), dp(7)); from.setBackground(glass(0xccffffff)); from.setElevation(dp(2));
+        LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(-2, -2); fl.gravity = Gravity.CENTER_HORIZONTAL; fl.leftMargin = fl.rightMargin = dp(20); root.addView(from, fl);
+        LinearLayout bar = new LinearLayout(this); bar.setGravity(Gravity.CENTER); bar.setPadding(0, dp(14), 0, dp(30)); bar.setClipChildren(false); bar.setClipToPadding(false);
+        bar.addView(circle("✕", RED2, RED, 66, () -> act(-1)));
+        bar.addView(circle("↶", 0xd9ffffff, FG, 52, this::undo));
+        bar.addView(circle("⇡", 0xd9ffffff, ACC, 52, () -> act(0)));
+        bar.addView(circle("♥", GREEN2, GREEN, 66, () -> act(1)));
+        root.addView(bar, new LinearLayout.LayoutParams(-1, -2));
         setContentView(root);
         swipe();
         counter.setText("Cargando…");
@@ -46,19 +49,26 @@ public class ReviewActivity extends Ui {
         new Thread(() -> { List<Media.Item> l = Media.pending(this, oldest);
             if (only != null) { Set<Long> s = new HashSet<>(); for (long x : only) s.add(x); l.removeIf(it -> !s.contains(it.id)); } runOnUiThread(() -> { items = l; show(); }); }).start();
     }
-    private View circle(String g, int color, Runnable r) {
-        TextView t = text(g, 24, color == CARD ? FG : 0xffffffff, true); t.setGravity(Gravity.CENTER); t.setElevation(dp(4));
-        android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable(); d.setShape(android.graphics.drawable.GradientDrawable.OVAL); d.setColor(color); t.setBackground(d);
-        t.setOnClickListener(v -> { v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); r.run(); });
-        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(dp(62), dp(62)); l.leftMargin = l.rightMargin = dp(10); t.setLayoutParams(l); return t;
+    /** Material "glass": translucent fill, thin light border. */
+    android.graphics.drawable.GradientDrawable glass(int fill) {
+        android.graphics.drawable.GradientDrawable d = round(fill, 99); d.setStroke(dp(1), 0x66ffffff); return d;
+    }
+    private View circle(String g, int bg, int fg, int sizeDp, Runnable r) {
+        TextView t = text(g, sizeDp > 60 ? 28 : 22, fg, true); t.setGravity(Gravity.CENTER); t.setElevation(dp(6));
+        android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable(); d.setShape(android.graphics.drawable.GradientDrawable.OVAL); d.setColor(bg); d.setStroke(dp(1.5f), 0xaaffffff); t.setBackground(d);
+        t.setOnClickListener(v -> { v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); v.animate().scaleX(0.88f).scaleY(0.88f).setDuration(70).withEndAction(() -> v.animate().scaleX(1f).scaleY(1f).setDuration(120).start()).start(); r.run(); });
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)); l.leftMargin = l.rightMargin = dp(11); l.gravity = Gravity.CENTER_VERTICAL; t.setLayoutParams(l); return t;
     }
     private void show() {
         if (idx >= items.size()) { finishBatch(true); return; }
         Media.Item it = items.get(idx);
         counter.setText((idx + 1) + " de " + items.size() + (toTrash.isEmpty() ? "" : "  ·  " + toTrash.size() + " para la papelera"));
-        info.setText(new SimpleDateFormat("EEE d MMM yyyy · h:mm a", new Locale("es")).format(new Date(it.date)) + " · " + Media.mb(it.size).replace(" MB", " MB").replace("0 MB", "<1 MB")
+        info.setText(new SimpleDateFormat("EEE d MMM yyyy · h:mm a", new Locale("es")).format(new Date(it.date)) + " · " + (it.size < 1048576 ? "<1 MB" : Media.mb(it.size))
             + (it.path.contains("Video") ? " · video" : ""));
         play.setVisibility(it.video ? View.VISIBLE : View.GONE);
+        boolean known = it.chat != null && !Media.NO_CHAT.equals(it.chat);
+        from.setText(known ? "💬  De " + it.chat : "💬  Remitente desconocido · exporta el chat para saberlo");
+        from.setTextColor(known ? FG : MUTED); from.setTextSize(known ? 15 : 12.5f);
         hint.setText("✨ Analizando…"); hint.setTextColor(ACC); hint.setBackground(round(ACC2, 99));
         img.setImageBitmap(null);
         final int my = idx;
