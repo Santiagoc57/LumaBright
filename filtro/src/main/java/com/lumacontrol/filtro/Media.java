@@ -45,7 +45,7 @@ class Media {
             if (k != null) while (k.moveToNext()) {
                 Item it = new Item(); it.id = k.getLong(0); it.video = k.getInt(1) == 3; it.size = k.getLong(2); it.date = k.getLong(3) * 1000; it.name = k.getString(4); it.path = k.getString(5);
                 if (done.contains(it.key())) continue;
-                String ch = Senders.chatFor(c, it.date); it.chat = ch == null ? NO_CHAT : ch;
+                String ch = ImportActivity.map(c).get(it.name); if (ch == null) ch = Senders.chatFor(c, it.date); it.chat = ch == null ? NO_CHAT : ch;
                 it.uri = ContentUris.withAppendedId(it.video ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : MediaStore.Images.Media.EXTERNAL_CONTENT_URI, it.id);
                 out.add(it);
             }

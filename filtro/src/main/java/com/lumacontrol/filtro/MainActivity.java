@@ -140,7 +140,7 @@ public class MainActivity extends Ui {
                 }
             });
         }).start();
-        TextView t = text("Elige uno o varios (tu novia, un amigo, un grupo…): la limpieza y la revisión mostrarán solo esos.", 13, MUTED, false);
+        TextView t = text("Elige uno o varios: la limpieza y la revisión mostrarán solo esos.\n\nPara las fotos que ya tenías: en WhatsApp abre el chat (tu novia, un amigo, un grupo) › ⋮ › Más › Exportar chat › Incluir archivos › Luma Filtro. Se crea su álbum al instante.", 13, MUTED, false);
         t.setPadding(dp(16), dp(7), dp(16), 0); col.addView(t);
     }
     private TextView stat(LinearLayout row, String big, String small, int color, int bg) {
