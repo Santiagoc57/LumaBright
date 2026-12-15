@@ -53,7 +53,7 @@ public class CriteriaActivity extends Ui {
             EditText e = new EditText(this); e.setText(cur); e.setHint(hint); e.setInputType(InputType.TYPE_CLASS_TEXT);
             FrameLayout f = new FrameLayout(this); f.setPadding(dp(20), dp(8), dp(20), 0); f.addView(e);
             new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle(title).setMessage("Separadas por comas.").setView(f)
-                .setPositiveButton("Guardar", (d, w) -> { Media.prefs(this).edit().putString(key, e.getText().toString()).apply(); build(); }).setNegativeButton("Cancelar", null).show();
+                .setPositiveButton("Guardar", (d, w) -> { Media.prefs(this).edit().putString(key, e.getText().toString()).apply(); Meaning.resetLabels(); Meaning.warm(this); build(); }).setNegativeButton("Cancelar", null).show();
         });
     }
     static void pickRule(android.app.Activity a, String chat, Runnable done) {

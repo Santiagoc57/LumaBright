@@ -25,8 +25,9 @@ public class MainActivity extends Ui {
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) need.add(p);
         if (!need.isEmpty()) requestPermissions(need.toArray(new String[0]), 1);
         Daily.schedule(this);
+        Media.prefs(this).edit().remove("apiKey").remove("cloud").remove("cloudAll").remove("batches").apply(); // OpenAI removed: forget the key
     }
-    @Override protected void onResume() { super.onResume(); build(); pickChats(); if (Cloud.on(this)) CloudBatch.poll(this); }
+    @Override protected void onResume() { super.onResume(); build(); pickChats(); Meaning.warm(this); }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); }
     /** After ExportService read your WhatsApp chat list: choose which ones to export. */
     private void pickChats() {
@@ -147,32 +148,6 @@ public class MainActivity extends Ui {
         mi.setPadding(dp(8), dp(6), dp(8), 0); col.addView(mi);
         if (Meaning.downloading || Meaning.indexing) col.postDelayed(() -> { if (!isFinishing()) build(); }, 3000);
 
-        col.addView(caption("IA en la nube · OpenAI"));
-        LinearLayout g2 = group();
-        boolean cloud = p.getBoolean("cloud", false);
-        String key = p.getString("apiKey", "");
-        row(g2, "☁️", 0xff32ade6, "Modo híbrido", cloud ? (key.isEmpty() ? "Falta la clave" : "Activo") : "Apagado", () -> {
-            if (!cloud && key.isEmpty()) { askKey(); return; }
-            p.edit().putBoolean("cloud", !cloud).apply(); build(); });
-        row(g2, "🔑", 0xff8e8e93, "Clave de API", key.isEmpty() ? "Agregar" : "••••" + key.substring(Math.max(0, key.length() - 4)), this::askKey);
-        row(g2, "📝", 0xff30d158, "Tus reglas", "Editar", this::askRules);
-        row(g2, "⚙", 0xff636366, "Modelo", Cloud.model(this), this::askModel);
-        boolean rev2 = p.getBoolean("review2", true);
-        row(g2, "🔍", 0xff5856d6, "Segunda revisión (dudosas)", rev2 ? Cloud.model2(this) : "Apagada", () -> {
-            String[] o = {"Usar " + Cloud.model2(this), "Cambiar modelo…", "Apagar"};
-            new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Segunda revisión").setItems(o, (d, w) -> {
-                if (w == 0) { p.edit().putBoolean("review2", true).apply(); build(); }
-                else if (w == 1) edit("Modelo de segunda revisión", "Uno más fuerte, solo para las dudosas.", Cloud.model2(this), false, false, m -> p.edit().putString("model2", m.isEmpty() ? Cloud.DEF_MODEL2 : m).putBoolean("review2", true).apply());
-                else { p.edit().putBoolean("review2", false).apply(); build(); } }).show(); });
-        boolean all = p.getBoolean("cloudAll", false);
-        row(g2, "✨", ACC, "Usar OpenAI para todas", all ? "Sí" : "Solo dudosas", () -> { p.edit().putBoolean("cloudAll", !all).apply(); build(); });
-        int nb = CloudBatch.pending(this);
-        row(g2, "📦", 0xffff9f0a, "Enviar en lote (−50 %)", CloudBatch.sending ? "Enviando…" : nb > 0 ? nb + " en proceso" : "Ver", () -> startActivity(new Intent(this, BatchActivity.class)));
-        col.addView(g2);
-        String err = p.getString("cloudError", null);
-        TextView foot = text(err != null ? "⚠️ " + err : (CloudBatch.status.isEmpty() ? "" : CloudBatch.status + "\n") + (p.getBoolean("cloudAll", false) ? "Todas las fotos" : "Solo las dudosas") + " se envían a OpenAI pequeñas (512 px, JPEG 75 %, sin datos de ubicación). Consultas hechas: " + p.getInt("cloudCount", 0) + ".", 13, err != null ? RED : MUTED, false);
-        foot.setPadding(dp(16), dp(7), dp(16), 0); col.addView(foot);
-
         col.addView(caption("Google Fotos"));
         LinearLayout g3 = group();
         row(g3, "☁", 0xff0a84ff, "Abrir Google Fotos", null, () -> { Intent i = getPackageManager().getLaunchIntentForPackage("com.google.android.apps.photos"); if (i != null) startActivity(i); });
@@ -259,17 +234,5 @@ public class MainActivity extends Ui {
         FrameLayout f = new FrameLayout(this); f.setPadding(dp(20), dp(8), dp(20), 0); f.addView(e);
         new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(title).setMessage(msg).setView(f)
             .setPositiveButton("Guardar", (d, w) -> { done.accept(e.getText().toString().trim()); build(); }).setNegativeButton("Cancelar", null).show();
-    }
-    private void askKey() {
-        edit("Clave de API de OpenAI", "Créala en platform.openai.com › API keys. Se guarda solo en este teléfono.", Media.prefs(this).getString("apiKey", ""), true, false,
-            k -> Media.prefs(this).edit().putString("apiKey", k).putBoolean("cloud", !k.isEmpty()).remove("cloudError").apply());
-    }
-    private void askRules() {
-        edit("Tus reglas", "Dile a la IA qué guardar y qué es basura, con tus palabras.", Media.prefs(this).getString("rules", Cloud.DEF_RULES), false, true,
-            r -> Media.prefs(this).edit().putString("rules", r.isEmpty() ? Cloud.DEF_RULES : r).apply());
-    }
-    private void askModel() {
-        edit("Modelo", "Un modelo de OpenAI con visión.", Media.prefs(this).getString("model", Cloud.DEF_MODEL), false, false,
-            m -> Media.prefs(this).edit().putString("model", m.isEmpty() ? Cloud.DEF_MODEL : m).apply());
     }
 }

@@ -123,7 +123,7 @@ public class GridActivity extends Ui {
         col.addView(search, lp(-1, -2, 12));
         if (focus) { search.requestFocus(); search.setSelection(q.length()); }
         List<Media.Item> trashS = match(this.trashS), keepS = match(this.keepS), askS = match(this.askS);
-        if (!q.trim().isEmpty()) col.addView(text((trashS.size() + keepS.size() + askS.size()) + " coinciden" + (Cloud.on(this) ? "" : " · con OpenAI la búsqueda entiende lo que se ve en la foto"), 13, MUTED, false), lp(-1, -2, 6));
+        if (!q.trim().isEmpty()) col.addView(text((trashS.size() + keepS.size() + askS.size()) + " coinciden" + (Meaning.count(this) > 0 ? "" : " · activa «Buscar por significado» para que entienda lo que se ve"), 13, MUTED, false), lp(-1, -2, 6));
         boolean showT = !mode.equals("keep"), showK = !mode.equals("trash");
         if ((showT ? trashS.size() : 0) + (showK ? keepS.size() : 0) + (mode.equals("both") ? askS.size() : 0) == 0)
             col.addView(text(total == 0 ? "No hay nada pendiente. ¡Todo revisado!" : "En este grupo la IA no encontró nada de esto. Analiza las siguientes o mira las dudosas.", 15, MUTED, false), lp(-1, -2, 12));

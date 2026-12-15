@@ -1,4 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
@@ -13,7 +16,6 @@
         </activity>
         <activity android:name=".ReviewActivity" android:exported="false"/>
         <activity android:name=".GridActivity" android:exported="false"/>
-        <activity android:name=".BatchActivity" android:exported="false"/>
         <activity android:name=".AllActivity" android:exported="false"/>
         <activity android:name=".SimilarActivity" android:exported="false"/>
         <activity android:name=".MonthsActivity" android:exported="false"/>
@@ -31,5 +33,6 @@
         <receiver android:name=".Daily" android:exported="true">
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter>
         </receiver>
+        <service android:name=".IndexService" android:exported="false" android:foregroundServiceType="dataSync"/>
     </application>
 </manifest>

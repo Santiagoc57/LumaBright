@@ -49,6 +49,12 @@ class Ai {
     static boolean isCapture(Context c, Media.Item it) { JSONObject o = cache(c).optJSONObject(it.key()); return o != null && (o.optString("L").contains("Screenshot") || o.optString("t").length() > 140); }
     /** [keep, trash, ask] counts of OpenAI answers among these items. */
     static int[] cloudStats(Context c, List<Media.Item> l) { int[] r = new int[3]; for (Media.Item it : l) { JSONObject o = cache(c).optJSONObject(it.key()); if (o != null && o.has("ck")) { int k = o.optInt("ck"); r[k == KEEP ? 0 : k == TRASH ? 1 : 2]++; } } return r; }
+    /** Doubtful? Old OpenAI answer if there is one, else EmbeddingGemma's opinion (on the phone). */
+    private static Verdict smart(Context c, Media.Item it, JSONObject o, Verdict v) {
+        if (v.kind != ASK) return v;
+        if (o.has("ck")) return new Verdict(o.optInt("ck"), o.optString("cw"));
+        Verdict m = Meaning.zero(c, it); return m != null ? m : v;
+    }
     static boolean hasCloud(Context c, Media.Item it) { JSONObject o = cache(c).optJSONObject(it.key()); return o != null && o.has("ck"); }
     static synchronized void setCloud(Context c, String key, Verdict v) {
         try { JSONObject o = cache(c).optJSONObject(key); if (o == null) o = new JSONObject(); o.put("ck", v.kind).put("cw", v.why); if (v.desc != null && !v.desc.isEmpty()) o.put("cd", v.desc); cache(c).put(key, o); } catch (org.json.JSONException ignored) {}
@@ -56,10 +62,8 @@ class Ai {
     /** AI-only verdict (for learning what you corrected). */
     static Verdict cachedRaw(Context c, Media.Item it) {
         JSONObject o = cache(c).optJSONObject(it.key());
-        if (o != null && o.has("ck") && (Cloud.all(c) || !o.has("f"))) return new Verdict(o.optInt("ck"), o.optString("cw"));
         if (o == null || !o.has("f")) return null;
-        Verdict v = classify(c, it, o);
-        return v.kind == ASK && o.has("ck") ? new Verdict(o.optInt("ck"), o.optString("cw")) : v;
+        return smart(c, it, o, classify(c, it, o));
     }
     static Verdict cached(Context c, Media.Item it) {
         Verdict v = cachedRaw(c, it); if (v == null) return null;
@@ -95,10 +99,7 @@ class Ai {
         JSONObject o = cache(c).optJSONObject(it.key());
         if (o == null || !o.has("f")) o = extract(c, it);
         if (o == null) return new Verdict(ASK, "Sin vista previa");
-        if (o.has("ck") && Cloud.all(c)) return new Verdict(o.optInt("ck"), o.optString("cw"));
-        Verdict v = classify(c, it, o);
-        if (v.kind == ASK && o.has("ck")) return new Verdict(o.optInt("ck"), o.optString("cw"));
-        return v; // OpenAI answers come from the batch (or the one-by-one screen), never block analysis here
+        return smart(c, it, o, classify(c, it, o)); // OpenAI answers come from the batch (or the one-by-one screen), never block analysis here
     }
     /** Runs ML Kit once and stores faces, text and labels. */
     private static JSONObject extract(Context c, Media.Item it) {

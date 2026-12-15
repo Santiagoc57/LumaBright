@@ -15,7 +15,8 @@ import java.util.*;
  */
 class Meaning {
     static final String URL = "https://huggingface.co/litert-community/embeddinggemma-2-text-vision-440m-litert-lm/resolve/main/embeddinggemma-2-text-vision-440m.litertlm";
-    static final long SIZE = 387710976L; static final int DIM = 256;
+    static final long SIZE = 387710976L; static final int DIM = 256, TOKENS = 70; // 70 image tokens instead of 280: much faster
+    static int threads() { return Math.max(2, Math.min(6, Runtime.getRuntime().availableProcessors() - 2)); }
     static volatile boolean downloading, indexing; static volatile int done, total; static volatile long got; static volatile String error = "", speed = "";
     private static EmbeddingEngine engine; private static final Map<String, float[]> vecs = new HashMap<>(); private static boolean loaded;
 
@@ -45,11 +46,11 @@ class Meaning {
     }
     private static synchronized EmbeddingEngine engine(Context c) {
         if (engine != null) return engine;
-        EmbeddingEngine e = new EmbeddingEngine(new EmbeddingEngineConfig(model(c).getPath(), new Backend.CPU(4, null), new Backend.CPU(4, null), null, c.getCacheDir().getPath()));
+        EmbeddingEngine e = new EmbeddingEngine(new EmbeddingEngineConfig(model(c).getPath(), new Backend.CPU(threads(), null), new Backend.CPU(threads(), null), null, c.getCacheDir().getPath(), null, null, TOKENS, null));
         e.initialize(); return engine = e;
     }
     private static float[] run(Context c, List<InputData> in) {
-        return engine(c).computeEmbedding(in, new EmbeddingOptions(true, null, DIM, null)).getEmbedding();
+        return engine(c).computeEmbedding(in, new EmbeddingOptions(true, null, DIM, TOKENS)).getEmbedding();
     }
     static float[] text(Context c, String q) { return run(c, Collections.singletonList(new InputData.Text("task: search result | query: " + q))); }
     static float[] image(Context c, Media.Item it) {
@@ -60,11 +61,15 @@ class Meaning {
 
     /** Indexes every photo in the chosen albums that has no vector yet. Resumes where it left off. */
     static void index(Context ctx) {
-        if (indexing || !ready(ctx)) return; indexing = true; error = ""; Context c = ctx.getApplicationContext();
-        new Thread(() -> {
+        if (indexing || !ready(ctx)) return; indexing = true; error = "";
+        ctx.startForegroundService(new Intent(ctx, IndexService.class));
+    }
+    /** Runs inside IndexService (keeps going with the app closed or the screen off). */
+    static void runIndex(Context c) {
+        {
             NotificationManager nm = c.getSystemService(NotificationManager.class);
-            nm.createNotificationChannel(new NotificationChannel("index", "Análisis", NotificationManager.IMPORTANCE_LOW));
             try {
+                labels(c);
                 load(c);
                 List<Media.Item> todo = new ArrayList<>(); for (Media.Item it : Media.pending(c, false)) if (!it.video && !vecs.containsKey(it.key())) todo.add(it);
                 total = todo.size(); done = 0; long t0 = System.currentTimeMillis();
@@ -80,9 +85,43 @@ class Meaning {
                     }
                 }
             } catch (Throwable e) { error = "Modelo: " + e.getMessage(); }
-            indexing = false; nm.cancel(12);
-        }).start();
+            indexing = false;
+        }
     }
+    // Zero-shot: compare each doubtful photo with descriptions of keep / junk (plus your own words from Criterios).
+    static final String[][] KEEP_L = {{"una foto personal de personas, familia o amigos", "personas"}, {"una mascota, un perro o un gato", "mascota"},
+        {"un viaje, un paisaje o un lugar bonito", "viaje o lugar"}, {"un recibo, factura, comprobante de pago o documento", "documento"}, {"un bebé o niño", "niños"}};
+    static final String[][] TRASH_L = {{"un meme con texto gracioso", "meme"}, {"una imagen de buenos días o buenas noches con flores y frases", "saludo de cadena"},
+        {"un sticker o dibujo animado", "sticker"}, {"publicidad o promoción de un producto", "publicidad"}, {"una frase motivacional o religiosa sobre fondo decorado", "frase de cadena"}};
+    private static volatile float[][] lk, lt; private static volatile String[] nk, nt;
+    static synchronized void labels(Context c) {
+        if (lk != null) return;
+        List<String[]> k = new ArrayList<>(Arrays.asList(KEEP_L)), t = new ArrayList<>(Arrays.asList(TRASH_L));
+        for (String w : Crit.words(c, "keepWords")) k.add(new String[]{w, w});
+        for (String w : Crit.words(c, "junkWords")) t.add(new String[]{w, w});
+        float[][] a = new float[k.size()][], b = new float[t.size()][]; String[] na = new String[k.size()], nb = new String[t.size()];
+        for (int i = 0; i < a.length; i++) { a[i] = text(c, k.get(i)[0]); na[i] = k.get(i)[1]; }
+        for (int i = 0; i < b.length; i++) { b[i] = text(c, t.get(i)[0]); nb[i] = t.get(i)[1]; }
+        nk = na; nt = nb; lt = b; lk = a;
+    }
+    static void resetLabels() { lk = null; }
+    /** Loads the model in the background so zero-shot is ready (only if photos were already read). */
+    static void warm(Context ctx) {
+        Context c = ctx.getApplicationContext();
+        if (lk != null || !ready(c)) return;
+        new Thread(() -> { try { if (count(c) > 0) labels(c); } catch (Throwable e) { error = "Modelo: " + e.getMessage(); } }).start();
+    }
+    static Ai.Verdict zero(Context c, Media.Item it) {
+        float[][] a = lk, b = lt; if (a == null || b == null) return null;
+        float[] v; synchronized (Meaning.class) { load(c); v = vecs.get(it.key()); } if (v == null) return null;
+        int ia = 0, ib = 0; float sa = -9, sb = -9;
+        for (int i = 0; i < a.length; i++) { float d = dot(v, a[i]); if (d > sa) { sa = d; ia = i; } }
+        for (int i = 0; i < b.length; i++) { float d = dot(v, b[i]); if (d > sb) { sb = d; ib = i; } }
+        if (sb - sa > 0.03f) return new Ai.Verdict(Ai.TRASH, "🧠 Parece " + nt[ib]);
+        if (sa - sb > 0.03f) return new Ai.Verdict(Ai.KEEP, "🧠 Parece " + nk[ia]);
+        return null;
+    }
+    static float dot(float[] x, float[] y) { float d = 0; for (int i = 0; i < DIM; i++) d += x[i] * y[i]; return d; }
     static String left(long ms) { long m = ms / 60000; return m < 60 ? m + " min" : (m / 60) + " h " + (m % 60) + " min"; }
     private static File file(Context c) { return new File(c.getFilesDir(), "vec.bin"); }
     private static synchronized void load(Context c) {

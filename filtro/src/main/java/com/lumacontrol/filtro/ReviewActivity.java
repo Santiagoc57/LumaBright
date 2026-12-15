@@ -87,13 +87,7 @@ public class ReviewActivity extends Ui {
             Bitmap b = Media.thumb(this, it, 1440);
             runOnUiThread(() -> { if (my == idx && b != null) img.setImageBitmap(b); });
             Ai.Verdict v = Ai.judge(this, it, hashes);
-            boolean ask = !it.video && Cloud.on(this) && !Ai.hasCloud(this, it) && (v.kind == Ai.ASK || Cloud.all(this));
-            runOnUiThread(() -> { if (my == idx) verdict(v, ask); });
-            if (ask) { // one live question, without blocking: the phone's answer is already shown
-                Ai.Verdict cv = Cloud.judge(this, it);
-                if (cv != null) { Ai.setCloud(this, it.key(), cv); runOnUiThread(() -> { if (my == idx) verdict(cv, false); }); }
-                else runOnUiThread(() -> { if (my == idx) hint.setText(hint.getText().toString().replace("  · ☁️ consultando…", "")); });
-            }
+            runOnUiThread(() -> { if (my == idx) verdict(v, false); });
         }).start();
     }
     private void verdict(Ai.Verdict v, boolean asking) {
