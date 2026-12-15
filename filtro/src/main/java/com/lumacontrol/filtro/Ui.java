@@ -15,6 +15,14 @@ abstract class Ui extends Activity {
     static final int BG = 0xfff4f4fa, CARD = 0xffffffff, SEP = 0xffe8e8ef, FG = 0xff1b1b23, MUTED = 0xff70707c, ACC = 0xff5b4cf0, ACC2 = 0xffece9ff, GREEN = 0xff17a663, GREEN2 = 0xffdcf5e8, RED = 0xffe5484d, RED2 = 0xffffe4e4;
     static final int REQ_RESTORE = 42, REQ_PURGE = 43;
     static final int REQ_TRASH = 41;
+    @Override public void setContentView(View v) {
+        if (this instanceof MainActivity || this instanceof ViewerActivity) { super.setContentView(v); return; }
+        FrameLayout f = new FrameLayout(this); f.addView(v, new FrameLayout.LayoutParams(-1, -1));
+        TextView back = text("‹", 26, FG, false); back.setGravity(Gravity.CENTER); back.setPadding(0, 0, dp(2), dp(4));
+        back.setBackground(round(CARD, 99)); back.setElevation(dp(3)); back.setOnClickListener(x -> onBackPressed());
+        FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(dp(38), dp(38)); l.leftMargin = dp(12); l.topMargin = dp(4);
+        f.addView(back, l); super.setContentView(f);
+    }
     int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
     TextView text(CharSequence s, float sp, int color, boolean bold) {
         TextView t = new TextView(this); t.setText(s); t.setTextSize(sp); t.setTextColor(color);

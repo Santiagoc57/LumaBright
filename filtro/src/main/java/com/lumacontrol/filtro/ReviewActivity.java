@@ -27,7 +27,7 @@ public class ReviewActivity extends Ui {
         play = text("▶", 54, 0xffffffff, true); play.setElevation(dp(12)); play.setGravity(Gravity.CENTER); play.setVisibility(View.GONE);
         stage.addView(play, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         root.addView(stage, new FrameLayout.LayoutParams(-1, -1));
-        LinearLayout top = new LinearLayout(this); top.setOrientation(LinearLayout.VERTICAL); top.setPadding(dp(16), dp(36), dp(16), dp(10)); 
+        LinearLayout top = new LinearLayout(this); top.setOrientation(LinearLayout.VERTICAL); top.setPadding(dp(16), dp(50), dp(16), dp(10)); 
         counter = text("", 14, MUTED, false); top.addView(largeTitle("Revisar")); top.addView(counter);
         hint = text("", 15, FG, true); hint.setPadding(dp(12), dp(6), dp(12), dp(6)); top.addView(hint, lp(-2, -2, 6));
         info = text("", 13, MUTED, false); top.addView(info, lp(-2, -2, 4));
@@ -42,7 +42,9 @@ public class ReviewActivity extends Ui {
         swipe();
         counter.setText("Cargando…");
         boolean oldest = Media.prefs(this).getBoolean("oldest", false);
-        new Thread(() -> { List<Media.Item> l = Media.pending(this, oldest); runOnUiThread(() -> { items = l; show(); }); }).start();
+        long[] only = getIntent().getLongArrayExtra("ids");
+        new Thread(() -> { List<Media.Item> l = Media.pending(this, oldest);
+            if (only != null) { Set<Long> s = new HashSet<>(); for (long x : only) s.add(x); l.removeIf(it -> !s.contains(it.id)); } runOnUiThread(() -> { items = l; show(); }); }).start();
     }
     private View circle(String g, int color, Runnable r) {
         TextView t = text(g, 24, color == CARD ? FG : 0xffffffff, true); t.setGravity(Gravity.CENTER); t.setElevation(dp(4));

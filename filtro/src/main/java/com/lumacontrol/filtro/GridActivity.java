@@ -20,10 +20,13 @@ public class GridActivity extends Ui {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         ScrollView sv = new ScrollView(this);
-        col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setPadding(dp(16), dp(44), dp(16), dp(48)); sv.setBackgroundColor(BG);
+        col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setPadding(dp(16), dp(52), dp(16), dp(48)); sv.setBackgroundColor(BG);
         sv.addView(col); setContentView(sv);
         analyse();
     }
+    /** Back from the swipe review: drop what was decided there. */
+    @Override protected void onRestart() { super.onRestart(); if (progress != null && col.getChildCount() > 0 && (trashS.size() + keepS.size()) > 0) {
+        Set<String> d = Media.done(this); trashS.removeIf(it -> d.contains(it.key())); keepS.removeIf(it -> d.contains(it.key())); results(lastTotal); } }
     @Override protected void onDestroy() { stop = true; super.onDestroy(); }
 
     private void analyse() {
@@ -58,7 +61,6 @@ public class GridActivity extends Ui {
         col.removeAllViews();
         LinearLayout hr = new LinearLayout(this); hr.setGravity(Gravity.CENTER_VERTICAL);
         hr.addView(largeTitle("Limpieza"), new LinearLayout.LayoutParams(0, -2, 1));
-        TextView tr = chip("🗑 Papelera", CARD, FG); tr.setElevation(dp(1)); tr.setOnClickListener(v -> startActivity(new Intent(this, AllActivity.class).putExtra("mode", "trash"))); hr.addView(tr);
         col.addView(hr);
         col.addView(sizePicker(() -> results(lastTotal)), lp(-2, -2, 12));
         if (trashS.isEmpty() && keepS.isEmpty()) {
@@ -72,28 +74,25 @@ public class GridActivity extends Ui {
                 trash(l, () -> { trashS.removeAll(l); results(total - l.size()); });
             });
             col.addView(t, lp(-1, -2, 10));
+            TextView sw = button("👆 Revisar estas una por una (deslizando)", ACC2, ACC);
+            sw.setOnClickListener(v -> { List<Media.Item> l = new ArrayList<>(); for (Media.Item it : trashS) if (selT.contains(it.key())) l.add(it); if (l.isEmpty()) l = trashS;
+                long[] ids = new long[l.size()]; for (int i = 0; i < ids.length; i++) ids[i] = l.get(i).id;
+                startActivity(new Intent(this, ReviewActivity.class).putExtra("ids", ids)); });
+            col.addView(sw, lp(-1, -2, 8));
         }
         section("Para guardar", keepS, selK, GREEN);
         if (!keepS.isEmpty()) {
-            TextView k = button("Guardar " + selK.size() + " en Google Fotos", GREEN, 0xffffffff);
+            int rest0 = keepS.size() - selK.size();
+            TextView k = button(rest0 > 0 ? "Guardar " + selK.size() + " · " + rest0 + " a la papelera" : "Guardar " + selK.size() + " en Google Fotos", GREEN, 0xffffffff);
             k.setOnClickListener(v -> {
-                List<Media.Item> l = new ArrayList<>(); for (Media.Item it : keepS) if (selK.contains(it.key())) l.add(it);
+                List<Media.Item> keep = new ArrayList<>(), rest = new ArrayList<>();
+                for (Media.Item it : keepS) (selK.contains(it.key()) ? keep : rest).add(it);
                 k.setText("Guardando…"); k.setEnabled(false);
-                new Thread(() -> { int ok = 0; for (Media.Item it : l) if (Media.keep(this, it)) ok++; Media.markDone(this, l, true); int f = ok;
-                    runOnUiThread(() -> { Toast.makeText(this, f + " guardadas en «WhatsApp guardadas»", Toast.LENGTH_SHORT).show(); keepS.removeAll(l); results(total - l.size()); }); }).start();
+                new Thread(() -> { int ok = 0; for (Media.Item it : keep) if (Media.keep(this, it)) ok++; Media.markDone(this, keep, true); int f = ok;
+                    runOnUiThread(() -> { Toast.makeText(this, f + " guardadas en «WhatsApp guardadas»", Toast.LENGTH_SHORT).show(); keepS.removeAll(keep);
+                        trash(rest, () -> { keepS.removeAll(Media.doneFilter(this, rest)); results(lastTotal - keep.size()); }); }); }).start();
             });
             col.addView(k, lp(-1, -2, 10));
-            if (selK.size() < keepS.size() && !selK.isEmpty()) {
-                TextView k2 = button("Guardar " + selK.size() + " y mandar " + (keepS.size() - selK.size()) + " a la papelera", CARD, RED);
-                k2.setElevation(dp(1));
-                k2.setOnClickListener(v -> {
-                    List<Media.Item> keep = new ArrayList<>(), rest = new ArrayList<>();
-                    for (Media.Item it : keepS) (selK.contains(it.key()) ? keep : rest).add(it);
-                    new Thread(() -> { for (Media.Item it : keep) Media.keep(this, it); Media.markDone(this, keep, true);
-                        runOnUiThread(() -> { keepS.removeAll(keep); trash(rest, () -> { keepS.removeAll(rest); results(lastTotal - keep.size()); }); }); }).start();
-                });
-                col.addView(k2, lp(-1, -2, 8));
-            }
         }
         if (asked > 0) {
             TextView a = button("👆 Revisar " + asked + " dudosas una por una", CARD, ACC); a.setElevation(dp(1));
@@ -135,7 +134,7 @@ public class GridActivity extends Ui {
             if (!(v instanceof TextView)) continue;
             String t = ((TextView) v).getText().toString();
             if (t.startsWith("Mover ")) ((TextView) v).setText("Mover " + selT.size() + " a la papelera");
-            if (t.startsWith("Guardar ") && t.contains("Google Fotos")) ((TextView) v).setText("Guardar " + selK.size() + " en Google Fotos");
+            if (t.startsWith("Guardar ")) { int r = keepS.size() - selK.size(); ((TextView) v).setText(r > 0 ? "Guardar " + selK.size() + " · " + r + " a la papelera" : "Guardar " + selK.size() + " en Google Fotos"); }
         }
     }
 }

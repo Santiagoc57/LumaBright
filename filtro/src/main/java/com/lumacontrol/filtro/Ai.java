@@ -51,7 +51,24 @@ class Ai {
     }
 
     /** Blocking (call off the main thread). */
-    static Verdict judge(Context c, Media.Item it, Set<String> seenHashes) {
+    /** Searchable text of an analysed photo (what it says + what's in it), or null if not analysed with text yet. */
+    static String searchable(Context c, Media.Item it) {
+        JSONObject o = cache(c).optJSONObject(it.key()); if (o == null || !o.has("t")) return null;
+        return (o.optString("t") + " " + o.optString("l") + " " + o.optString("w")).toLowerCase(Locale.ROOT);
+    }
+    /** Reads text/labels for a photo already judged before text was stored. */
+    static void index(Context c, Media.Item it) {
+        if (searchable(c, it) != null || it.video) return;
+        init(); Bitmap b = Media.thumb(c, it, 800); if (b == null) return;
+        try { InputImage img = InputImage.fromBitmap(b, 0);
+            String txt = Tasks.await(text.process(img), 8, TimeUnit.SECONDS).getText().toLowerCase(Locale.ROOT);
+            StringBuilder lb = new StringBuilder(); for (ImageLabel l : Tasks.await(labeler.process(img), 8, TimeUnit.SECONDS)) lb.append(es(l.getText())).append(' ');
+            JSONObject o = cache(c).optJSONObject(it.key()); if (o == null) o = new JSONObject().put("k", ASK).put("w", "");
+            o.put("t", txt.length() > 600 ? txt.substring(0, 600) : txt).put("l", lb.toString());
+            synchronized (Ai.class) { cache(c).put(it.key(), o); }
+        } catch (Exception ignored) {} finally { b.recycle(); }
+    }
+    static synchronized Verdict judge(Context c, Media.Item it, Set<String> seenHashes) {
         Verdict v = cached(c, it);
         if (v != null && v.why.indexOf("Duplicad") < 0) return v;
         String h = hash(c, it);
@@ -66,6 +83,7 @@ class Ai {
             String txt = Tasks.await(text.process(img), 8, TimeUnit.SECONDS).getText().toLowerCase(Locale.ROOT);
             List<ImageLabel> ls = Tasks.await(labeler.process(img), 8, TimeUnit.SECONDS);
             Set<String> labels = new HashSet<>(); for (ImageLabel l : ls) labels.add(l.getText());
+            lastText = txt; lastLabels = labels;
             for (String w : CHAIN) if (txt.contains(w)) return put(c, it, new Verdict(TRASH, "Cadena / saludo («" + w + "»)"));
             boolean flat = false; for (String l : labels) if (FLAT.contains(l)) flat = true;
             int letters = txt.replaceAll("[^a-záéíóúñ]", "").length();
@@ -85,8 +103,12 @@ class Ai {
         Verdict v = Cloud.judge(c, it);
         return put(c, it, v != null ? v : local);
     }
+    private static String lastText; private static Set<String> lastLabels;
     private static Verdict put(Context c, Media.Item it, Verdict v) {
-        try { cache(c).put(it.key(), new JSONObject().put("k", v.kind).put("w", v.why)); } catch (Exception ignored) {}
+        try { JSONObject o = new JSONObject().put("k", v.kind).put("w", v.why);
+            if (lastText != null) { o.put("t", lastText.length() > 600 ? lastText.substring(0, 600) : lastText); StringBuilder b = new StringBuilder(); for (String l : lastLabels) b.append(es(l)).append(' '); o.put("l", b.toString()); }
+            synchronized (Ai.class) { cache(c).put(it.key(), o); } } catch (Exception ignored) {}
+        lastText = null; lastLabels = null;
         return v;
     }
     /** Size + first 64 KB: same picture forwarded in several groups. */

@@ -82,6 +82,7 @@ class Media {
         try (BufferedReader r = new BufferedReader(new FileReader(new File(c.getFilesDir(), "done.txt")))) { String l; while ((l = r.readLine()) != null) doneCache.add(l.trim()); } catch (IOException ignored) {}
         return doneCache;
     }
+    static List<Item> doneFilter(Context c, List<Item> l) { Set<String> d = done(c); List<Item> o = new ArrayList<>(); for (Item it : l) if (d.contains(it.key())) o.add(it); return o; }
     static synchronized void markDone(Context c, Collection<Item> items, boolean on) {
         Set<String> d = done(c);
         for (Item it : items) { if (on) d.add(it.key()); else d.remove(it.key()); }
@@ -99,9 +100,11 @@ class Media {
         Uri col = it.video ? MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY) : MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
         Uri dst = cr.insert(col, v);
         if (dst == null) return false;
-        try (InputStream in = cr.openInputStream(it.uri); OutputStream out = cr.openOutputStream(dst)) {
+        File small = it.video && prefs(c).getBoolean("compress", true) && it.size > 8_000_000 ? Compress.to720(c, it.uri) : null;
+        try (InputStream in = small != null ? new FileInputStream(small) : cr.openInputStream(it.uri); OutputStream out = cr.openOutputStream(dst)) {
             byte[] b = new byte[64 * 1024]; int n; while ((n = in.read(b)) > 0) out.write(b, 0, n);
         } catch (Exception e) { cr.delete(dst, null, null); return false; }
+        finally { if (small != null) small.delete(); }
         v.clear(); v.put(MediaStore.MediaColumns.IS_PENDING, 0); cr.update(dst, v, null, null);
         prefs(c).edit().putInt("kept", prefs(c).getInt("kept", 0) + 1).apply();
         return true;

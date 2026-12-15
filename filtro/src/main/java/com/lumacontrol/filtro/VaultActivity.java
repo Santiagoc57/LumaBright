@@ -17,7 +17,7 @@ public class VaultActivity extends Ui {
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE); // no screenshots, hidden in recents
         ScrollView sv = new ScrollView(this); sv.setBackgroundColor(BG);
-        col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setPadding(dp(16), dp(40), dp(16), dp(40));
+        col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setPadding(dp(16), dp(52), dp(16), dp(40));
         sv.addView(col); setContentView(sv);
     }
     @Override protected void onResume() { super.onResume(); if (!open) locked(); }

@@ -13,7 +13,7 @@ public class MonthsActivity extends Ui {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         ScrollView sv = new ScrollView(this); sv.setBackgroundColor(BG);
-        col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setPadding(dp(16), dp(40), dp(16), dp(40));
+        col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setPadding(dp(16), dp(52), dp(16), dp(40));
         sv.addView(col); setContentView(sv);
     }
     @Override protected void onResume() { super.onResume(); load(); }

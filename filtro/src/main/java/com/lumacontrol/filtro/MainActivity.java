@@ -34,8 +34,7 @@ public class MainActivity extends Ui {
         LinearLayout ht = new LinearLayout(this); ht.setOrientation(LinearLayout.VERTICAL);
         ht.addView(text("LUMA", 12, ACC, true)); ht.addView(largeTitle("Filtro"));
         hr.addView(ht, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView trashBtn = chip("🗑  Papelera", CARD, FG); trashBtn.setElevation(dp(1));
-        trashBtn.setOnClickListener(v -> startActivity(new Intent(this, AllActivity.class).putExtra("mode", "trash"))); hr.addView(trashBtn);
+        TextView find = chip("🔍 Buscar", CARD, FG); find.setElevation(dp(1)); find.setOnClickListener(v -> startActivity(new Intent(this, SearchActivity.class))); hr.addView(find);
         col.addView(hr);
         TextView sub = text("Lo que llegó por WhatsApp", 15, MUTED, false); col.addView(sub);
 
@@ -78,7 +77,8 @@ public class MainActivity extends Ui {
         LinearLayout r3 = new LinearLayout(this), r4 = new LinearLayout(this);
         tile(r3, "◐", "Similares", "Casi iguales: queda la mejor", 0xff32ade6, false, null, () -> startActivity(new Intent(this, SimilarActivity.class)));
         tile(r3, "🗓", "Por mes", "Cápsula del tiempo", 0xff30b0c7, false, null, () -> startActivity(new Intent(this, MonthsActivity.class)));
-        tile(r4, "🔒", "Bóveda", "Fotos privadas cifradas con tu huella", FG, false, null, () -> startActivity(new Intent(this, VaultActivity.class)));
+        tile(r4, "🔒", "Bóveda", "Privadas, con tu huella", FG, false, null, () -> startActivity(new Intent(this, VaultActivity.class)));
+        tile(r4, "📁", "Otros archivos", "Stickers, audios, documentos", 0xffaf52de, false, null, () -> startActivity(new Intent(this, OtherActivity.class)));
         col.addView(r1, lp(-1, -2, 18)); col.addView(r2, lp(-1, -2, 10)); col.addView(r3, lp(-1, -2, 10)); col.addView(r4, lp(-1, -2, 10));
 
         albums(p);
@@ -87,6 +87,8 @@ public class MainActivity extends Ui {
         boolean old = p.getBoolean("oldest", false);
         row(g1, "↕", ACC, "Orden", old ? "Más viejas primero" : "Más nuevas primero", () -> { p.edit().putBoolean("oldest", !old).apply(); build(); });
         boolean daily = p.getBoolean("daily", true);
+        boolean comp = p.getBoolean("compress", true);
+        row(g1, "🎬", 0xffff375f, "Comprimir videos al guardar", comp ? "720p" : "Original", () -> { p.edit().putBoolean("compress", !comp).apply(); build(); });
         row(g1, "🔔", 0xffff9f0a, "Aviso cada noche", daily ? "9:00 p. m." : "Apagado", () -> { p.edit().putBoolean("daily", !daily).apply(); Daily.schedule(this); build(); });
         col.addView(g1);
 

@@ -17,9 +17,8 @@ public class AllActivity extends Ui {
         super.onCreate(b);
         trashMode = "trash".equals(getIntent().getStringExtra("mode"));
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(BG);
-        LinearLayout head = new LinearLayout(this); head.setOrientation(LinearLayout.VERTICAL); head.setPadding(dp(16), dp(36), dp(16), dp(8));
+        LinearLayout head = new LinearLayout(this); head.setOrientation(LinearLayout.VERTICAL); head.setPadding(dp(16), dp(50), dp(16), dp(8));
         LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView back = text("‹", 30, FG, false); back.setPadding(0, 0, dp(14), dp(4)); back.setOnClickListener(v -> finish()); top.addView(back);
         from = getIntent().getLongExtra("from", 0); to = getIntent().getLongExtra("to", Long.MAX_VALUE);
         title = largeTitle(trashMode ? "Papelera" : getIntent().hasExtra("title") ? getIntent().getStringExtra("title") : "Todas"); title.setTextSize(28); top.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         TextView all0 = chip("Todo", ACC2, ACC); all0.setOnClickListener(v -> { if (sel.size() == shown.size()) sel.clear(); else for (Media.Item it : shown) sel.add(it.key()); refresh(); });

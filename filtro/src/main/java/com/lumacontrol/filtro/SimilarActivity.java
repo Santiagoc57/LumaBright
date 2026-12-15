@@ -13,7 +13,7 @@ public class SimilarActivity extends Ui {
         super.onCreate(b);
         FrameLayout root = new FrameLayout(this); root.setBackgroundColor(BG);
         ScrollView sv = new ScrollView(this);
-        col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setPadding(dp(16), dp(40), dp(16), dp(120));
+        col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setPadding(dp(16), dp(52), dp(16), dp(120));
         sv.addView(col); root.addView(sv);
         go = button("", RED, 0xffffffff); go.setElevation(dp(8)); go.setVisibility(View.GONE);
         FrameLayout.LayoutParams gl = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM); gl.setMargins(dp(16), 0, dp(16), dp(26)); root.addView(go, gl);
