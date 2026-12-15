@@ -52,9 +52,52 @@ abstract class Ui extends Activity {
         t.setOnClickListener(v -> startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)));
         return t;
     }
-    TextView largeTitle(String s) { TextView t = text(s, 34, FG, true); t.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)); t.setLetterSpacing(-0.01f); return t; }
-    /** iOS section caption above a grouped list. */
-    TextView caption(String s) { TextView t = text(s.toUpperCase(new Locale("es")), 13, MUTED, false); t.setPadding(dp(16), dp(26), dp(16), dp(7)); return t; }
+    TextView largeTitle(String s) { TextView t = display(s, 34, FG, 800); t.setLetterSpacing(-0.03f); return t; }
+    /** Section caption: bold, uppercase, spaced (PhotoClean style). */
+    TextView caption(String s) { TextView t = display(s.toUpperCase(new Locale("es")), 14, 0xff3a3a46, 800); t.setLetterSpacing(0.06f); t.setPadding(dp(4), dp(28), dp(4), dp(10)); return t; }
+
+    // ---------- display font (Bricolage Grotesque, OFL) ----------
+    private static final Map<Integer, Typeface> FONTS = new HashMap<>();
+    Typeface font(int wght) {
+        synchronized (FONTS) {
+            Typeface t = FONTS.get(wght); if (t != null) return t;
+            try { t = new Typeface.Builder(getAssets(), "fonts/display.ttf").setFontVariationSettings("'wght' " + wght + ", 'opsz' 48").build(); } catch (Exception e) { t = null; }
+            if (t == null) t = Typeface.create("sans-serif", Typeface.BOLD);
+            FONTS.put(wght, t); return t;
+        }
+    }
+    TextView display(CharSequence s, float sp, int color, int wght) { TextView t = text(s, sp, color, false); t.setTypeface(font(wght)); t.setIncludeFontPadding(false); return t; }
+    /** Small rounded label with a colored dot: «• 56 por revisar». */
+    TextView pill(CharSequence s, int dot, int bg, int fg) {
+        android.text.SpannableString sp = new android.text.SpannableString("●  " + s);
+        sp.setSpan(new android.text.style.ForegroundColorSpan(dot), 0, 1, 0); sp.setSpan(new android.text.style.RelativeSizeSpan(0.7f), 0, 1, 0);
+        TextView t = text(sp, 13.5f, fg, false); t.setTypeface(font(500)); t.setSingleLine(true); t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        t.setPadding(dp(12), dp(6), dp(14), dp(7)); t.setBackground(round(bg, 99)); return t;
+    }
+    /** Rounded square with a white vector icon on a gradient. */
+    View iconBox(int res, int c1, int c2, int sizeDp, int radius) {
+        ImageView iv = new ImageView(this); iv.setImageResource(res); iv.setColorFilter(0xffffffff); iv.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        int p = dp(sizeDp * 0.24f); iv.setPadding(p, p, p, p);
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{c1, c2}); d.setCornerRadius(dp(radius)); iv.setBackground(d);
+        iv.setElevation(dp(3)); if (android.os.Build.VERSION.SDK_INT >= 28) { iv.setOutlineSpotShadowColor(c2); iv.setOutlineAmbientShadowColor(c2); }
+        iv.setLayoutParams(new LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))); return iv;
+    }
+    /** Pastel gradient card: icon, big title, status pill (PhotoClean quick access). */
+    TextView gradTile(LinearLayout row, int icon, String title, String status, int c1, int c2, Runnable r) {
+        LinearLayout t = new LinearLayout(this); t.setOrientation(LinearLayout.VERTICAL); t.setPadding(dp(16), dp(16), dp(14), dp(16));
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.BL_TR, new int[]{0xffffffff, 0xffffffff, (c1 & 0x00ffffff) | 0x66000000});
+        bg.setCornerRadius(dp(30)); bg.setStroke(dp(1), 0xfff0eff5); t.setBackground(bg); t.setElevation(dp(2));
+        t.addView(iconBox(icon, c1, c2, 46, 14));
+        TextView ti = display(title, 23, FG, 800); ti.setLetterSpacing(-0.03f); ti.setSingleLine(true); ti.setEllipsize(android.text.TextUtils.TruncateAt.END); t.addView(ti, lp(-2, -2, 16));
+        TextView pl = pill(status, c1, 0xccf1f0f5, 0xff55555f); t.addView(pl, lp(-2, -2, 10));
+        press(t, r);
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, -2, 1); if (row.getChildCount() > 0) l.leftMargin = dp(12);
+        row.addView(t, l); return pl;
+    }
+    void press(View t, Runnable r) {
+        t.setOnClickListener(v -> { v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); r.run(); });
+        t.setOnTouchListener((v, e) -> { if (e.getAction() == MotionEvent.ACTION_DOWN) v.animate().scaleX(0.96f).scaleY(0.96f).setDuration(80).start(); else if (e.getAction() != MotionEvent.ACTION_MOVE) v.animate().scaleX(1f).scaleY(1f).setDuration(140).start(); return false; });
+    }
     /** iOS inset grouped list; add rows with {@link #row}. */
     LinearLayout group() { LinearLayout g = new LinearLayout(this); g.setOrientation(LinearLayout.VERTICAL); g.setBackground(round(CARD, 24)); g.setElevation(dp(1)); g.setClipToOutline(true); return g; }
     View row(LinearLayout g, String icon, int iconBg, String title, String value, Runnable r) {

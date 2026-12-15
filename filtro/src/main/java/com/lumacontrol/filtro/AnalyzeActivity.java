@@ -78,7 +78,7 @@ public class AnalyzeActivity extends Ui {
     private void card(LinearLayout g, String what, int ok, int all, int left, int fail, String now) {
         LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(dp(16), dp(14), dp(16), dp(14));
         box.addView(text(what, 13, MUTED, false));
-        box.addView(text(ok + " de " + all + " listas · " + pct(ok, all), 20, FG, true));
+        TextView nb = display(ok + " de " + all + " · " + pct(ok, all), 26, FG, 800); nb.setLetterSpacing(-0.02f); box.addView(nb, lp(-2, -2, 6));
         ProgressBar pb = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal); pb.setMax(Math.max(1, all)); pb.setProgress(ok);
         box.addView(pb, lp(-1, dp(14), 6));
         box.addView(text("✓ Hechas: " + ok + "     ⏳ Faltan: " + left + (fail > 0 ? "     ⚠️ Fallaron: " + fail : ""), 14, FG, false));

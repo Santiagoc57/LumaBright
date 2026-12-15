@@ -8,6 +8,7 @@ import android.os.*;
 import android.text.InputType;
 import android.view.*;
 import android.widget.*;
+import android.graphics.drawable.GradientDrawable;
 import java.util.*;
 
 /** Home, iOS Settings style: large title, summary, actions and grouped options. */
@@ -45,12 +46,13 @@ public class MainActivity extends Ui {
     private View dock() {
         LinearLayout bar = new LinearLayout(this); bar.setGravity(Gravity.CENTER_VERTICAL); bar.setPadding(dp(10), dp(8), dp(8), dp(8));
         android.graphics.drawable.GradientDrawable bg = round(0xf2ffffff, 99); bg.setStroke(dp(1), 0xffe4e4ee); bar.setBackground(bg); bar.setElevation(dp(14));
-        Object[][] it = {{R.drawable.ic_search, "Buscar", "search"}, {R.drawable.ic_shuffle, "Aleatorio", "random"}, {R.drawable.ic_recent, "Recientes", "recent"}, {R.drawable.ic_capture, "Capturas", "captures"}};
+        Object[][] it = {{R.drawable.ic_search, "Buscar", "search"}, {R.drawable.ic_cards, "Una por una", "one"}, {R.drawable.ic_grid, "Ver todas", "all"}, {R.drawable.ic_tools, "Más", "tools"}};
         for (Object[] x : it) {
             LinearLayout b = new LinearLayout(this); b.setOrientation(LinearLayout.VERTICAL); b.setGravity(Gravity.CENTER); b.setPadding(0, dp(4), 0, dp(2));
             ImageView ic = new ImageView(this); ic.setImageResource((int) x[0]); ic.setColorFilter(0xff3a3a48); b.addView(ic, new LinearLayout.LayoutParams(dp(24), dp(24)));
             TextView l = text((String) x[1], 11, MUTED, false); b.addView(l, lp(-2, -2, 3));
-            b.setOnClickListener(v -> startActivity("search".equals(x[2]) ? new Intent(this, SearchActivity.class).putExtra("focus", true) : new Intent(this, ReviewActivity.class).putExtra("mode", (String) x[2])));
+            b.setOnClickListener(v -> { String k = (String) x[2]; startActivity("search".equals(k) ? new Intent(this, SearchActivity.class).putExtra("focus", true)
+                : "all".equals(k) ? new Intent(this, AllActivity.class) : "tools".equals(k) ? new Intent(this, ToolsActivity.class) : new Intent(this, ReviewActivity.class)); });
             bar.addView(b, new LinearLayout.LayoutParams(0, -2, 1));
         }
         TextView go = orb("", 0xffb06cff, 0xffff7a9c, 56, () -> startActivity(new Intent(this, GridActivity.class)));
@@ -65,125 +67,159 @@ public class MainActivity extends Ui {
     private void build() {
         col.removeAllViews();
         SharedPreferences p = Media.prefs(this);
+        // Header: vault · greeting · trash with badge
         LinearLayout hr = new LinearLayout(this); hr.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout ht = new LinearLayout(this); ht.setOrientation(LinearLayout.VERTICAL);
-        ht.addView(text("LUMA", 12, ACC, true)); ht.addView(largeTitle("Filtro"));
+        hr.addView(square(R.drawable.ic_lock, null, () -> startActivity(new Intent(this, VaultActivity.class))));
+        LinearLayout ht = new LinearLayout(this); ht.setOrientation(LinearLayout.VERTICAL); ht.setPadding(dp(14), 0, dp(8), 0);
+        int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        ht.addView(display(h < 12 ? "Buenos días," : h < 19 ? "Buenas tardes," : "Buenas noches,", 16, MUTED, 500));
+        TextView q = display("¿listo para limpiar?", 25, FG, 800); q.setLetterSpacing(-0.03f); ht.addView(q, lp(-2, -2, 4));
         hr.addView(ht, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView find = chip("🔍 Buscar", CARD, FG); find.setElevation(dp(1)); find.setOnClickListener(v -> startActivity(new Intent(this, SearchActivity.class))); hr.addView(find);
+        TextView badge = new TextView(this);
+        hr.addView(square(R.drawable.ic_trash, badge, () -> startActivity(new Intent(this, AllActivity.class).putExtra("mode", "trash"))));
         col.addView(hr);
-        TextView sub = text("Lo que llegó por WhatsApp", 15, MUTED, false); col.addView(sub);
 
-        // Hero: progress ring + numbers (like PhotoClean's stats panel)
-        LinearLayout hero = new LinearLayout(this); hero.setGravity(Gravity.CENTER_VERTICAL); hero.setBackground(round(CARD, 28)); hero.setElevation(dp(2)); hero.setPadding(dp(20), dp(20), dp(20), dp(20));
-        Ring ring = new Ring(this); hero.addView(ring, new LinearLayout.LayoutParams(dp(104), dp(104)));
-        LinearLayout hn = new LinearLayout(this); hn.setOrientation(LinearLayout.VERTICAL); hn.setPadding(dp(18), 0, 0, 0);
-        TextView big = text("–", 36, FG, true); big.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)); hn.addView(big);
-        TextView what = text("por revisar", 14, MUTED, false); hn.addView(what);
-        TextView freed = text(Media.mb(p.getLong("freed", 0)) + " liberados", 14, ACC, true); freed.setPadding(dp(10), dp(4), dp(10), dp(4)); freed.setBackground(round(ACC2, 99));
-        hn.addView(freed, lp(-2, -2, 10));
-        hero.addView(hn, new LinearLayout.LayoutParams(0, -2, 1));
-        col.addView(hero, lp(-1, -2, 18));
-        LinearLayout st = new LinearLayout(this);
-        stat(st, String.valueOf(p.getInt("kept", 0)), "guardadas", GREEN, GREEN2); stat(st, String.valueOf(p.getInt("trashed", 0)), "a la papelera", RED, RED2);
-        TextView trashCount = stat(st, "…", "en papelera", FG, 0xffe9e8f2);
-        col.addView(st, lp(-1, -2, 10));
-        TextView t1 = new TextView(this), t2 = new TextView(this), t3 = new TextView(this);
+        // Hero: black card with rainbow glow
+        FrameLayout hero = new FrameLayout(this); hero.setBackground(heroBg()); hero.setClipToOutline(true); hero.setElevation(dp(8));
+        if (Build.VERSION.SDK_INT >= 28) { hero.setOutlineSpotShadowColor(0xffd07cff); hero.setOutlineAmbientShadowColor(0xffd07cff); }
+        LinearLayout hc = new LinearLayout(this); hc.setOrientation(LinearLayout.VERTICAL); hc.setPadding(dp(24), dp(24), dp(22), dp(22));
+        boolean busy = Indexer.running || Meaning.indexing || Meaning.downloading;
+        TextView lab = display(busy ? "ANALIZANDO…" : "POR REVISAR", 14, 0xffffffff, 800); lab.setLetterSpacing(0.12f); hc.addView(lab);
+        TextView big = display("…", 46, 0xffffffff, 800); big.setLetterSpacing(-0.03f); big.setShadowLayer(dp(8), 0, dp(2), 0x55000000); hc.addView(big, lp(-2, -2, 10));
+        TextView sub = display(" ", 15, 0xe6ffffff, 500); hc.addView(sub, lp(-2, -2, 4));
+        LinearLayout bot = new LinearLayout(this); bot.setGravity(Gravity.CENTER_VERTICAL);
+        bot.addView(display("Empecemos  →", 17, 0xf2ffffff, 600), new LinearLayout.LayoutParams(0, -2, 1));
+        ImageView play = new ImageView(this); play.setImageResource(R.drawable.ic_play); play.setColorFilter(0xff111111); int pp = dp(16); play.setPadding(pp + dp(2), pp, pp - dp(2), pp);
+        GradientDrawable pb = new GradientDrawable(); pb.setShape(GradientDrawable.OVAL); pb.setColor(0xffffffff); play.setBackground(pb); play.setElevation(dp(4));
+        bot.addView(play, new LinearLayout.LayoutParams(dp(60), dp(60)));
+        hc.addView(bot, lp(-1, -2, 22));
+        hero.addView(hc);
+        TextView prog = display(" ", 13, 0xffffffff, 700); prog.setPadding(dp(14), dp(8), dp(14), dp(8)); prog.setBackground(round(0x66000000, 99));
+        prog.setOnClickListener(v -> startActivity(new Intent(this, AnalyzeActivity.class)));
+        FrameLayout.LayoutParams pl = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END); pl.topMargin = dp(20); pl.rightMargin = dp(20); hero.addView(prog, pl);
+        sparkle(hero, Gravity.TOP | Gravity.END, 8, 54, 15); sparkle(hero, Gravity.BOTTOM | Gravity.START, 14, 10, 14); sparkle(hero, Gravity.BOTTOM | Gravity.END, 100, 18, 11);
+        press(hero, () -> startActivity(new Intent(this, GridActivity.class)));
+        col.addView(hero, lp(-1, -2, 22));
+
+        // Stats + album scope
+        HorizontalScrollView hs = new HorizontalScrollView(this); hs.setHorizontalScrollBarEnabled(false); hs.setClipToPadding(false);
+        LinearLayout chips = new LinearLayout(this); hs.addView(chips);
+        Set<String> sel = Media.albums(this);
+        TextView sc = pill(sel.isEmpty() ? "Todos los chats ›" : String.join(", ", sel) + " ›", ACC, CARD, FG); sc.setMaxWidth(dp(220)); sc.setElevation(dp(1));
+        sc.setOnClickListener(v -> startActivity(new Intent(this, ToolsActivity.class).putExtra("albums", true)));
+        chips.addView(sc);
+        addChip(chips, pill(p.getInt("kept", 0) + " guardadas", GREEN, CARD, FG));
+        addChip(chips, pill(p.getInt("trashed", 0) + " a la papelera", RED, CARD, FG));
+        addChip(chips, pill(Media.mb(p.getLong("freed", 0)) + " liberados", 0xffff9f0a, CARD, FG));
+        col.addView(hs, lp(-1, -2, 14));
+
+        // Quick access 2×2
+        LinearLayout ch = new LinearLayout(this); ch.setGravity(Gravity.BOTTOM);
+        TextView cap = caption("Acceso rápido"); ch.addView(cap, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView more = display("Más herramientas →", 15, 0xff3a3a46, 700); more.setPadding(dp(8), 0, dp(4), dp(10));
+        more.setOnClickListener(v -> startActivity(new Intent(this, ToolsActivity.class))); ch.addView(more);
+        col.addView(ch);
+        LinearLayout r1 = new LinearLayout(this), r2 = new LinearLayout(this);
+        gradTile(r1, R.drawable.ic_shuffle, "Aleatorio", "toca para mezclar", 0xffc86bfa, 0xff9b4dff, () -> review("random"));
+        TextView recP = gradTile(r1, R.drawable.ic_recent, "Recientes", "toca para explorar", 0xff3ec6ff, 0xff2a7bff, () -> review("recent"));
+        TextView simP = gradTile(r2, R.drawable.ic_similar, "Similares", "casi iguales", 0xff34d399, 0xff10a36a, () -> startActivity(new Intent(this, SimilarActivity.class)));
+        TextView capP = gradTile(r2, R.drawable.ic_capture, "Capturas", "por revisar", 0xffff6b8b, 0xffe8365d, () -> review("captures"));
+        col.addView(r1, lp(-1, -2, 0)); col.addView(r2, lp(-1, -2, 12));
+
+        // Explore by month
+        boolean grid = p.getBoolean("monthGrid", true);
+        LinearLayout mh = new LinearLayout(this); mh.setGravity(Gravity.CENTER_VERTICAL);
+        mh.addView(caption("Explorar por mes"), new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout seg = new LinearLayout(this); seg.setBackground(round(CARD, 99)); seg.setPadding(dp(4), dp(4), dp(4), dp(4)); seg.setElevation(dp(1));
+        for (int i = 0; i < 2; i++) {
+            boolean on = (i == 1) == grid; boolean g = i == 1;
+            TextView s = display(g ? "▦ cuadrícula" : "☰ lista", 14, on ? 0xffffffff : 0xff55555f, 700); s.setPadding(dp(14), dp(7), dp(14), dp(8));
+            s.setBackground(round(on ? 0xff111111 : 0x00000000, 99)); s.setOnClickListener(v -> { p.edit().putBoolean("monthGrid", g).apply(); build(); }); seg.addView(s);
+        }
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-2, -2); sl.topMargin = dp(18); mh.addView(seg, sl);
+        col.addView(mh);
+        LinearLayout months = new LinearLayout(this); months.setOrientation(LinearLayout.VERTICAL); col.addView(months);
+
         new Thread(() -> {
             List<Media.Item> pend = Media.pending(this, false);
-            long bytes = 0; int vids = 0, big2 = 0; for (Media.Item it : pend) { bytes += it.size; if (it.video) vids++; if (it.size > 2_000_000) big2++; }
-            int n = pend.size(), v = vids, bg = big2; long by = bytes;
+            long bytes = 0; int caps = 0, recent = 0; long week = System.currentTimeMillis() - 7 * 86400_000L;
+            Map<String, List<Media.Item>> m = new LinkedHashMap<>(); java.text.SimpleDateFormat k = new java.text.SimpleDateFormat("yyyy-MM", Locale.ROOT);
+            for (Media.Item it : pend) { bytes += it.size; if (Ai.isCapture(this, it)) caps++; if (it.date > week) recent++; m.computeIfAbsent(k.format(new Date(it.date)), x -> new ArrayList<>()).add(it); }
+            int n = pend.size(), cp = caps, rc = recent; long by = bytes;
             int tr = Media.trashed(this).size() + (Bin.usable() ? Bin.list().size() : 0);
-            int done = Media.done(this).size();
+            int done = Media.done(this).size(); int pct = done + n == 0 ? 100 : Math.round(done * 100f / (done + n));
             runOnUiThread(() -> {
-                big.setText(String.format(Locale.getDefault(), "%,d", n).replace(',', '.'));
-                what.setText(n == 0 ? "Todo revisado ✓" : "por revisar · " + Media.mb(by));
-                ring.set(done + n == 0 ? 1f : done / (float) (done + n));
-                trashCount.setText(String.valueOf(tr));
-                t1.setText(n + " fotos y videos"); t2.setText(v + " videos · " + bg + " pesadas"); t3.setText(tr + " recuperables");
+                if (isFinishing()) return;
+                big.setText(n == 0 ? "Todo listo ✓" : String.format(Locale.getDefault(), "%,d", n).replace(',', '.'));
+                sub.setText(n == 0 ? "No queda nada por revisar" : "fotos y videos · " + Media.mb(by));
+                prog.setText(Indexer.running ? "⚡ Paso 1 · " + pct(Indexer.done, Indexer.total) : Meaning.indexing ? "⚡ Paso 2 · " + pct(Meaning.done, Meaning.total) : Meaning.downloading ? "⬇️ Modelo" : pct + " % revisado");
+                if (tr > 0) { badge.setText(tr > 99 ? "99+" : String.valueOf(tr)); badge.setVisibility(View.VISIBLE); }
+                recP.setText(withDot(rc + " esta semana", 0xff3ec6ff)); capP.setText(withDot(cp + " por revisar", 0xffff6b8b));
+                months(months, m, grid);
             });
         }).start();
-
-        // Tiles
-        LinearLayout r1 = new LinearLayout(this), r2 = new LinearLayout(this);
-        tile(r1, "✨", "Limpieza con IA", "La IA separa guardar y basura", ACC, true, null, () -> startActivity(new Intent(this, GridActivity.class)));
-        tile(r1, "👆", "Una por una", "Desliza → guardar, ← basura", 0xffff9f0a, false, null, () -> startActivity(new Intent(this, ReviewActivity.class)));
-        tile(r2, "▦", "Ver todas", "Miniaturas, filtros y tamaño", 0xff0a84ff, false, t2, () -> startActivity(new Intent(this, AllActivity.class)));
-        tile(r2, "🗑", "Papelera", "Restaura o borra del todo", RED, false, t3, () -> startActivity(new Intent(this, AllActivity.class).putExtra("mode", "trash")));
-        LinearLayout r3 = new LinearLayout(this), r4 = new LinearLayout(this);
-        tile(r3, "◐", "Similares", "Casi iguales: queda la mejor", 0xff32ade6, false, null, () -> startActivity(new Intent(this, SimilarActivity.class)));
-        tile(r3, "🗓", "Por mes", "Cápsula del tiempo", 0xff30b0c7, false, null, () -> startActivity(new Intent(this, MonthsActivity.class)));
-        tile(r4, "🔒", "Bóveda", "Privadas, con tu huella", FG, false, null, () -> startActivity(new Intent(this, VaultActivity.class)));
-        tile(r4, "📁", "Otros archivos", "Stickers, audios, documentos", 0xffaf52de, false, null, () -> startActivity(new Intent(this, OtherActivity.class)));
-        boolean busy = Indexer.running || Meaning.indexing;
-        String label = Indexer.running ? "✨ Paso 1 de 2 · leyendo " + Indexer.done + " de " + Indexer.total + ""
-            : Meaning.indexing ? "🧠 Paso 2 de 2 · entendiendo " + Meaning.done + " de " + Meaning.total + (Meaning.speed.isEmpty() ? "" : " · " + Meaning.speed) + ""
-            : Meaning.downloading ? "⬇️ Descargando el modelo " + (Meaning.got * 100 / Meaning.SIZE) + " % · luego analiza solo" : "✨ Analizar todo · ver estado";
-        TextView idx = button(label, ACC2, ACC);
-        idx.setOnClickListener(v -> startActivity(new Intent(this, AnalyzeActivity.class)));
-        col.addView(idx, lp(-1, -2, 16));
-        TextView idxInfo = text("Un solo botón: primero clasifica, lee el texto y busca similares (rápido); luego entiende lo que se ve para buscar por significado (lento). Sigue aunque salgas, y solo mientras cargas. Si lo pausas, continúa donde quedó.", 12.5f, MUTED, false);
-        idxInfo.setPadding(dp(8), dp(6), dp(8), 0); col.addView(idxInfo);
-        col.addView(r1, lp(-1, -2, 14)); col.addView(r2, lp(-1, -2, 10)); col.addView(r3, lp(-1, -2, 10)); col.addView(r4, lp(-1, -2, 10));
-
-        albums(p);
-        col.addView(caption("Revisión"));
-        LinearLayout g1 = group();
-        boolean old = p.getBoolean("oldest", false);
-        row(g1, "🧠", 0xffaf52de, "Criterios de la IA", "Editar", () -> startActivity(new Intent(this, CriteriaActivity.class)));
-        row(g1, "↕", ACC, "Orden", old ? "Más viejas primero" : "Más nuevas primero", () -> { p.edit().putBoolean("oldest", !old).apply(); build(); });
-        boolean daily = p.getBoolean("daily", true);
-        boolean comp = p.getBoolean("compress", true);
-        row(g1, "🎬", 0xffff375f, "Comprimir videos al guardar", comp ? "720p" : "Original", () -> { p.edit().putBoolean("compress", !comp).apply(); build(); });
-        row(g1, "🔔", 0xffff9f0a, "Aviso cada noche", daily ? "9:00 p. m." : "Apagado", () -> { p.edit().putBoolean("daily", !daily).apply(); Daily.schedule(this); build(); });
-        col.addView(g1);
-
-        if (Meaning.downloading || Meaning.indexing || Indexer.running) col.postDelayed(() -> { if (!isFinishing()) build(); }, 3000);
-
-        col.addView(caption("Google Fotos"));
-        LinearLayout g3 = group();
-        row(g3, "☁", 0xff0a84ff, "Abrir Google Fotos", null, () -> { Intent i = getPackageManager().getLaunchIntentForPackage("com.google.android.apps.photos"); if (i != null) startActivity(i); });
-        col.addView(g3);
-        TextView f3 = text("Una sola vez: Biblioteca › Fotos del dispositivo › «WhatsApp guardadas» › activa Copia de seguridad. Deja apagada la de «WhatsApp Images». Lo que mandas a la papelera se recupera durante 30 días.", 13, MUTED, false);
-        f3.setPadding(dp(16), dp(7), dp(16), 0); col.addView(f3);
+        if (busy) col.postDelayed(() -> { if (!isFinishing()) build(); }, 4000);
     }
-    /** Albums by chat: pick today's (your girlfriend, a friend, a group…); the cleanup and review only show those. */
-    private void albums(SharedPreferences p) {
-        Set<String> sel = Media.albums(this);
-        col.addView(caption("Álbumes por chat" + (sel.isEmpty() ? "" : " · " + sel.size() + " elegidos")));
-        LinearLayout g = group(); col.addView(g);
-        if (!Senders.enabled(this)) {
-            row(g, "💬", 0xff30d158, "Activar álbumes", "Permiso", () -> startActivity(new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
-            TextView t = text("Luma Filtro lee las notificaciones de WhatsApp para saber quién mandó cada foto y en qué chat. Solo WhatsApp, y queda en el teléfono. Sirve para lo que llegue desde que lo actives.", 13, MUTED, false);
-            t.setPadding(dp(16), dp(7), dp(16), 0); col.addView(t); return;
+    private static String pct(int a, int n) { return n == 0 ? "…" : (a * 100 / n) + " %"; }
+    private CharSequence withDot(String s, int c) {
+        android.text.SpannableString sp = new android.text.SpannableString("●  " + s);
+        sp.setSpan(new android.text.style.ForegroundColorSpan(c), 0, 1, 0); sp.setSpan(new android.text.style.RelativeSizeSpan(0.7f), 0, 1, 0); return sp;
+    }
+    private void review(String mode) { startActivity(new Intent(this, ReviewActivity.class).putExtra("mode", mode)); }
+    private void addChip(LinearLayout row, TextView t) { t.setElevation(dp(1)); LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-2, -2); l.leftMargin = dp(8); l.bottomMargin = dp(3); row.addView(t, l); }
+    /** Square soft button (vault / trash) with an optional purple badge. */
+    private View square(int icon, TextView badge, Runnable r) {
+        FrameLayout f = new FrameLayout(this); f.setClipChildren(false); f.setClipToPadding(false);
+        ImageView iv = new ImageView(this); iv.setImageResource(icon); iv.setColorFilter(0xff2a2a33); int pd = dp(15); iv.setPadding(pd, pd, pd, pd);
+        GradientDrawable d = round(0xffeeeef4, 18); d.setStroke(dp(1), 0xffe2e2ea); iv.setBackground(d);
+        f.addView(iv, new FrameLayout.LayoutParams(dp(54), dp(54)));
+        if (badge != null) {
+            badge.setTextSize(12); badge.setTextColor(0xffffffff); badge.setTypeface(font(800)); badge.setGravity(Gravity.CENTER); badge.setPadding(dp(6), 0, dp(6), 0); badge.setMinWidth(dp(26));
+            GradientDrawable bd = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xffc86bfa, 0xff8b5cf6}); bd.setCornerRadius(dp(99)); bd.setStroke(dp(2), BG); badge.setBackground(bd);
+            badge.setVisibility(View.GONE); FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(-2, dp(26), Gravity.TOP | Gravity.END); bl.topMargin = -dp(9); bl.rightMargin = -dp(9); f.addView(badge, bl);
         }
-        row(g, "⇪", ACC, "Exportar mis chats", "Automático", () -> {
-            if (!ExportService.enabled(this)) { Toast.makeText(this, "Activa «Luma Filtro · exportar chats» en Accesibilidad", Toast.LENGTH_LONG).show(); startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)); return; }
-            String[] o = {"Elegir cuáles…", "Los 10 más recientes", "Los 25 más recientes", "Los 60 más recientes", "Todos"}; int[] n = {0, 10, 25, 60, 999};
-            new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Exportar chats a Luma Filtro")
-                .setItems(o, (d, w) -> { if (w == 0) { ExportService.collect(this); return; } new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Antes de empezar")
-                    .setMessage("Se abre WhatsApp y Luma Filtro va chat por chat: ⋮ › Más › Exportar chat › Incluir archivos. Cada chat tarda de segundos a un par de minutos. No toques WhatsApp mientras tanto; puedes detenerlo desde la notificación.")
-                    .setPositiveButton("Empezar", (d2, w2) -> ExportService.start(this, n[w], null)).setNegativeButton("Cancelar", null).show(); }).show();
-        });
-        TextView loading = text("Cargando chats…", 15, MUTED, false); loading.setPadding(dp(16), dp(14), dp(16), dp(14)); g.addView(loading);
-        new Thread(() -> {
-            Map<String, Integer> n = new LinkedHashMap<>();
-            for (Media.Item it : Media.pendingAll(this, false)) n.merge(it.chat, 1, Integer::sum);
-            List<Map.Entry<String, Integer>> l = new ArrayList<>(n.entrySet());
-            l.sort((a, b) -> a.getKey().equals(Media.NO_CHAT) ? 1 : b.getKey().equals(Media.NO_CHAT) ? -1 : b.getValue() - a.getValue());
-            runOnUiThread(() -> {
-                g.removeAllViews();
-                row(g, sel.isEmpty() ? "✓" : " ", sel.isEmpty() ? ACC : 0xffd9d8e3, "Todos los chats", null, () -> { p.edit().remove("albums").apply(); build(); });
-                for (Map.Entry<String, Integer> e : l) {
-                    String chat = e.getKey(); if (chat.equals(Media.NO_CHAT)) continue; boolean on = sel.contains(chat);
-                    String rl = Learn.rule(this, chat);
-                    View rv = row(g, on ? "✓" : " ", on ? ACC : 0xffd9d8e3, chat, (rl.isEmpty() ? "" : (rl.equals("keep") ? "♥ " : "🗑 ")) + e.getValue(), () -> {
-                        Set<String> s2 = Media.albums(this); if (!s2.remove(chat)) s2.add(chat); p.edit().putStringSet("albums", s2).apply(); build(); });
-                    rv.setOnLongClickListener(x -> { CriteriaActivity.pickRule(this, chat, this::build); return true; });
-                }
-            });
-        }).start();
-        TextView t = text("Elige uno o varios: todo (limpieza, similares, buscar…) trabaja solo con esos. Mantén presionado un chat para ponerle una regla (guardar todo, todo basura…).\n\nPara las fotos que ya tenías: en WhatsApp abre el chat (tu novia, un amigo, un grupo) › ⋮ › Más › Exportar chat › Incluir archivos › Luma Filtro. Se crea su álbum al instante.", 13, MUTED, false);
-        t.setPadding(dp(16), dp(7), dp(16), 0); col.addView(t);
+        press(f, r); f.setLayoutParams(new LinearLayout.LayoutParams(dp(54), dp(54))); return f;
+    }
+    private android.graphics.drawable.Drawable heroBg() {
+        GradientDrawable rainbow = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xff1fd1c1, 0xff6ee7b7, 0xfffcd34d, 0xfffb923c, 0xfff472b6, 0xffa855f7, 0xff6366f1});
+        GradientDrawable sides = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xf2000000, 0x22000000, 0x00000000, 0x22000000, 0xf2000000});
+        GradientDrawable down = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0x00000000, 0x33000000, 0xcc000000, 0xff000000});
+        GradientDrawable diag = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xcc000000, 0x00000000, 0x00000000});
+        for (GradientDrawable g : new GradientDrawable[]{rainbow, sides, down, diag}) g.setCornerRadius(dp(36));
+        return new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{rainbow, diag, sides, down});
+    }
+    private void sparkle(FrameLayout f, int gravity, int mx, int my, int sp) {
+        TextView s = text("✦", sp, 0xffffffff, false); s.setAlpha(0.9f);
+        FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(-2, -2, gravity);
+        if ((gravity & Gravity.END) == Gravity.END) l.rightMargin = dp(mx); else l.leftMargin = dp(mx);
+        if ((gravity & Gravity.BOTTOM) == Gravity.BOTTOM) l.bottomMargin = dp(my); else l.topMargin = dp(my);
+        f.addView(s, l);
+        s.animate().alpha(0.35f).setDuration(1400 + mx * 10).withEndAction(() -> s.animate().alpha(0.95f).setDuration(1400).start()).start();
+    }
+    private void months(LinearLayout box, Map<String, List<Media.Item>> m, boolean grid) {
+        box.removeAllViews();
+        if (m.isEmpty()) { box.addView(text("Nada por revisar.", 14, MUTED, false)); return; }
+        java.text.SimpleDateFormat nf = new java.text.SimpleDateFormat("LLLL yyyy", new Locale("es")), sf = new java.text.SimpleDateFormat("LLL", new Locale("es"));
+        List<String> keys = new ArrayList<>(m.keySet()); Collections.sort(keys, Collections.reverseOrder());
+        int size = cellSize(3, 26); LinearLayout row = null; LinearLayout g = null; int i = 0;
+        if (!grid) { g = group(); box.addView(g); }
+        for (String key : keys) {
+            List<Media.Item> l = m.get(key);
+            Calendar c = Calendar.getInstance(); c.set(Integer.parseInt(key.substring(0, 4)), Integer.parseInt(key.substring(5)) - 1, 1, 0, 0, 0); c.set(Calendar.MILLISECOND, 0);
+            long from = c.getTimeInMillis(); c.add(Calendar.MONTH, 1); long to = c.getTimeInMillis();
+            String name = nf.format(new Date(from)); name = name.substring(0, 1).toUpperCase() + name.substring(1); String title = name;
+            Runnable open = () -> startActivity(new Intent(this, AllActivity.class).putExtra("from", from).putExtra("to", to).putExtra("title", title));
+            if (!grid) { long by = 0; for (Media.Item it : l) by += it.size; row(g, "🗓", 0xff30b0c7, name, l.size() + " · " + Media.mb(by), open); continue; }
+            if (i % 3 == 0) { row = new LinearLayout(this); box.addView(row, lp(-1, -2, i == 0 ? 0 : 12)); }
+            LinearLayout cellBox = new LinearLayout(this); cellBox.setOrientation(LinearLayout.VERTICAL);
+            FrameLayout ce = cell(l.get(0), size, null, open); ce.setClipToOutline(true); ce.setBackground(round(0xffe6e6ec, 22));
+            cellBox.addView(ce, new LinearLayout.LayoutParams(size, size));
+            String sm = sf.format(new Date(from)).replace(".", ""); sm = sm.substring(0, 1).toUpperCase() + sm.substring(1);
+            TextView tt = display(sm + " " + key.substring(0, 4), 15, FG, 700); tt.setPadding(dp(4), dp(7), 0, 0); cellBox.addView(tt);
+            TextView cn = text(l.size() + " por revisar", 12.5f, MUTED, false); cn.setPadding(dp(4), dp(1), 0, 0); cellBox.addView(cn);
+            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(size, -2); if (i % 3 > 0) cl.leftMargin = dp(10); row.addView(cellBox, cl);
+            i++;
+        }
     }
     private TextView stat(LinearLayout row, String big, String small, int color, int bg) {
         LinearLayout s = new LinearLayout(this); s.setOrientation(LinearLayout.VERTICAL); s.setBackground(round(bg, 20)); s.setPadding(dp(14), dp(12), dp(10), dp(12));
