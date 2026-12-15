@@ -42,7 +42,7 @@ public class ExportService extends AccessibilityService {
     private void step() {
         SharedPreferences p = Media.prefs(this);
         if (!p.getBoolean("autoRun", false)) { if (!step.equals("idle")) { step = "idle"; done.clear(); count = 0; } return; }
-        if (step.equals("idle")) { max = p.getInt("autoMax", 20); done.clear(); count = 0; scrolls = 0; go("list"); notifyProgress(); }
+        if (step.equals("idle")) { max = p.getInt("autoMax", 20); done.clear(); count = 0; skipped = 0; scrolls = 0; go("list"); notifyProgress(); }
         AccessibilityNodeInfo r = getRootInActiveWindow(); if (r == null) return;
         String pkg = String.valueOf(r.getPackageName());
         switch (step) {
