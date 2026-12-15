@@ -114,10 +114,22 @@ public class MainActivity extends Ui {
         tile(r3, "🗓", "Por mes", "Cápsula del tiempo", 0xff30b0c7, false, null, () -> startActivity(new Intent(this, MonthsActivity.class)));
         tile(r4, "🔒", "Bóveda", "Privadas, con tu huella", FG, false, null, () -> startActivity(new Intent(this, VaultActivity.class)));
         tile(r4, "📁", "Otros archivos", "Stickers, audios, documentos", 0xffaf52de, false, null, () -> startActivity(new Intent(this, OtherActivity.class)));
-        TextView idx = button(Indexer.running ? "✨ Analizando… " + Indexer.done + " de " + Indexer.total + " (toca para detener)" : "✨ Analizar todas ahora", ACC2, ACC);
-        idx.setOnClickListener(v -> { if (Indexer.running) Indexer.running = false; else Indexer.start(this); col.postDelayed(this::build, 600); });
+        boolean busy = Indexer.running || Meaning.indexing;
+        String label = Indexer.running ? "✨ Paso 1 de 2 · leyendo " + Indexer.done + " de " + Indexer.total + " (toca para pausar)"
+            : Meaning.indexing ? "🧠 Paso 2 de 2 · entendiendo " + Meaning.done + " de " + Meaning.total + (Meaning.speed.isEmpty() ? "" : " · " + Meaning.speed) + " (toca para pausar)"
+            : Meaning.downloading ? "⬇️ Descargando el modelo " + (Meaning.got * 100 / Meaning.SIZE) + " % · luego analiza solo" : "✨ Analizar todo";
+        TextView idx = button(label, ACC2, ACC);
+        idx.setOnClickListener(v -> {
+            if (busy) { Indexer.running = false; Meaning.indexing = false; Toast.makeText(this, "Pausado: la próxima vez sigue donde quedó", Toast.LENGTH_SHORT).show(); }
+            else if (Meaning.downloading) return;
+            else if (!Meaning.ready(this)) new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Analizar todo")
+                .setMessage("Paso 1 (rápido): clasifica, lee el texto y busca similares.\nPaso 2 (lento, ~3 s por foto): entiende lo que se ve para buscar por significado y decidir dudosas. Necesita descargar un modelo de 388 MB (usa Wi-Fi).")
+                .setPositiveButton("Descargar y analizar", (d, w) -> { Indexer.start(this); Meaning.download(this); build(); })
+                .setNegativeButton("Solo paso 1", (d, w) -> { Indexer.start(this); build(); }).show();
+            else Indexer.start(this);
+            col.postDelayed(this::build, 600); });
         col.addView(idx, lp(-1, -2, 16));
-        TextView idxInfo = text("Lee todas las fotos con la IA en el teléfono: clasifica, guarda el texto para buscar y busca similares. Con miles de fotos tarda un rato; sigue aunque salgas.", 12.5f, MUTED, false);
+        TextView idxInfo = text("Un solo botón: primero clasifica, lee el texto y busca similares (rápido); luego entiende lo que se ve para buscar por significado (lento). Sigue aunque salgas, y solo mientras cargas. Si lo pausas, continúa donde quedó.", 12.5f, MUTED, false);
         idxInfo.setPadding(dp(8), dp(6), dp(8), 0); col.addView(idxInfo);
         col.addView(r1, lp(-1, -2, 14)); col.addView(r2, lp(-1, -2, 10)); col.addView(r3, lp(-1, -2, 10)); col.addView(r4, lp(-1, -2, 10));
 
@@ -142,11 +154,11 @@ public class MainActivity extends Ui {
             if (!Meaning.ready(this)) new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Descargar EmbeddingGemma 2")
                 .setMessage("Modelo de Google (388 MB) que entiende fotos y palabras, como DigUp. Corre en tu teléfono: las fotos no salen del celular. Usa Wi-Fi.")
                 .setPositiveButton("Descargar", (d, w) -> { Meaning.download(this); build(); }).setNegativeButton("Cancelar", null).show();
-            else { Meaning.index(this); build(); } });
+            else Toast.makeText(this, "Las fotos se leen con «✨ Analizar todo» (y solas mientras cargas)", Toast.LENGTH_LONG).show(); });
         col.addView(gm);
-        TextView mi = text((Meaning.error.isEmpty() ? "" : "⚠️ " + Meaning.error + "\n") + "Escribe «perro en la playa», «cumpleaños» o «recibo del banco» en 🔍 Buscar o en la Limpieza. Toca para leer las fotos (o pausar). Experimental.", 12.5f, Meaning.error.isEmpty() ? MUTED : RED, false);
+        TextView mi = text((Meaning.error.isEmpty() ? "" : "⚠️ " + Meaning.error + "\n") + "Escribe «perro en la playa», «cumpleaños» o «recibo del banco» en 🔍 Buscar o en la Limpieza. Las fotos se leen con «✨ Analizar todo». Experimental.", 12.5f, Meaning.error.isEmpty() ? MUTED : RED, false);
         mi.setPadding(dp(8), dp(6), dp(8), 0); col.addView(mi);
-        if (Meaning.downloading || Meaning.indexing) col.postDelayed(() -> { if (!isFinishing()) build(); }, 3000);
+        if (Meaning.downloading || Meaning.indexing || Indexer.running) col.postDelayed(() -> { if (!isFinishing()) build(); }, 3000);
 
         col.addView(caption("Google Fotos"));
         LinearLayout g3 = group();

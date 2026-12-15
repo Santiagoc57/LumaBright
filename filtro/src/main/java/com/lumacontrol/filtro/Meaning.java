@@ -40,6 +40,7 @@ class Meaning {
                 }
                 if (part.length() != SIZE) throw new IOException("descarga incompleta");
                 part.renameTo(model(c));
+                if (!Indexer.running) index(c); // downloaded: start understanding the photos right away
             } catch (Exception e) { error = "Descarga: " + e.getMessage(); }
             downloading = false;
         }).start();
