@@ -137,19 +137,6 @@ public class MainActivity extends Ui {
         row(g1, "🔔", 0xffff9f0a, "Aviso cada noche", daily ? "9:00 p. m." : "Apagado", () -> { p.edit().putBoolean("daily", !daily).apply(); Daily.schedule(this); build(); });
         col.addView(g1);
 
-        col.addView(caption("Búsqueda inteligente · en el teléfono"));
-        LinearLayout gm = group();
-        String ms = Meaning.downloading ? "Descargando " + (Meaning.got * 100 / Meaning.SIZE) + " %" : !Meaning.ready(this) ? "Descargar (388 MB)"
-            : Meaning.indexing ? Meaning.done + " de " + Meaning.total + (Meaning.speed.isEmpty() ? "" : " · " + Meaning.speed) : Meaning.count(this) + " fotos listas";
-        row(gm, "🧠", 0xff5856d6, "Buscar por significado", ms, () -> {
-            if (Meaning.downloading || Meaning.indexing) { if (Meaning.indexing) { Meaning.indexing = false; Toast.makeText(this, "Pausado; sigue donde quedó", Toast.LENGTH_SHORT).show(); } build(); return; }
-            if (!Meaning.ready(this)) new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Descargar EmbeddingGemma 2")
-                .setMessage("Modelo de Google (388 MB) que entiende fotos y palabras, como DigUp. Corre en tu teléfono: las fotos no salen del celular. Usa Wi-Fi.")
-                .setPositiveButton("Descargar", (d, w) -> { Meaning.download(this); build(); }).setNegativeButton("Cancelar", null).show();
-            else Toast.makeText(this, "Las fotos se leen con «✨ Analizar todo» (y solas mientras cargas)", Toast.LENGTH_LONG).show(); });
-        col.addView(gm);
-        TextView mi = text((Meaning.error.isEmpty() ? "" : "⚠️ " + Meaning.error + "\n") + "Escribe «perro en la playa», «cumpleaños» o «recibo del banco» en 🔍 Buscar o en la Limpieza. Las fotos se leen con «✨ Analizar todo». Experimental.", 12.5f, Meaning.error.isEmpty() ? MUTED : RED, false);
-        mi.setPadding(dp(8), dp(6), dp(8), 0); col.addView(mi);
         if (Meaning.downloading || Meaning.indexing || Indexer.running) col.postDelayed(() -> { if (!isFinishing()) build(); }, 3000);
 
         col.addView(caption("Google Fotos"));

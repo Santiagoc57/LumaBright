@@ -18,12 +18,12 @@ class Meaning {
     static final long SIZE = 387710976L; static final int DIM = 256, TOKENS = 70; // 70 image tokens instead of 280: much faster
     static int threads() { return Math.max(2, Math.min(6, Runtime.getRuntime().availableProcessors() - 2)); }
     static volatile boolean downloading, indexing; static volatile int done, total; static volatile long got; static volatile String error = "", speed = "";
-    private static EmbeddingEngine engine; private static final Map<String, float[]> vecs = new HashMap<>(); private static boolean loaded;
+    private static EmbeddingEngine engine; private static final Map<String, float[]> vecs = new java.util.concurrent.ConcurrentHashMap<>(); private static volatile boolean loaded;
 
     static File model(Context c) { return new File(c.getExternalFilesDir(null), "embeddinggemma2-440m.litertlm"); }
     static boolean ready(Context c) { return model(c).length() == SIZE; }
-    static synchronized int count(Context c) { load(c); return vecs.size(); }
-    static synchronized boolean has(Context c, Media.Item it) { load(c); return vecs.containsKey(it.key()); }
+    static int count(Context c) { if (!loaded) load(c); return vecs.size(); }
+    static boolean has(Context c, Media.Item it) { if (!loaded) load(c); return vecs.containsKey(it.key()); }
     static boolean failed(Context c, Media.Item it) { return Media.prefs(c).getStringSet("vecFail", Collections.emptySet()).contains(it.key()); }
     private static synchronized void markFail(Context c, Media.Item it) {
         Set<String> s = new HashSet<>(Media.prefs(c).getStringSet("vecFail", Collections.emptySet())); s.add(it.key()); Media.prefs(c).edit().putStringSet("vecFail", s).apply();

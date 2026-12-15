@@ -13,14 +13,16 @@ public class AnalyzeActivity extends Ui {
         super.onCreate(b);
         ScrollView sv = new ScrollView(this); sv.setBackgroundColor(BG);
         col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setPadding(dp(16), dp(52), dp(16), dp(40));
-        sv.addView(col); setContentView(sv); tick();
+        sv.addView(col); setContentView(sv); build();
     }
     @Override protected void onResume() { super.onResume(); live = true; tick(); }
     @Override protected void onPause() { super.onPause(); live = false; }
+    private volatile boolean counting; private final Runnable loop = () -> { if (live && !isFinishing()) tick(); };
     private void tick() {
         Context c = getApplicationContext();
-        new Thread(() -> { int[] s = Indexer.stats(c); runOnUiThread(() -> { st = s; if (!isFinishing()) build(); }); }).start();
-        if (live) col.postDelayed(() -> { if (live && !isFinishing()) tick(); }, 2500);
+        if (!counting) { counting = true; new Thread(() -> { try { int[] s = Indexer.stats(c); runOnUiThread(() -> { st = s; if (!isFinishing()) build(); }); } finally { counting = false; } }).start(); }
+        else build();
+        col.removeCallbacks(loop); if (live) col.postDelayed(loop, 2500);
     }
     private static String pct(int a, int n) { return n == 0 ? "—" : (a * 100 / n) + " %"; }
     private void build() {
@@ -30,7 +32,7 @@ public class AnalyzeActivity extends Ui {
         BatteryManager bm = getSystemService(BatteryManager.class); boolean charging = bm != null && bm.isCharging();
         String state = r1 ? "▶ Trabajando: paso 1" : r2 ? "▶ Trabajando: paso 2" : Meaning.downloading ? "⬇️ Descargando el modelo " + (Meaning.got * 100 / Meaning.SIZE) + " %" : "⏸ En pausa";
         col.addView(text(state + (charging ? " · 🔌 cargando" : " · 🔋 sin cargar"), 15, busy ? ACC : MUTED, true));
-        if (st == null) { col.addView(text("Contando…", 14, MUTED, false)); return; }
+        if (st == null) { col.addView(text("Contando tus fotos…", 14, MUTED, false)); return; }
         int n = st[0], a = st[1], f1 = st[2], v = st[3], vp = st[4], vf = st[5], left1 = n - a - f1;
 
         TextView go = button(busy ? "⏸ Pausar" : (left1 + vp == 0 ? "✓ Todo al día" : "▶ Analizar lo que falta (" + (left1 + vp) + ")"), busy ? RED2 : ACC2, busy ? RED : ACC);
@@ -42,7 +44,7 @@ public class AnalyzeActivity extends Ui {
                 .setPositiveButton("Descargar y analizar", (d, w) -> { Indexer.start(this); Meaning.download(this); })
                 .setNegativeButton("Solo paso 1", (d, w) -> Indexer.start(this)).show();
             else Indexer.start(this);
-            col.postDelayed(this::tick, 500);
+            col.postDelayed(this::tick, 700);
         });
         col.addView(go, lp(-1, -2, 14));
 
