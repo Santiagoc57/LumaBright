@@ -1,0 +1,56 @@
+package com.lumacontrol.filtro;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import java.io.*;
+import java.util.*;
+
+/** "Visual fingerprint" (dHash 64 bits) per photo; photos close in time with almost the same fingerprint = similar. */
+class Similar {
+    private static Map<String, Long> cache;
+    private static synchronized Map<String, Long> cache(Context c) {
+        if (cache != null) return cache;
+        cache = new HashMap<>();
+        try (BufferedReader r = new BufferedReader(new FileReader(new File(c.getFilesDir(), "dhash.txt")))) {
+            String l; while ((l = r.readLine()) != null) { int i = l.indexOf(' '); if (i > 0) cache.put(l.substring(0, i), Long.parseLong(l.substring(i + 1))); }
+        } catch (Exception ignored) {}
+        return cache;
+    }
+    static synchronized void save(Context c) {
+        try (FileWriter w = new FileWriter(new File(c.getFilesDir(), "dhash.txt"))) { for (Map.Entry<String, Long> e : cache(c).entrySet()) w.write(e.getKey() + " " + e.getValue() + "\n"); } catch (IOException ignored) {}
+    }
+    static Long hash(Context c, Media.Item it) {
+        Long h = cache(c).get(it.key()); if (h != null) return h;
+        Bitmap b = Media.thumb(c, it, 96); if (b == null) return null;
+        Bitmap s = Bitmap.createScaledBitmap(b, 9, 8, true); b.recycle();
+        long v = 0; int bit = 0;
+        for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) { if (lum(s.getPixel(x, y)) > lum(s.getPixel(x + 1, y))) v |= 1L << bit; bit++; }
+        s.recycle();
+        synchronized (Similar.class) { cache(c).put(it.key(), v); }
+        return v;
+    }
+    private static int lum(int p) { return ((p >> 16) & 255) * 3 + ((p >> 8) & 255) * 6 + (p & 255); }
+
+    interface Progress { void at(int done, int total); }
+    /** Groups of 2+ similar photos (within 6 hours, ≤ 9 of 64 bits different). */
+    static List<List<Media.Item>> groups(Context c, List<Media.Item> items, Progress pr) {
+        List<Media.Item> ph = new ArrayList<>(); for (Media.Item it : items) if (!it.video) ph.add(it);
+        ph.sort((a, b) -> Long.compare(a.date, b.date));
+        long[] h = new long[ph.size()]; boolean[] ok = new boolean[ph.size()];
+        for (int i = 0; i < ph.size(); i++) { Long v = hash(c, ph.get(i)); if (v != null) { h[i] = v; ok[i] = true; } if (pr != null && i % 20 == 0) pr.at(i, ph.size()); }
+        save(c);
+        int[] parent = new int[ph.size()]; for (int i = 0; i < parent.length; i++) parent[i] = i;
+        for (int i = 0; i < ph.size(); i++) {
+            if (!ok[i]) continue;
+            for (int j = i - 1; j >= 0 && ph.get(i).date - ph.get(j).date < 6 * 3600_000L; j--)
+                if (ok[j] && Long.bitCount(h[i] ^ h[j]) <= 9) parent[find(parent, i)] = find(parent, j);
+        }
+        Map<Integer, List<Media.Item>> g = new LinkedHashMap<>();
+        for (int i = 0; i < ph.size(); i++) g.computeIfAbsent(find(parent, i), k -> new ArrayList<>()).add(ph.get(i));
+        List<List<Media.Item>> out = new ArrayList<>();
+        for (List<Media.Item> l : g.values()) if (l.size() > 1) { l.sort((a, b) -> Long.compare(b.size, a.size)); out.add(l); }
+        out.sort((a, b) -> Long.compare(b.get(0).date, a.get(0).date));
+        return out;
+    }
+    private static int find(int[] p, int i) { while (p[i] != i) { p[i] = p[p[i]]; i = p[i]; } return i; }
+}

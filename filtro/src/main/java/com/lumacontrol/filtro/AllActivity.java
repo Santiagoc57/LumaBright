@@ -7,7 +7,7 @@ import java.util.*;
 
 /** Everything as thumbnails (1 to 6 per row) or the WhatsApp trash. Tap selects, hold previews big. */
 public class AllActivity extends Ui {
-    private boolean trashMode;
+    private boolean trashMode; private long from, to;
     private List<Media.Item> all = new ArrayList<>(), shown = new ArrayList<>();
     private final Set<String> sel = new HashSet<>();
     private String filter = "Todas";
@@ -20,7 +20,8 @@ public class AllActivity extends Ui {
         LinearLayout head = new LinearLayout(this); head.setOrientation(LinearLayout.VERTICAL); head.setPadding(dp(16), dp(36), dp(16), dp(8));
         LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
         TextView back = text("‹", 30, FG, false); back.setPadding(0, 0, dp(14), dp(4)); back.setOnClickListener(v -> finish()); top.addView(back);
-        title = largeTitle(trashMode ? "Papelera" : "Todas"); title.setTextSize(28); top.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        from = getIntent().getLongExtra("from", 0); to = getIntent().getLongExtra("to", Long.MAX_VALUE);
+        title = largeTitle(trashMode ? "Papelera" : getIntent().hasExtra("title") ? getIntent().getStringExtra("title") : "Todas"); title.setTextSize(28); top.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         TextView all0 = chip("Todo", ACC2, ACC); all0.setOnClickListener(v -> { if (sel.size() == shown.size()) sel.clear(); else for (Media.Item it : shown) sel.add(it.key()); refresh(); });
         top.addView(all0);
         head.addView(top);
@@ -42,6 +43,7 @@ public class AllActivity extends Ui {
     private void load() {
         new Thread(() -> {
             List<Media.Item> l = trashMode ? Media.trashed(this) : Media.pending(this, Media.prefs(this).getBoolean("oldest", false));
+            l.removeIf(it -> it.date < from || it.date >= to);
             runOnUiThread(() -> { all = l; sel.retainAll(keys(l)); buildChips(); refresh(); });
         }).start();
     }
@@ -105,6 +107,11 @@ public class AllActivity extends Ui {
             act("Guardar", GREEN2, GREEN, () -> new Thread(() -> { int ok = 0; for (Media.Item it : l) if (Media.keep(this, it)) ok++; Media.markDone(this, l, true); int f = ok;
                 runOnUiThread(() -> { Toast.makeText(this, f + " guardadas en Google Fotos", Toast.LENGTH_SHORT).show(); sel.clear(); load(); }); }).start());
             act("Papelera", RED2, RED, () -> trash(l, () -> { sel.clear(); load(); }));
+            act("🔒", ACC2, ACC, () -> Vault.unlock(this, "Mover " + l.size() + " a la bóveda", () -> new Thread(() -> {
+                List<Media.Item> done = new ArrayList<>(); for (Media.Item it : l) if (Vault.add(this, it) != null) done.add(it);
+                runOnUiThread(() -> { Toast.makeText(this, done.size() + " cifradas en la bóveda. Ahora borra los originales de WhatsApp.", Toast.LENGTH_LONG).show();
+                    purge(done, () -> { Media.markDone(this, done, true); sel.clear(); load(); }); });
+            }).start()));
         }
     }
     private void act(String s, int bg, int fg, Runnable r) {

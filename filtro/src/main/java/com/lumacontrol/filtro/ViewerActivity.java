@@ -13,6 +13,7 @@ public class ViewerActivity extends Ui {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         Uri uri = Uri.parse(getIntent().getStringExtra("uri"));
+        if (getIntent().getBooleanExtra("secure", false)) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         FrameLayout root = new FrameLayout(this); root.setBackgroundColor(0xff000000);
         if (getIntent().getBooleanExtra("video", false)) {
             VideoView vv = new VideoView(this);
