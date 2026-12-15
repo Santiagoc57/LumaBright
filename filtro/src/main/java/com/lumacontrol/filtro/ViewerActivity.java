@@ -1,6 +1,7 @@
 package com.lumacontrol.filtro;
 
 import android.graphics.*;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.Size;
