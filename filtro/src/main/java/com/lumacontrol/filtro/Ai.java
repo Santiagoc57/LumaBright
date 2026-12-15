@@ -91,6 +91,20 @@ class Ai {
         Verdict v = raw(c, it, seenHashes);
         return Learn.adjust(c, it, v, faces(c, it));
     }
+    /** Step 1 already done for this item (ML Kit features stored). */
+    static boolean analyzed(Context c, Media.Item it) { JSONObject o = cache(c).optJSONObject(it.key()); return o != null && o.has("f"); }
+    /** Failed twice (corrupt / unreadable): not retried until «Reintentar». */
+    static boolean failed(Context c, Media.Item it) { JSONObject o = cache(c).optJSONObject(it.key()); return o != null && !o.has("f") && o.optInt("x") >= 2; }
+    static synchronized void markFail(Context c, Media.Item it) {
+        JSONObject o = cache(c).optJSONObject(it.key());
+        try { if (o == null) { o = new JSONObject(); cache(c).put(it.key(), o); } if (!o.has("f")) o.put("x", o.optInt("x") + 1); } catch (Exception ignored) {}
+    }
+    static synchronized int retryFailed(Context c) {
+        JSONObject a = cache(c); List<String> k = new ArrayList<>(); for (Iterator<String> i = a.keys(); i.hasNext(); ) { String x = i.next(); JSONObject o = a.optJSONObject(x); if (o != null && !o.has("f") && o.has("x")) k.add(x); }
+        for (String x : k) a.remove(x); save(c); return k.size();
+    }
+    /** Step 1 for one item: ML Kit once (returns false if it could not be read). */
+    static boolean analyze(Context c, Media.Item it) { if (analyzed(c, it)) return true; if (extract(c, it) != null) return true; markFail(c, it); return false; }
     static int faces(Context c, Media.Item it) { JSONObject o = cache(c).optJSONObject(it.key()); return o == null ? 0 : o.optInt("f", 0); }
     /** What the AI thinks with your criteria (no rules / learning). Cached features are re-classified instantly when criteria change. */
     static Verdict raw(Context c, Media.Item it, Set<String> seenHashes) {
@@ -144,6 +158,11 @@ class Ai {
     }
     /** Size + first 64 KB: same picture forwarded in several groups. */
     private static String hash(Context c, Media.Item it) {
+        JSONObject o = cache(c).optJSONObject(it.key()); if (o != null && o.has("h")) return o.optString("h");
+        String h = md5(c, it); if (h != null && o != null) { try { synchronized (Ai.class) { o.put("h", h); } } catch (Exception ignored) {} }
+        return h;
+    }
+    private static String md5(Context c, Media.Item it) {
         try (InputStream in = c.getContentResolver().openInputStream(it.uri)) {
             MessageDigest md = MessageDigest.getInstance("MD5"); byte[] b = new byte[65536]; int n = in.read(b); if (n > 0) md.update(b, 0, n);
             return it.size + ":" + new java.math.BigInteger(1, md.digest()).toString(16);

@@ -23,6 +23,12 @@ class Meaning {
     static File model(Context c) { return new File(c.getExternalFilesDir(null), "embeddinggemma2-440m.litertlm"); }
     static boolean ready(Context c) { return model(c).length() == SIZE; }
     static synchronized int count(Context c) { load(c); return vecs.size(); }
+    static synchronized boolean has(Context c, Media.Item it) { load(c); return vecs.containsKey(it.key()); }
+    static boolean failed(Context c, Media.Item it) { return Media.prefs(c).getStringSet("vecFail", Collections.emptySet()).contains(it.key()); }
+    private static synchronized void markFail(Context c, Media.Item it) {
+        Set<String> s = new HashSet<>(Media.prefs(c).getStringSet("vecFail", Collections.emptySet())); s.add(it.key()); Media.prefs(c).edit().putStringSet("vecFail", s).apply();
+    }
+    static void retryFailed(Context c) { Media.prefs(c).edit().remove("vecFail").apply(); }
 
     static void download(Context ctx) {
         if (downloading) return; downloading = true; error = ""; Context c = ctx.getApplicationContext();
@@ -72,16 +78,17 @@ class Meaning {
             try {
                 labels(c);
                 load(c);
-                List<Media.Item> todo = new ArrayList<>(); for (Media.Item it : Media.pending(c, false)) if (!it.video && !vecs.containsKey(it.key())) todo.add(it);
+                List<Media.Item> todo = new ArrayList<>(); for (Media.Item it : Media.pending(c, false)) if (!it.video && !vecs.containsKey(it.key()) && !failed(c, it)) todo.add(it);
                 total = todo.size(); done = 0; long t0 = System.currentTimeMillis();
                 try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new FileOutputStream(file(c), true)))) {
                     for (Media.Item it : todo) {
                         if (!indexing) break;
-                        float[] v = null; try { v = image(c, it); } catch (Throwable e) { error = "Modelo: " + e.getMessage(); if (done == 0) break; }
-                        if (v != null) { out.writeUTF(it.key()); for (float f : v) out.writeFloat(f); synchronized (Meaning.class) { vecs.put(it.key(), v); } }
+                        float[] v = null; try { v = image(c, it); } catch (Throwable e) { error = "Modelo: " + e.getMessage(); if (done == 0 && count(c) == 0) break; }
+                        if (v == null) markFail(c, it); else { out.writeUTF(it.key()); for (float f : v) out.writeFloat(f); synchronized (Meaning.class) { vecs.put(it.key(), v); } }
                         done++;
-                        if (done % 10 == 0) { out.flush(); long ms = (System.currentTimeMillis() - t0) / done; speed = String.format(Locale.US, "%.1f s por foto", ms / 1000f);
-                            nm.notify(12, new Notification.Builder(c, "index").setSmallIcon(R.drawable.ic_filtro).setOngoing(true).setContentTitle("Búsqueda inteligente: leyendo fotos")
+                        if (v != null && !error.isEmpty()) error = "";
+                        if (done % 5 == 0) { out.flush(); long ms = (System.currentTimeMillis() - t0) / done; speed = String.format(Locale.US, "%.1f s por foto", ms / 1000f);
+                            nm.notify(12, new Notification.Builder(c, "index").setSmallIcon(R.drawable.ic_filtro).setOngoing(true).setContentTitle("Paso 2 de 2 · entendiendo fotos").setContentIntent(PendingIntent.getActivity(c, 4, new Intent(c, AnalyzeActivity.class), PendingIntent.FLAG_IMMUTABLE))
                                 .setContentText(done + " de " + total + " · " + speed + " · faltan ≈ " + left(ms * (total - done))).setProgress(total, done, false).build()); }
                     }
                 }

@@ -115,19 +115,11 @@ public class MainActivity extends Ui {
         tile(r4, "🔒", "Bóveda", "Privadas, con tu huella", FG, false, null, () -> startActivity(new Intent(this, VaultActivity.class)));
         tile(r4, "📁", "Otros archivos", "Stickers, audios, documentos", 0xffaf52de, false, null, () -> startActivity(new Intent(this, OtherActivity.class)));
         boolean busy = Indexer.running || Meaning.indexing;
-        String label = Indexer.running ? "✨ Paso 1 de 2 · leyendo " + Indexer.done + " de " + Indexer.total + " (toca para pausar)"
-            : Meaning.indexing ? "🧠 Paso 2 de 2 · entendiendo " + Meaning.done + " de " + Meaning.total + (Meaning.speed.isEmpty() ? "" : " · " + Meaning.speed) + " (toca para pausar)"
-            : Meaning.downloading ? "⬇️ Descargando el modelo " + (Meaning.got * 100 / Meaning.SIZE) + " % · luego analiza solo" : "✨ Analizar todo";
+        String label = Indexer.running ? "✨ Paso 1 de 2 · leyendo " + Indexer.done + " de " + Indexer.total + ""
+            : Meaning.indexing ? "🧠 Paso 2 de 2 · entendiendo " + Meaning.done + " de " + Meaning.total + (Meaning.speed.isEmpty() ? "" : " · " + Meaning.speed) + ""
+            : Meaning.downloading ? "⬇️ Descargando el modelo " + (Meaning.got * 100 / Meaning.SIZE) + " % · luego analiza solo" : "✨ Analizar todo · ver estado";
         TextView idx = button(label, ACC2, ACC);
-        idx.setOnClickListener(v -> {
-            if (busy) { Indexer.running = false; Meaning.indexing = false; Toast.makeText(this, "Pausado: la próxima vez sigue donde quedó", Toast.LENGTH_SHORT).show(); }
-            else if (Meaning.downloading) return;
-            else if (!Meaning.ready(this)) new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Analizar todo")
-                .setMessage("Paso 1 (rápido): clasifica, lee el texto y busca similares.\nPaso 2 (lento, ~3 s por foto): entiende lo que se ve para buscar por significado y decidir dudosas. Necesita descargar un modelo de 388 MB (usa Wi-Fi).")
-                .setPositiveButton("Descargar y analizar", (d, w) -> { Indexer.start(this); Meaning.download(this); build(); })
-                .setNegativeButton("Solo paso 1", (d, w) -> { Indexer.start(this); build(); }).show();
-            else Indexer.start(this);
-            col.postDelayed(this::build, 600); });
+        idx.setOnClickListener(v -> startActivity(new Intent(this, AnalyzeActivity.class)));
         col.addView(idx, lp(-1, -2, 16));
         TextView idxInfo = text("Un solo botón: primero clasifica, lee el texto y busca similares (rápido); luego entiende lo que se ve para buscar por significado (lento). Sigue aunque salgas, y solo mientras cargas. Si lo pausas, continúa donde quedó.", 12.5f, MUTED, false);
         idxInfo.setPadding(dp(8), dp(6), dp(8), 0); col.addView(idxInfo);
