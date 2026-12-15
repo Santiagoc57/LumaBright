@@ -104,7 +104,7 @@ public class AllActivity extends Ui {
             act("Borrar para siempre", RED2, RED, () -> purge(l, this::load));
         } else {
             act("Guardar", GREEN2, GREEN, () -> new Thread(() -> { int ok = 0; for (Media.Item it : l) if (Media.keep(this, it)) ok++; Media.markDone(this, l, true); int f = ok;
-                runOnUiThread(() -> { Toast.makeText(this, f + " guardadas en Google Fotos", Toast.LENGTH_SHORT).show(); sel.clear(); load(); }); }).start());
+                runOnUiThread(() -> { Toast.makeText(this, f + " guardadas en Google Fotos", Toast.LENGTH_SHORT).show(); trash(l, () -> { sel.clear(); load(); }); }); }).start());
             act("Papelera", RED2, RED, () -> trash(l, () -> { sel.clear(); load(); }));
             act("🔒", ACC2, ACC, () -> Vault.unlock(this, "Mover " + l.size() + " a la bóveda", () -> new Thread(() -> {
                 List<Media.Item> done = new ArrayList<>(); for (Media.Item it : l) if (Vault.add(this, it) != null) done.add(it);

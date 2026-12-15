@@ -88,7 +88,8 @@ public class ReviewActivity extends Ui {
         if (idx >= items.size()) return;
         Media.Item it = items.get(idx);
         if (a == 1) {
-            new Thread(() -> { boolean ok = Media.keep(this, it); runOnUiThread(() -> { if (!ok) Toast.makeText(this, "No se pudo guardar", Toast.LENGTH_SHORT).show(); }); }).start();
+            toTrash.add(it); // move: the WhatsApp original goes to the trash with the batch
+            new Thread(() -> { boolean ok = Media.keep(this, it); runOnUiThread(() -> { if (!ok) { toTrash.remove(it); Toast.makeText(this, "No se pudo guardar", Toast.LENGTH_SHORT).show(); } }); }).start();
             Media.markDone(this, Collections.singletonList(it), true);
         } else if (a == -1) toTrash.add(it);
         undo.push(new Object[]{it, a});
@@ -103,7 +104,7 @@ public class ReviewActivity extends Ui {
         if (u == null) return;
         Media.Item it = (Media.Item) u[0]; int a = (int) u[1];
         if (a == -1) toTrash.remove(it);
-        if (a == 1) Toast.makeText(this, "La copia ya quedó guardada en «WhatsApp guardadas»", Toast.LENGTH_SHORT).show();
+        if (a == 1) { toTrash.remove(it); Toast.makeText(this, "La copia queda en «WhatsApp guardadas»; la original ya no se borra", Toast.LENGTH_SHORT).show(); }
         idx = Math.max(0, items.indexOf(it)); show();
     }
     /** Sends the trash batch (one system confirmation). */

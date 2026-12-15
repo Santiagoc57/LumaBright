@@ -13,6 +13,8 @@ import java.util.*;
 /** WhatsApp photos/videos/GIFs received (not sent, not stickers), what was already decided, keep = copy to a folder Google Photos backs up. */
 class Media {
     static final String KEEP_DIR = "Pictures/WhatsApp guardadas";
+    /** Saved copies whose WhatsApp original is then sent to the trash (move, not copy). Not counted as "freed"/"trashed". */
+    static final Set<String> MOVED = new HashSet<>();
     static class Item {
         long id; Uri uri; boolean video; long size, date; String name, path, chat; long expires;
         String key() { return String.valueOf(id); }
@@ -107,6 +109,7 @@ class Media {
         finally { if (small != null) small.delete(); }
         v.clear(); v.put(MediaStore.MediaColumns.IS_PENDING, 0); cr.update(dst, v, null, null);
         prefs(c).edit().putInt("kept", prefs(c).getInt("kept", 0) + 1).apply();
+        synchronized (MOVED) { MOVED.add(it.key()); }
         return true;
     }
     static Bitmap thumb(Context c, Item it, int px) {

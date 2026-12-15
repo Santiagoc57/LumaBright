@@ -90,7 +90,8 @@ public class GridActivity extends Ui {
                 k.setText("Guardando…"); k.setEnabled(false);
                 new Thread(() -> { int ok = 0; for (Media.Item it : keep) if (Media.keep(this, it)) ok++; Media.markDone(this, keep, true); int f = ok;
                     runOnUiThread(() -> { Toast.makeText(this, f + " guardadas en «WhatsApp guardadas»", Toast.LENGTH_SHORT).show(); keepS.removeAll(keep);
-                        trash(rest, () -> { keepS.removeAll(Media.doneFilter(this, rest)); results(lastTotal - keep.size()); }); }); }).start();
+                        List<Media.Item> all = new ArrayList<>(rest); all.addAll(keep);
+                        trash(all, () -> { keepS.removeAll(Media.doneFilter(this, rest)); results(lastTotal - keep.size()); }); }); }).start();
             });
             col.addView(k, lp(-1, -2, 10));
         }

@@ -166,11 +166,12 @@ abstract class Ui extends Activity {
         }
         if (req != REQ_TRASH) return;
         if (res == RESULT_OK) {
-            long freed = 0; for (Media.Item it : trashing) freed += it.size;
+            long freed = 0; int junk = 0; for (Media.Item it : trashing) { boolean moved; synchronized (Media.MOVED) { moved = Media.MOVED.remove(it.key()); } if (!moved) { freed += it.size; junk++; } }
             Media.markDone(this, trashing, true);
             SharedPreferences p = Media.prefs(this);
-            p.edit().putLong("freed", p.getLong("freed", 0) + freed).putInt("trashed", p.getInt("trashed", 0) + trashing.size()).apply();
-            Toast.makeText(this, trashing.size() + " a la papelera · " + Media.mb(freed) + " liberados", Toast.LENGTH_SHORT).show();
+            p.edit().putLong("freed", p.getLong("freed", 0) + freed).putInt("trashed", p.getInt("trashed", 0) + junk).apply();
+            int moved = trashing.size() - junk;
+            Toast.makeText(this, (moved > 0 ? moved + " movidas a Google Fotos" + (junk > 0 ? " · " : "") : "") + (junk > 0 ? junk + " a la papelera · " + Media.mb(freed) + " liberados" : ""), Toast.LENGTH_SHORT).show();
         }
         trashing = new ArrayList<>();
         Runnable a = afterTrash; afterTrash = null; if (a != null) a.run();
