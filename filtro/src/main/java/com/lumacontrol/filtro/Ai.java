@@ -89,7 +89,7 @@ class Ai {
         if (v.kind == ASK && o.has("ck")) return new Verdict(o.optInt("ck"), o.optString("cw"));
         if (v.kind == ASK && Cloud.on(c)) {
             Verdict cv = Cloud.judge(c, it);
-            if (cv != null) { try { o.put("ck", cv.kind).put("cw", cv.why); } catch (JSONException ignored) {} return cv; }
+            if (cv != null) { try { o.put("ck", cv.kind).put("cw", cv.why); } catch (org.json.JSONException ignored) {} return cv; }
         }
         return v;
     }
