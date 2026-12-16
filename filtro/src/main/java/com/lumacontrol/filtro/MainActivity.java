@@ -21,7 +21,7 @@ public class MainActivity extends Ui {
         sv.addView(col); col.setPadding(dp(16), dp(44), dp(16), dp(120));
         FrameLayout root = new FrameLayout(this); root.addView(sv);
         setContentView(root);
-        new Thread(() -> Faces.upgrade(this)).start(); // one time: redo faces with aligned crops
+        new Thread(() -> Faces.upgrade(this)).start(); HqJob.schedule(this); // one time: redo faces with aligned crops
         List<String> need = new ArrayList<>();
         for (String p : new String[]{Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.POST_NOTIFICATIONS})
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) need.add(p);

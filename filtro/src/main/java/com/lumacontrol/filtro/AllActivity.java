@@ -24,6 +24,7 @@ public class AllActivity extends Ui {
     private final Set<String> sel = new HashSet<>(); private Set<String> chats = new HashSet<>(); private Map<String, Integer> conf = new HashMap<>();
     private String filter = "Todas", place = null, order; private EditText search; private long seed = System.nanoTime();
     private boolean searchMode, choosing; private String like, person; private TextView countPill, precBtn; private ImageView sizeBtn, chooseBtn;
+    private List<String> parsed = new ArrayList<>();
     private final Set<String> excl = new LinkedHashSet<>(); private Map<String, Set<String>> people = new LinkedHashMap<>(); private PopupWindow sizePop; private LinearLayout home; private int chooseTaps; private long lastChoose;
     private GridView grid; private TextView title, sub, orderChip, chatChip; private LinearLayout bar, chips, head; private int searchGen; private Set<String> exact = new HashSet<>();
     private final android.os.Handler qh = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -226,9 +227,11 @@ public class AllActivity extends Ui {
                     if (lab || (sem.contains(it.key()) && r.conf.containsKey(it.key()))) o.add(it); }
                 l = o; cf.putAll(r.conf);
             }
-            if (sq != null) { Find.Result r = Find.run(this, l, sq); l = r.items; ex = r.exact; cf = r.conf; }
+            List<String> pr = new ArrayList<>();
+            if (sq != null) { Find.Result r = Find.run(this, l, sq, people); l = r.items; ex = r.exact; cf = r.conf; pr = r.parsed; }
+            List<String> fpr = pr;
             List<Media.Item> fl = l; Set<String> fe = ex; Map<String, Integer> fc = cf;
-            runOnUiThread(() -> { if (gen != searchGen) return; exact = fe; conf = fc; shown = fl;
+            runOnUiThread(() -> { if (gen != searchGen) return; exact = fe; conf = fc; shown = fl; parsed = fpr;
                 if (sq != null && !"Relevancia".equals(order) && Media.prefs(this).getString("order", "Recientes").equals(order)) { order = "Relevancia"; labels(); }
                 sort(); draw(); });
         }).start();
@@ -313,7 +316,8 @@ public class AllActivity extends Ui {
     private int size; private BaseAdapter adapter;
     private void draw() {
         long bytes = 0; for (Media.Item it : shown) bytes += it.size;
-        countPill.setText(n(shown.size()) + (shown.size() == 1 ? " elemento" : " elementos") + " · " + Media.mb(bytes) + (trashMode ? " · se borran solas a los 30 días" : ""));
+        countPill.setText(n(shown.size()) + (shown.size() == 1 ? " elemento" : " elementos") + " · " + Media.mb(bytes) + (trashMode ? " · se borran solas a los 30 días" : "")
+            + (searching() && !parsed.isEmpty() ? "\nEntendí: " + String.join("  ", parsed) : ""));
         int n = cols(); size = cellSize(n, 12);
         grid.setNumColumns(n); grid.setColumnWidth(size);
         adapter = new BaseAdapter() {
@@ -403,6 +407,9 @@ public class AllActivity extends Ui {
                     purge(done, () -> { Media.markDone(this, done, true); sel.clear(); load(); }); });
             }).start()));
             act(R.drawable.ln_person, "Es una persona", () -> pickPerson(l));
+            if (searching()) { String q0 = search.getText().toString().trim();
+                act(R.drawable.ln_selected, "Sí era «" + q0 + "»", () -> teach(q0, l, true));
+                act(R.drawable.ln_block, "No era «" + q0 + "»", () -> teach(q0, l, false)); }
             act(R.drawable.ln_share, "Enviar", () -> sendMenu(l));
             if (person != null) act(R.drawable.ln_person_off, "No es " + person, () -> new Thread(() -> { Faces.exclude(this, person, keys(l)); runOnUiThread(() -> { all.removeAll(l); sel.clear(); refresh(); }); }).start());
         }
@@ -412,6 +419,12 @@ public class AllActivity extends Ui {
         ArrayList<Uri> u = new ArrayList<>(); boolean v = false, p = false; for (Media.Item it : l) { u.add(it.uri); if (it.video) v = true; else p = true; }
         Intent i = new Intent(Intent.ACTION_SEND_MULTIPLE).setType(v && p ? "*/*" : v ? "video/*" : "image/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try { startActivity(new Intent(i).setPackage("com.whatsapp")); } catch (Exception e) { startActivity(Intent.createChooser(i, "Compartir")); }
+    }
+    /** The search learns: these were (or weren't) what I meant. */
+    private void teach(String q0, List<Media.Item> l, boolean yes) {
+        Find.teach(this, q0, keys(l), yes);
+        Toast.makeText(this, yes ? "Anotado: así es «" + q0 + "»" : "Anotado: eso no es «" + q0 + "»", Toast.LENGTH_SHORT).show();
+        sel.clear(); choosing = false; refresh();
     }
     /** «Es…»: put the chosen photos in a person (or a new one). */
     private void pickPerson(List<Media.Item> l) {

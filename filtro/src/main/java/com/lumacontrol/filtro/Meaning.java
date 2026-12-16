@@ -15,7 +15,7 @@ import java.util.*;
  */
 class Meaning {
     static final String URL = "https://huggingface.co/litert-community/embeddinggemma-2-text-vision-440m-litert-lm/resolve/main/embeddinggemma-2-text-vision-440m.litertlm";
-    static final long SIZE = 387710976L; static final int DIM = 256, TOKENS = 70; // 70 image tokens instead of 280: much faster
+    static final long SIZE = 387710976L; static final int DIM = 256, TOKENS = 70, HQ_TOKENS = 280; // 70 image tokens: fast; 280: «Calidad alta» while charging
     static int threads() { return Math.max(2, Math.min(6, Runtime.getRuntime().availableProcessors() - 2)); }
     static volatile boolean downloading, indexing; static volatile int done, total; static volatile long got; static volatile String error = "", speed = "";
     private static EmbeddingEngine engine; private static final Map<String, float[]> vecs = new java.util.concurrent.ConcurrentHashMap<>(); private static volatile boolean loaded;
@@ -23,7 +23,40 @@ class Meaning {
     static File model(Context c) { return new File(c.getExternalFilesDir(null), "embeddinggemma2-440m.litertlm"); }
     static boolean ready(Context c) { return model(c).length() == SIZE; }
     static int count(Context c) { if (!loaded) load(c); return vecs.size(); }
-    static boolean has(Context c, Media.Item it) { if (!loaded) load(c); return vecs.containsKey(it.key()); }
+    /** Done = picture vector (3 frames for videos) + vector of its written text, when it has any. */
+    static boolean has(Context c, Media.Item it) {
+        if (!loaded) load(c); if (!vecs.containsKey(it.key())) return false;
+        if (it.video && !mark(c, "vid3").contains(it.key())) return false;
+        String t = docText(c, it); return t == null || tvecs.containsKey(it.key());
+    }
+    static boolean hasHQ(Context c, Media.Item it) { return it.video || mark(c, "hq").contains(it.key()); }
+    // ---- small key sets on disk (vid3 = video read with 3 frames, hq = read with 280 tokens) ----
+    private static final Map<String, Set<String>> marks = new HashMap<>();
+    private static synchronized Set<String> mark(Context c, String name) {
+        Set<String> s = marks.get(name); if (s != null) return s; s = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        try (BufferedReader r = new BufferedReader(new FileReader(new File(c.getFilesDir(), name + ".txt")))) { String l; while ((l = r.readLine()) != null) if (!l.isEmpty()) s.add(l); } catch (IOException ignored) {}
+        marks.put(name, s); return s;
+    }
+    private static synchronized void addMark(Context c, String name, String key) {
+        if (!mark(c, name).add(key)) return;
+        try (FileWriter w = new FileWriter(new File(c.getFilesDir(), name + ".txt"), true)) { w.write(key + "\n"); } catch (IOException ignored) {}
+    }
+    /** Text that describes the photo in words: what is written on it (OCR) + what ML Kit sees. Null if too little. */
+    static String docText(Context c, Media.Item it) {
+        org.json.JSONObject o = Ai.entry(c, it); if (o == null) return null;
+        String t = o.optString("t").replaceAll("\\s+", " ").trim(); if (t.length() < 12) return null;
+        if (t.length() > 400) t = t.substring(0, 400);
+        return "title: none | text: " + t;
+    }
+    // text vectors (tvec.bin)
+    private static final Map<String, float[]> tvecs = new java.util.concurrent.ConcurrentHashMap<>();
+    static float[] tvec(Context c, String key) { if (!loaded) load(c); return tvecs.get(key); }
+    static Map<String, Float> textScores(Context c, List<Media.Item> items, float[] q) {
+        if (!loaded) load(c); Map<String, Float> m = new HashMap<>(); for (Media.Item it : items) { float[] v = tvecs.get(it.key()); if (v != null) m.put(it.key(), dot(v, q)); } return m;
+    }
+    private static void append(File f, String key, float[] v) throws IOException {
+        try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new FileOutputStream(f, true)))) { out.writeUTF(key); for (float x : v) out.writeFloat(x); }
+    }
     static boolean failed(Context c, Media.Item it) { return Media.prefs(c).getStringSet("vecFail", Collections.emptySet()).contains(it.key()); }
     private static synchronized void markFail(Context c, Media.Item it) {
         Set<String> s = new HashSet<>(Media.prefs(c).getStringSet("vecFail", Collections.emptySet())); s.add(it.key()); Media.prefs(c).edit().putStringSet("vecFail", s).apply();
@@ -31,17 +64,30 @@ class Meaning {
     /** Jobs: read one photo and append its vector. */
     static boolean add(Context c, Media.Item it) {
         if (has(c, it)) return true;
-        float[] v; try { v = image(c, it); } catch (Throwable e) { error = "Modelo: " + e.getMessage(); v = null; }
-        if (v == null) { markFail(c, it); return false; }
-        synchronized (Meaning.class) {
-            try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new FileOutputStream(file(c), true)))) { out.writeUTF(it.key()); for (float f : v) out.writeFloat(f); }
-            catch (IOException e) { error = "Guardar: " + e.getMessage(); return false; }
-            vecs.put(it.key(), v);
+        boolean needPic = !vecs.containsKey(it.key()) || (it.video && !mark(c, "vid3").contains(it.key()));
+        if (needPic) {
+            float[] v; try { v = image(c, it, TOKENS); } catch (Throwable e) { error = "Modelo: " + e.getMessage(); v = null; }
+            if (v == null) { markFail(c, it); return false; }
+            synchronized (Meaning.class) { try { append(file(c), it.key(), v); } catch (IOException e) { error = "Guardar: " + e.getMessage(); return false; } vecs.put(it.key(), v); }
+            if (it.video) addMark(c, "vid3", it.key());
+        }
+        String t = docText(c, it);
+        if (t != null && !tvecs.containsKey(it.key())) {
+            try { float[] v = run(c, Collections.singletonList(new InputData.Text(t)), TOKENS);
+                synchronized (Meaning.class) { append(tfile(c), it.key(), v); tvecs.put(it.key(), v); } } catch (Throwable e) { error = "Texto: " + e.getMessage(); }
         }
         if (!error.isEmpty()) error = "";
         return true;
     }
-    static synchronized void clearAll(Context c) { load(c); vecs.clear(); file(c).delete(); retryFailed(c); }
+    /** «Calidad alta»: read the picture again with 4× more detail (only while charging). */
+    static boolean addHQ(Context c, Media.Item it) {
+        if (hasHQ(c, it)) return true;
+        float[] v; try { v = image(c, it, HQ_TOKENS); } catch (Throwable e) { error = "Modelo: " + e.getMessage(); return false; }
+        if (v == null) { addMark(c, "hq", it.key()); return false; }
+        synchronized (Meaning.class) { try { append(file(c), it.key(), v); } catch (IOException e) { return false; } vecs.put(it.key(), v); }
+        addMark(c, "hq", it.key()); return true;
+    }
+    static synchronized void clearAll(Context c) { load(c); vecs.clear(); tvecs.clear(); file(c).delete(); tfile(c).delete(); for (String m : new String[]{"vid3", "hq"}) { new File(c.getFilesDir(), m + ".txt").delete(); marks.remove(m); } retryFailed(c); }
     static void retryFailed(Context c) { Media.prefs(c).edit().remove("vecFail").apply(); }
 
     static void download(Context ctx) {
@@ -67,17 +113,34 @@ class Meaning {
     }
     private static synchronized EmbeddingEngine engine(Context c) {
         if (engine != null) return engine;
-        EmbeddingEngine e = new EmbeddingEngine(new EmbeddingEngineConfig(model(c).getPath(), new Backend.CPU(threads(), null), new Backend.CPU(threads(), null), null, c.getCacheDir().getPath(), null, null, TOKENS, null));
+        EmbeddingEngine e = new EmbeddingEngine(new EmbeddingEngineConfig(model(c).getPath(), new Backend.CPU(threads(), null), new Backend.CPU(threads(), null), null, c.getCacheDir().getPath(), null, null, HQ_TOKENS, null));
         e.initialize(); return engine = e;
     }
-    private static float[] run(Context c, List<InputData> in) {
-        return engine(c).computeEmbedding(in, new EmbeddingOptions(true, null, DIM, TOKENS)).getEmbedding();
+    private static final Object RUN = new Object();
+    private static float[] run(Context c, List<InputData> in, int tokens) {
+        EmbeddingEngine e = engine(c);
+        synchronized (RUN) { return e.computeEmbedding(in, new EmbeddingOptions(true, null, DIM, tokens)).getEmbedding(); }
     }
+    private static float[] run(Context c, List<InputData> in) { return run(c, in, TOKENS); }
     static float[] text(Context c, String q) { return run(c, Collections.singletonList(new InputData.Text("task: search result | query: " + q))); }
-    static float[] image(Context c, Media.Item it) {
-        Bitmap b = Media.thumb(c, it, 512); if (b == null) return null;
-        ByteArrayOutputStream jpg = new ByteArrayOutputStream(); b.compress(Bitmap.CompressFormat.JPEG, 85, jpg); b.recycle();
-        return run(c, Collections.singletonList(new InputData.Image(jpg.toByteArray())));
+    static float[] image(Context c, Media.Item it) { return image(c, it, TOKENS); }
+    /** Photos: one picture. Videos: 3 moments (start, middle, end) averaged, so a black first frame doesn't decide. */
+    static float[] image(Context c, Media.Item it, int tokens) {
+        List<Bitmap> frames = new ArrayList<>();
+        if (it.video) {
+            android.media.MediaMetadataRetriever r = new android.media.MediaMetadataRetriever();
+            try { if ("file".equals(it.uri.getScheme())) r.setDataSource(it.uri.getPath()); else r.setDataSource(c, it.uri);
+                long dur = 0; try { dur = Long.parseLong(r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)) * 1000; } catch (Exception ignored) {}
+                for (double f : new double[]{0.1, 0.5, 0.9}) { Bitmap b = r.getScaledFrameAtTime((long) (dur * f), android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 512, 512); if (b != null) frames.add(b); }
+            } catch (Exception ignored) {} finally { try { r.release(); } catch (Exception ignored) {} }
+        }
+        if (frames.isEmpty()) { Bitmap b = Media.thumb(c, it, 512); if (b == null) return null; frames.add(b); }
+        float[] sum = new float[DIM];
+        for (Bitmap b : frames) {
+            ByteArrayOutputStream jpg = new ByteArrayOutputStream(); b.compress(Bitmap.CompressFormat.JPEG, 85, jpg); b.recycle();
+            float[] v = run(c, Collections.singletonList(new InputData.Image(jpg.toByteArray())), tokens); for (int i = 0; i < DIM; i++) sum[i] += v[i];
+        }
+        return unit(sum);
     }
 
     /** Indexes every photo in the chosen albums that has no vector yet. Resumes where it left off. */
@@ -178,11 +241,15 @@ class Meaning {
     static float dot(float[] x, float[] y) { float d = 0; for (int i = 0; i < DIM; i++) d += x[i] * y[i]; return d; }
     static String left(long ms) { long m = ms / 60000; return m < 60 ? m + " min" : (m / 60) + " h " + (m % 60) + " min"; }
     private static File file(Context c) { return new File(c.getFilesDir(), "vec.bin"); }
+    private static File tfile(Context c) { return new File(c.getFilesDir(), "tvec.bin"); }
     private static synchronized void load(Context c) {
         if (loaded) return; loaded = true;
-        try (DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream(file(c))))) {
-            while (true) { String k = in.readUTF(); float[] v = new float[DIM]; for (int i = 0; i < DIM; i++) v[i] = in.readFloat(); vecs.put(k, v); }
-        } catch (IOException ignored) {} // EOF (or a half-written last record)
+        for (Object[] f : new Object[][]{{file(c), vecs}, {tfile(c), tvecs}}) {
+            @SuppressWarnings("unchecked") Map<String, float[]> m = (Map<String, float[]>) f[1];
+            try (DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream((File) f[0])))) {
+                while (true) { String k = in.readUTF(); float[] v = new float[DIM]; for (int i = 0; i < DIM; i++) v[i] = in.readFloat(); m.put(k, v); }
+            } catch (IOException ignored) {} // EOF (or a half-written last record)
+        }
     }
     /** Items ordered by closeness to the query; only those reasonably close. */
     static List<Media.Item> rank(Context c, List<Media.Item> items, float[] q, int max) {

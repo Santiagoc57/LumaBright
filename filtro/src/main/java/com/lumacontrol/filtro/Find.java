@@ -2,54 +2,129 @@ package com.lumacontrol.filtro;
 
 import android.content.Context;
 import java.util.*;
+import java.util.regex.*;
 
 /**
- * The one search engine every screen uses (Buscar, Limpieza, Ver todas, Papelera, Una por una):
- * meaning (EmbeddingGemma on the phone) + exact words (text in the photo, labels, chat, file name), in one order.
- * The active search is shared: what you search in one screen follows you to the others until you clear it.
+ * The one search engine every screen uses: meaning (EmbeddingGemma on the phone, picture + its written text) + exact words
+ * (text in the photo, labels, chat, file name), in one order. Understands people, dates, chats and «videos» in the words,
+ * and learns from «Sí era / No era».
  */
 class Find {
     static volatile String q = "";
-    static class Result { final List<Media.Item> items = new ArrayList<>(); final Set<String> exact = new HashSet<>(); final Map<String, Integer> conf = new HashMap<>(); boolean meaning; }
+    static class Result { final List<Media.Item> items = new ArrayList<>(); final Set<String> exact = new HashSet<>(); final Map<String, Integer> conf = new HashMap<>(); boolean meaning; final List<String> parsed = new ArrayList<>(); }
     static final String[] LEVELS = {"Exacta", "Normal", "Amplia"};
     static int precision(Context c) { return Media.prefs(c).getInt("prec", 1); }
     static void setPrecision(Context c, int p) { Media.prefs(c).edit().putInt("prec", p).apply(); }
-    private static String lastQ = ""; private static float[] lastV, generic;
+    private static final Map<String, float[]> cache = new HashMap<>(); private static float[] generic, genericT;
 
     static boolean active() { return q.trim().length() > 1; }
     static boolean smart(Context c) { return Meaning.ready(c) && Meaning.count(c) > 0; }
-    /** Blocking: call off the main thread. */
-    static Result run(Context c, List<Media.Item> l, String query) {
+    static Result run(Context c, List<Media.Item> l, String query) { return run(c, l, query, null); }
+
+    private static final String[] MONTHS = {"enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"};
+    private static final Set<String> STOP = new HashSet<>(Arrays.asList("de", "del", "en", "la", "el", "los", "las", "con", "y", "a", "mis", "mi", "fotos", "foto", "que", "por", "un", "una"));
+
+    /** Blocking: call off the main thread. people = name → photo keys (optional). */
+    static Result run(Context c, List<Media.Item> all, String query, Map<String, Set<String>> people) {
         Result r = new Result(); String s = query == null ? "" : query.trim();
-        if (s.length() < 2) { r.items.addAll(l); return r; }
-        String[] words = Ai.plain(s).split("\\s+");
-        Map<String, Float> sem = Collections.emptyMap(), base = Collections.emptyMap();
+        if (s.length() < 2) { r.items.addAll(all); return r; }
+        // ---- 1) the structured parts: person, date, chat, videos ----
+        String p0 = " " + Ai.plain(s).replaceAll("[^\\p{L}\\p{N} ]", " ") + " ";
+        List<Media.Item> l = new ArrayList<>(all);
+        Map<String, float[]> named = Faces.named(c);
+        for (String name : named.keySet()) { String pn = " " + Ai.plain(name) + " "; if (!p0.contains(pn)) continue;
+            if (people == null) { Set<String> ks = new HashSet<>(); for (Media.Item it : all) ks.add(it.key()); people = new HashMap<>(); for (Faces.Group g : Faces.groups(c, ks)) if (g.name != null) people.put(g.name, new HashSet<>(g.photos)); }
+            Set<String> ks = people.getOrDefault(name, Collections.emptySet()); l.removeIf(it -> !ks.contains(it.key())); p0 = p0.replace(pn, " "); r.parsed.add("👤 " + name); }
+        Set<String> chats = new TreeSet<>((a, b) -> b.length() - a.length() != 0 ? b.length() - a.length() : a.compareTo(b));
+        for (Media.Item it : all) if (it.chat != null && !Media.NO_CHAT.equals(it.chat) && it.chat.length() >= 3) chats.add(it.chat);
+        for (String ch : chats) { String pc = " " + Ai.plain(ch).replaceAll("[^\\p{L}\\p{N} ]", " ").replaceAll("\\s+", " ").trim() + " "; if (pc.trim().length() < 3 || !p0.contains(pc)) continue;
+            l.removeIf(it -> !ch.equals(it.chat)); p0 = p0.replace(pc, " "); r.parsed.add("💬 " + ch); break; }
+        if (p0.matches(".* videos? .*")) { l.removeIf(it -> !it.video); p0 = p0.replaceAll(" videos? ", " "); r.parsed.add("🎬 videos"); }
+        Calendar cal = Calendar.getInstance(); long now = System.currentTimeMillis(); long[] range = null; String when = null;
+        Matcher ym = Pattern.compile(" (19|20)(\\d\\d) ").matcher(p0); int year = -1;
+        if (ym.find()) { year = Integer.parseInt(ym.group(1) + ym.group(2)); p0 = p0.replace(ym.group(), " "); }
+        int month = -1; for (int i = 0; i < 12; i++) if (p0.contains(" " + MONTHS[i] + " ")) { month = i; p0 = p0.replace(" " + MONTHS[i] + " ", " "); break; }
+        if (p0.contains(" hoy ")) { range = day(0); when = "hoy"; p0 = p0.replace(" hoy ", " "); }
+        else if (p0.contains(" ayer ")) { range = day(-1); when = "ayer"; p0 = p0.replace(" ayer ", " "); }
+        else if (p0.contains(" esta semana ")) { range = new long[]{now - 7 * 86400_000L, now + 1}; when = "esta semana"; p0 = p0.replace(" esta semana ", " "); }
+        else if (p0.contains(" este mes ")) { cal.set(Calendar.DAY_OF_MONTH, 1); zero(cal); range = new long[]{cal.getTimeInMillis(), now + 1}; when = "este mes"; p0 = p0.replace(" este mes ", " "); }
+        else if (p0.contains(" mes pasado ")) { cal.set(Calendar.DAY_OF_MONTH, 1); zero(cal); long e = cal.getTimeInMillis(); cal.add(Calendar.MONTH, -1); range = new long[]{cal.getTimeInMillis(), e}; when = "el mes pasado"; p0 = p0.replace(" mes pasado ", " "); }
+        else if (p0.contains(" este ano ")) { year = cal.get(Calendar.YEAR); p0 = p0.replace(" este ano ", " "); }
+        else if (p0.contains(" ano pasado ")) { year = cal.get(Calendar.YEAR) - 1; p0 = p0.replace(" ano pasado ", " "); }
+        if (range == null && (year > 0 || month >= 0)) {
+            Calendar a = Calendar.getInstance(); zero(a); int y = year > 0 ? year : (month > cal.get(Calendar.MONTH) ? cal.get(Calendar.YEAR) - 1 : cal.get(Calendar.YEAR));
+            a.set(y, month >= 0 ? month : 0, 1); long from = a.getTimeInMillis(); a.add(month >= 0 ? Calendar.MONTH : Calendar.YEAR, 1);
+            range = new long[]{from, a.getTimeInMillis()}; when = (month >= 0 ? MONTHS[month] + " " : "") + y;
+        }
+        if (range != null) { long[] rg = range; l.removeIf(it -> it.taken < rg[0] || it.taken >= rg[1]); r.parsed.add("📅 " + when); }
+        StringBuilder rest = new StringBuilder(); for (String w : p0.trim().split("\\s+")) if (!w.isEmpty() && !STOP.contains(w)) rest.append(rest.length() == 0 ? "" : " ").append(w);
+        String sq = r.parsed.isEmpty() ? s : rest.toString();
+        if (sq.length() < 2) { l.sort((a, b) -> Long.compare(b.taken, a.taken)); r.items.addAll(l); return r; } // only people / dates / chats: newest first
+        if (!r.parsed.isEmpty()) r.parsed.add("«" + sq + "»");
+
+        // ---- 2) meaning: the picture (several phrasings averaged) + its written text ----
+        String[] words = Ai.plain(sq).split("\\s+");
+        Map<String, Float> sem = Collections.emptyMap(), base = Collections.emptyMap(), tsem = Collections.emptyMap(), tbase = Collections.emptyMap();
+        Set<String> pos = feedback(c, sq, true), neg = feedback(c, sq, false);
         if (smart(c)) try {
-            float[] v; synchronized (Find.class) { if (!s.equals(lastQ)) { lastV = Meaning.text(c, s); lastQ = s; } v = lastV; }
+            float[] v = imageQuery(c, sq), vt = vec(c, sq);
+            v = refine(c, v, pos, neg);
             sem = Meaning.scores(c, l, v); r.meaning = true;
-            float[] g; synchronized (Find.class) { if (generic == null) generic = Meaning.text(c, "una foto cualquiera"); g = generic; }
-            base = Meaning.scores(c, l, g);
+            synchronized (Find.class) { if (generic == null) generic = Meaning.text(c, "una foto cualquiera"); if (genericT == null) genericT = Meaning.text(c, "un texto cualquiera"); }
+            base = Meaning.scores(c, l, generic);
+            tsem = Meaning.textScores(c, l, vt); tbase = Meaning.textScores(c, l, genericT);
         } catch (Throwable e) { Meaning.error = String.valueOf(e.getMessage()); }
-        // How far above the crowd a photo must be: fixed per level, so «no cats» gives (almost) nothing instead of «the least bad».
-        float best = -9; double sum = 0, sq = 0; for (float f : sem.values()) { best = Math.max(best, f); sum += f; sq += f * f; }
-        int n = Math.max(1, sem.size()); float mean = (float) (sum / n), sd = (float) Math.sqrt(Math.max(1e-6, sq / n - (sum / n) * (sum / n)));
-        int p = precision(c); float[] drop = {0.05f, 0.10f, 0.16f}, zmin = {2.8f, 2.0f, 1.3f};
-        float cut = Math.max(best - drop[p], mean + zmin[p] * sd);
+        int p = precision(c); float[] drop = {0.05f, 0.10f, 0.16f}, zmin = {2.8f, 2.0f, 1.3f}, gap = {0.04f, 0.025f, 0.01f};
+        float[] si = stats(sem), st = stats(tsem); // best, mean, sd
+        float cutI = Math.max(si[0] - drop[p], si[1] + zmin[p] * si[2]), cutT = Math.max(st[0] - drop[p], st[1] + zmin[p] * st[2]);
         List<Object[]> hits = new ArrayList<>(); int i = 0;
         for (Media.Item it : l) {
+            String k = it.key(); if (neg.contains(k)) { i++; continue; }
             String t = Ai.searchable(c, it); if (t == null) t = "";
             t += " " + Ai.plain((it.chat == null ? "" : it.chat) + " " + (it.name == null ? "" : it.name));
             boolean exact = true; for (String w : words) if (!t.contains(w)) { exact = false; break; }
-            Float m = sem.get(it.key());
-            Float g0 = base.get(it.key());
-            boolean close = m != null && m >= cut && (g0 == null || m - g0 >= new float[]{0.04f, 0.025f, 0.01f}[p]); // must look more like the words than like «any photo»
-            if (m != null) { float z = (m - mean) / sd; r.conf.put(it.key(), z >= 3.2f ? 3 : z >= 2.2f ? 2 : 1); }
-            if (!exact && !close) { i++; continue; }
-            if (exact) r.exact.add(it.key());
-            hits.add(new Object[]{it, (m == null ? 0 : m) + (exact ? 0.2f : 0), i++});
+            Float m = sem.get(k), g0 = base.get(k), mt = tsem.get(k), gt = tbase.get(k);
+            boolean closeI = m != null && m >= cutI && (g0 == null || m - g0 >= gap[p]);
+            boolean closeT = mt != null && mt >= cutT && (gt == null || mt - gt >= gap[p]);
+            float zi = m == null ? -9 : (m - si[1]) / si[2], zt = mt == null ? -9 : (mt - st[1]) / st[2], z = Math.max(zi, zt);
+            if (z > -9) r.conf.put(k, z >= 3.2f ? 3 : z >= 2.2f ? 2 : 1);
+            boolean liked = pos.contains(k); if (liked) r.conf.put(k, 3);
+            if (!exact && !closeI && !closeT && !liked) { i++; continue; }
+            if (exact) r.exact.add(k);
+            hits.add(new Object[]{it, z + (exact ? 3f : 0) + (liked ? 6f : 0), i++});
         }
         if (r.meaning) hits.sort((a, b) -> Float.compare((float) b[1], (float) a[1]));
         for (Object[] h : hits) r.items.add((Media.Item) h[0]);
         return r;
     }
+    private static float[] stats(Map<String, Float> m) {
+        float best = -9; double sum = 0, sq = 0; for (float f : m.values()) { best = Math.max(best, f); sum += f; sq += f * f; }
+        int n = Math.max(1, m.size()); return new float[]{best, (float) (sum / n), (float) Math.sqrt(Math.max(1e-6, sq / n - (sum / n) * (sum / n)))};
+    }
+    private static synchronized float[] vec(Context c, String s) { float[] v = cache.get(s); if (v == null) { v = Meaning.text(c, s); cache.put(s, v); } return v; }
+    /** «gato», «una foto de gato», «una imagen que muestra gato»: averaged (the model matches pictures better with full phrases). */
+    private static float[] imageQuery(Context c, String s) {
+        String[] ph = s.split("\\s+").length <= 4 ? new String[]{s, "una foto de " + s, "una imagen que muestra " + s} : new String[]{s};
+        float[] sum = new float[Meaning.DIM]; for (String x : ph) { float[] v = vec(c, x); for (int i = 0; i < sum.length; i++) sum[i] += v[i]; }
+        return unit(sum);
+    }
+    /** Moves the search towards the photos you said «Sí era» and away from «No era». */
+    private static float[] refine(Context c, float[] q, Set<String> pos, Set<String> neg) {
+        if (pos.isEmpty() && neg.isEmpty()) return q; float[] o = q.clone();
+        for (Object[] x : new Object[][]{{pos, 0.6f}, {neg, -0.3f}}) { @SuppressWarnings("unchecked") Set<String> ks = (Set<String>) x[0]; float w = (float) x[1]; int n = 0; float[] s = new float[o.length];
+            for (String k : ks) { float[] v = Meaning.vec(c, k); if (v == null) continue; n++; for (int i = 0; i < s.length; i++) s[i] += v[i]; }
+            if (n > 0) for (int i = 0; i < o.length; i++) o[i] += w * s[i] / n; }
+        return unit(o);
+    }
+    private static String fbKey(String q) { return "fb_" + Ai.plain(q.trim()); }
+    static Set<String> feedback(Context c, String q, boolean pos) { return Media.prefs(c).getStringSet(fbKey(q) + (pos ? "+" : "-"), Collections.emptySet()); }
+    /** «Sí era» / «No era» for this search. */
+    static void teach(Context c, String q, Collection<String> keys, boolean pos) {
+        String a = fbKey(q) + (pos ? "+" : "-"), b = fbKey(q) + (pos ? "-" : "+");
+        Set<String> s1 = new HashSet<>(Media.prefs(c).getStringSet(a, new HashSet<>())), s2 = new HashSet<>(Media.prefs(c).getStringSet(b, new HashSet<>()));
+        s1.addAll(keys); s2.removeAll(keys); Media.prefs(c).edit().putStringSet(a, s1).putStringSet(b, s2).apply();
+    }
+    private static float[] unit(float[] v) { double n = 0; for (float x : v) n += x * x; n = Math.sqrt(n) + 1e-9; float[] o = new float[v.length]; for (int i = 0; i < v.length; i++) o[i] = (float) (v[i] / n); return o; }
+    private static long[] day(int d) { Calendar a = Calendar.getInstance(); zero(a); a.add(Calendar.DAY_OF_MONTH, d); long s = a.getTimeInMillis(); return new long[]{s, s + 86400_000L}; }
+    private static void zero(Calendar a) { a.set(Calendar.HOUR_OF_DAY, 0); a.set(Calendar.MINUTE, 0); a.set(Calendar.SECOND, 0); a.set(Calendar.MILLISECOND, 0); }
 }

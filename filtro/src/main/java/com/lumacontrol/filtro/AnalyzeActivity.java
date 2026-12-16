@@ -37,6 +37,7 @@ public class AnalyzeActivity extends Ui {
         strip();
         col.addView(caption("Trabajos"));
         for (int j : new int[]{Jobs.BASIC, Jobs.FACES, Jobs.MEANING}) job(j);
+        if (modelOk()) job(Jobs.HQ);
         if (!Meaning.error.isEmpty()) { TextView e = text("⚠️ " + Meaning.error, 13, RED, false); e.setPadding(dp(4), dp(8), dp(4), 0); col.addView(e); }
         found();
         tips();
@@ -48,7 +49,7 @@ public class AnalyzeActivity extends Ui {
     // ---------- hero ----------
     private void hero() {
         int ok = 0, all = 0; long eta = 0;
-        for (int j = 0; j < Jobs.N; j++) { if (j == Jobs.MEANING && !modelOk()) continue; ok += st.ok[j]; all += st.all[j]; eta += (long) st.left[j] * Jobs.ms(this, j); }
+        for (int j = 0; j < Jobs.N; j++) { if ((j == Jobs.MEANING && !modelOk()) || j == Jobs.HQ) continue; ok += st.ok[j]; all += st.all[j]; eta += (long) st.left[j] * Jobs.ms(this, j); }
         if (Jobs.running >= 0 && Jobs.total > 0) { int j = Jobs.running; long per = Jobs.done > 0 ? (System.currentTimeMillis() - Jobs.startedAt) / Jobs.done : Jobs.ms(this, j); eta += (long) st.left[j] * (per - Jobs.ms(this, j)); }
         float f = all == 0 ? 1f : ok / (float) all;
         boolean busy = Jobs.busy();

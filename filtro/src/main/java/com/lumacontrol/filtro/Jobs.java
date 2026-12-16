@@ -6,13 +6,15 @@ import java.util.*;
 
 /** «Analizar» as Immich-style jobs: each one only processes what it is missing, can be paused, or redone from scratch. */
 class Jobs {
-    static final int BASIC = 0, MEANING = 1, FACES = 2, N = 3;
-    static final String[] NAME = {"Analizar", "Entender", "Personas"};
-    static final String[] DESC = {"Una sola pasada: texto, caras, duplicados, similares y calidad", "Búsqueda por significado · EmbeddingGemma (lento)", "Agrupa las caras de la misma persona · MobileFaceNet"};
-    static final String[] ICON = {"✨", "🧠", "👤"};
-    static final int[][] COLOR = {{0xff7c5cff, 0xff5b4cf0}, {0xffc86bfa, 0xffe0479e}, {0xff3ec6ff, 0xff2a7bff}};
-    static final boolean[] PHOTOS = {false, false, true}; // Entender also reads a frame of each video
-    static final long[] DEFAULT_MS = {300, 2500, 120};
+    static final int BASIC = 0, MEANING = 1, FACES = 2, HQ = 3, N = 4;
+    static final String[] NAME = {"Analizar", "Entender", "Personas", "Calidad alta"};
+    static final String[] DESC = {"Una sola pasada: texto, caras, duplicados, similares y calidad", "Búsqueda por significado · EmbeddingGemma (foto, texto y 3 momentos de cada video)",
+        "Agrupa las caras de la misma persona · MobileFaceNet", "Vuelve a mirar cada foto con 4× más detalle · solo con el cargador"};
+    static final String[] ICON = {"✨", "🧠", "👤", "🔬"};
+    static final int[][] COLOR = {{0xff7c5cff, 0xff5b4cf0}, {0xffc86bfa, 0xffe0479e}, {0xff3ec6ff, 0xff2a7bff}, {0xff34d399, 0xff10a36a}};
+    static final boolean[] PHOTOS = {false, false, true, true}; // Entender also reads 3 moments of each video
+    static final long[] DEFAULT_MS = {300, 2500, 120, 8000};
+    static boolean charging(Context c) { android.os.BatteryManager b = c.getSystemService(android.os.BatteryManager.class); return b != null && b.isCharging(); }
 
     static volatile int running = -1, done, total; static volatile boolean stop; static volatile long startedAt;
     private static final LinkedHashSet<Integer> queue = new LinkedHashSet<>();
@@ -26,6 +28,7 @@ class Jobs {
     static boolean applies(int j, Media.Item it) { return !PHOTOS[j] || !it.video; }
     static boolean isDone(Context c, int j, Media.Item it) {
         if (j == MEANING) return Meaning.has(c, it);
+        if (j == HQ) return Meaning.hasHQ(c, it);
         if (j == FACES) return Faces.has(c, it);
         return Ai.analyzed(c, it) && Ai.hasHash(c, it) && (it.video || (Similar.has(c, it) && Ai.hasQuality(c, it)));
     }
@@ -33,6 +36,7 @@ class Jobs {
     /** One pass per photo: ML Kit + quality + visual fingerprint from the same picture, then the exact fingerprint. */
     private static boolean run(Context c, int j, Media.Item it) {
         if (j == MEANING) return Meaning.add(c, it);
+        if (j == HQ) return Meaning.has(c, it) ? Meaning.addHQ(c, it) : Meaning.add(c, it);
         if (j == FACES) { if (!Ai.analyzed(c, it)) Ai.analyze(c, it); return Faces.add(c, it); }
         boolean ok = Ai.analyze(c, it);
         Ai.dupHash(c, it);
@@ -44,7 +48,7 @@ class Jobs {
     /** Queue a job (only what it is missing) and make sure the worker is running. */
     static void enqueue(Context ctx, int... js) {
         Context c = ctx.getApplicationContext();
-        synchronized (Jobs.class) { for (int j : js) if (j != MEANING || Meaning.ready(c)) if (running != j) queue.add(j); }
+        synchronized (Jobs.class) { for (int j : js) if ((j != MEANING && j != HQ) || Meaning.ready(c)) if (running != j) queue.add(j); }
         if (!queued().isEmpty()) c.startForegroundService(new Intent(c, IndexService.class).putExtra("jobs", true));
     }
     static void enqueueAll(Context c) { enqueue(c, BASIC, FACES, MEANING); }
@@ -58,6 +62,7 @@ class Jobs {
             while (running == j) try { Thread.sleep(200); } catch (InterruptedException ignored) {}
             if (j == MEANING) Meaning.clearAll(c);
             else if (j == FACES) { Faces.clearAll(c); Ai.clearFields(c, "fe"); }
+            else if (j == HQ) { new java.io.File(c.getFilesDir(), "hq.txt").delete(); }
             else { Ai.clearFields(c, "f", "t", "L", "l", "k", "w", "x", "h", "qb", "qm", "qd", "qo"); Similar.clear(c); }
             enqueue(c, j);
         }).start();
@@ -75,6 +80,7 @@ class Jobs {
                 total = todo.size(); done = 0; startedAt = System.currentTimeMillis();
                 for (Media.Item it : todo) {
                     if (stop || (j == MEANING && !Meaning.indexing)) break;
+                    if (j == HQ && !charging(c)) break; // continues next time it's plugged in
                     run(c, j, it); done++;
                     synchronized (recent) { recent.addFirst(it); while (recent.size() > 14) recent.removeLast(); }
                     if (done % 10 == 0 || (j == MEANING && done % 3 == 0)) {

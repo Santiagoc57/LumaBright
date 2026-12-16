@@ -47,6 +47,8 @@ public class ToolsActivity extends Ui {
         boolean old = p.getBoolean("oldest", false), daily = p.getBoolean("daily", true), comp = p.getBoolean("compress", true);
         row(g3, "↕", ACC, "Orden", old ? "Más viejas primero" : "Más nuevas primero", () -> { p.edit().putBoolean("oldest", !old).apply(); build(); });
         row(g3, "🎬", 0xffff375f, "Comprimir videos al guardar", comp ? "720p" : "Original", () -> { p.edit().putBoolean("compress", !comp).apply(); build(); });
+        boolean hq = p.getBoolean("hqAuto", true);
+        row(g3, "🔬", 0xff10a36a, "Calidad alta al cargar", hq ? "Encendida" : "Apagada", () -> { p.edit().putBoolean("hqAuto", !hq).apply(); HqJob.schedule(this); build(); });
         row(g3, "🔔", 0xffff9f0a, "Aviso cada noche", daily ? "9:00 p. m." : "Apagado", () -> { p.edit().putBoolean("daily", !daily).apply(); Daily.schedule(this); build(); });
 
         col.addView(caption("Google Fotos"));
