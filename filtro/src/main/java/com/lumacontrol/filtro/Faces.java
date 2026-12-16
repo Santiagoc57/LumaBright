@@ -14,7 +14,7 @@ import java.util.concurrent.TimeUnit;
 
 /** «Personas»: every face → 192 numbers (MobileFaceNet, on the phone); close numbers = same person. You give each group a name. */
 class Faces {
-    static final int D = 192; static final float SAME = 0.62f;
+    static final int D = 192, VERSION = 2; static final float SAME = 0.6f, JOIN = 0.7f;
     static class Face { String key; Rect box; float[] v; }
     static class Group { String name; final List<Face> faces = new ArrayList<>(); float[] sum = new float[D]; final Set<String> photos = new LinkedHashSet<>(); }
     private static Interpreter net; private static FaceDetector det; private static List<Face> all; 
@@ -27,7 +27,7 @@ class Faces {
         return net = new Interpreter(f, o);
     }
     private static synchronized FaceDetector det() {
-        if (det == null) det = FaceDetection.getClient(new FaceDetectorOptions.Builder().setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE).setMinFaceSize(0.08f).build());
+        if (det == null) det = FaceDetection.getClient(new FaceDetectorOptions.Builder().setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE).setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL).setMinFaceSize(0.08f).build());
         return det;
     }
     private static File file(Context c) { return new File(c.getFilesDir(), "faces.bin"); }
@@ -41,12 +41,22 @@ class Faces {
             if (b.getConfig() == Bitmap.Config.HARDWARE) { Bitmap sw = b.copy(Bitmap.Config.ARGB_8888, false); b.recycle(); b = sw; }
             List<Face> found = new ArrayList<>();
             for (com.google.mlkit.vision.face.Face f : Tasks.await(det().process(InputImage.fromBitmap(b, 0)), 10, TimeUnit.SECONDS)) {
-                Rect r = f.getBoundingBox(); int s = (int) (Math.max(r.width(), r.height()) * 1.15f); if (s < 44) continue;
-                int cx = r.centerX(), cy = r.centerY(); Rect sq = new Rect(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2);
+                Rect r = f.getBoundingBox(); int side = Math.max(r.width(), r.height()); if (side < 48) continue;
+                if (Math.abs(f.getHeadEulerAngleY()) > 35) continue; // profile: the model can't tell who it is
+                // level the eyes (alignment), then a tight square crop like the model was trained on
+                float ang = f.getHeadEulerAngleZ();
+                FaceLandmark le = f.getLandmark(FaceLandmark.LEFT_EYE), re = f.getLandmark(FaceLandmark.RIGHT_EYE);
+                if (le != null && re != null) ang = (float) Math.toDegrees(Math.atan2(re.getPosition().y - le.getPosition().y, re.getPosition().x - le.getPosition().x));
+                int big = (int) (side * 1.6f), cx = r.centerX(), cy = r.centerY(); Rect sq = new Rect(cx - big / 2, cy - big / 2, cx + big / 2, cy + big / 2);
                 if (!sq.intersect(0, 0, b.getWidth(), b.getHeight()) || sq.width() < 40 || sq.height() < 40) continue;
-                Bitmap crop = Bitmap.createScaledBitmap(Bitmap.createBitmap(b, sq.left, sq.top, sq.width(), sq.height()), 112, 112, true);
+                Bitmap region = Bitmap.createBitmap(b, sq.left, sq.top, sq.width(), sq.height());
+                Bitmap level = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888); Canvas cv = new Canvas(level);
+                Matrix m = new Matrix(); m.postTranslate(-(cx - sq.left), -(cy - sq.top)); m.postRotate(ang > 180 ? ang - 360 : ang > 90 || ang < -90 ? 0 : -ang); m.postTranslate(side / 2f, side / 2f);
+                cv.drawBitmap(region, m, new Paint(Paint.FILTER_BITMAP_FLAG)); region.recycle();
+                Bitmap crop = Bitmap.createScaledBitmap(level, 112, 112, true); level.recycle();
+                Rect box = new Rect(cx - side / 2, cy - side / 2, cx + side / 2, cy + side / 2); box.intersect(0, 0, b.getWidth(), b.getHeight());
                 Face fc = new Face(); fc.key = it.key(); fc.v = embed(c, crop); crop.recycle();
-                fc.box = new Rect(sq.left * 1000 / b.getWidth(), sq.top * 1000 / b.getHeight(), sq.right * 1000 / b.getWidth(), sq.bottom * 1000 / b.getHeight());
+                fc.box = new Rect(box.left * 1000 / b.getWidth(), box.top * 1000 / b.getHeight(), box.right * 1000 / b.getWidth(), box.bottom * 1000 / b.getHeight());
                 found.add(fc);
             }
             synchronized (Faces.class) {
@@ -89,8 +99,11 @@ class Faces {
     static void setName(Context c, Group g, String name) {
         try { JSONObject o = new JSONObject(Media.prefs(c).getString("people", "{}"));
             if (g.name != null) o.remove(g.name);
-            if (name != null && !name.trim().isEmpty()) { JSONArray a = new JSONArray(); for (float x : unit(g.sum)) a.put((double) x); o.put(name.trim(), a); }
-            Media.prefs(c).edit().putString("people", o.toString()).apply(); } catch (Exception ignored) {}
+            android.content.SharedPreferences.Editor e = Media.prefs(c).edit();
+            if (g.name != null) e.remove("pk_" + g.name).remove("pex_" + g.name);
+            if (name != null && !name.trim().isEmpty()) { JSONArray a = new JSONArray(); for (float x : unit(g.sum)) a.put((double) x); o.put(name.trim(), a);
+                Set<String> pk = new HashSet<>(Media.prefs(c).getStringSet("pk_" + name.trim(), new HashSet<>())); pk.addAll(g.photos); e.putStringSet("pk_" + name.trim(), pk); }
+            e.putString("people", o.toString()).apply(); } catch (Exception ignored) {}
     }
     /** «No es X»: these photos never go into X again. */
     static void exclude(Context c, String name, Set<String> photoKeys) {
@@ -98,9 +111,44 @@ class Faces {
     }
     /** «Son la misma persona»: one name for several groups (its face = average of all of them). */
     static void merge(Context c, List<Group> gs, String name) {
-        Group m = new Group(); for (Group g : gs) { float[] u = unit(g.sum); for (int i = 0; i < D; i++) m.sum[i] += u[i]; }
-        try { JSONObject o = new JSONObject(Media.prefs(c).getString("people", "{}")); for (Group g : gs) if (g.name != null) o.remove(g.name); Media.prefs(c).edit().putString("people", o.toString()).apply(); } catch (Exception ignored) {}
+        Media.prefs(c).edit().putString("peopleUndo", snapshot(c)).apply();
+        Group m = new Group(); for (Group g : gs) { float[] u = unit(g.sum); for (int i = 0; i < D; i++) m.sum[i] += u[i]; m.photos.addAll(g.photos);
+            if (g.name != null) m.photos.addAll(Media.prefs(c).getStringSet("pk_" + g.name, Collections.emptySet())); }
+        try { JSONObject o = new JSONObject(Media.prefs(c).getString("people", "{}")); android.content.SharedPreferences.Editor e = Media.prefs(c).edit();
+            for (Group g : gs) if (g.name != null) { o.remove(g.name); if (!g.name.equals(name)) e.remove("pk_" + g.name); } e.putString("people", o.toString()).apply(); } catch (Exception ignored) {}
         setName(c, m, name);
+    }
+    /** Names + their photos, to undo the last «same person». */
+    private static String snapshot(Context c) {
+        try { JSONObject s = new JSONObject(); JSONObject o = new JSONObject(Media.prefs(c).getString("people", "{}")); s.put("people", o);
+            JSONObject pk = new JSONObject(); for (Iterator<String> i = o.keys(); i.hasNext(); ) { String k = i.next(); pk.put(k, new JSONArray(Media.prefs(c).getStringSet("pk_" + k, Collections.emptySet()))); } s.put("pk", pk);
+            return s.toString(); } catch (Exception e) { return ""; }
+    }
+    static boolean canUndo(Context c) { return !Media.prefs(c).getString("peopleUndo", "").isEmpty(); }
+    static void undo(Context c) {
+        try { JSONObject s = new JSONObject(Media.prefs(c).getString("peopleUndo", "")); android.content.SharedPreferences.Editor e = Media.prefs(c).edit();
+            for (String k : named(c).keySet()) e.remove("pk_" + k);
+            JSONObject pk = s.getJSONObject("pk"); for (Iterator<String> i = pk.keys(); i.hasNext(); ) { String k = i.next(); JSONArray a = pk.getJSONArray(k); Set<String> set = new HashSet<>(); for (int j = 0; j < a.length(); j++) set.add(a.getString(j)); e.putStringSet("pk_" + k, set); }
+            e.putString("people", s.getJSONObject("people").toString()).remove("peopleUndo").apply(); } catch (Exception ignored) {}
+    }
+    /** «Separar»: forget the name; its faces go back to automatic groups. */
+    static void split(Context c, Group g) { Media.prefs(c).edit().putString("peopleUndo", snapshot(c)).apply(); setName(c, g, null); }
+    /** After the faces are redone (better model input), rebuild each name from the photos you gave it. */
+    static void rebuildNames(Context c) {
+        try { JSONObject o = new JSONObject(Media.prefs(c).getString("people", "{}")); boolean ch = false;
+            for (Iterator<String> i = o.keys(); i.hasNext(); ) { String k = i.next(); Set<String> pk = Media.prefs(c).getStringSet("pk_" + k, Collections.emptySet()); if (pk.isEmpty()) continue;
+                float[] sum = new float[D]; int n = 0; for (Face f : load(c)) if (pk.contains(f.key)) { for (int j = 0; j < D; j++) sum[j] += f.v[j]; n++; }
+                if (n == 0) continue; JSONArray a = new JSONArray(); for (float x : unit(sum)) a.put((double) x); o.put(k, a); ch = true; }
+            if (ch) Media.prefs(c).edit().putString("people", o.toString()).apply(); } catch (Exception ignored) {}
+    }
+    /** One-time: save which photos each name had, then redo the faces with aligned crops. */
+    static void upgrade(Context c) {
+        android.content.SharedPreferences p = Media.prefs(c); if (p.getInt("faceVer", 1) >= VERSION) return;
+        p.edit().putInt("faceVer", VERSION).apply();
+        if (!file(c).exists()) return;
+        for (Group g : groups(c, null)) if (g.name != null && !p.contains("pk_" + g.name)) p.edit().putStringSet("pk_" + g.name, new HashSet<>(g.photos)).apply();
+        p.edit().putBoolean("rebuildNames", true).apply();
+        Jobs.redo(c, Jobs.FACES);
     }
     /** Groups of the same person (named ones first). Only photos still in the list count. */
     static List<Group> groups(Context c, Set<String> onlyKeys) {
@@ -113,6 +161,16 @@ class Faces {
             for (int i = 0; i < g.size(); i++) { Group x = g.get(i); if (i < seeded && ex.get(x.name).contains(f.key)) continue; float s = dot(f.v, unit(x.sum)); if (i < seeded) s += 0.02f; if (s > bs) { bs = s; best = x; } }
             if (best == null) { best = new Group(); g.add(best); }
             best.faces.add(f); best.photos.add(f.key); if (best.faces.size() > 1 || best.name == null) for (int i = 0; i < D; i++) best.sum[i] += f.v[i];
+        }
+        // second pass: join automatic groups whose average faces are clearly the same person (only groups with 2+ faces)
+        List<Group> multi = new ArrayList<>(); for (int i = seeded; i < g.size(); i++) if (g.get(i).faces.size() >= 2) multi.add(g.get(i));
+        for (int pass = 0; pass < 2; pass++) {
+            List<float[]> u = new ArrayList<>(); for (Group x : multi) u.add(unit(x.sum));
+            for (int i = 0; i < multi.size(); i++) for (int j = multi.size() - 1; j > i; j--) {
+                if (dot(u.get(i), u.get(j)) < JOIN) continue;
+                Group a = multi.get(i), b2 = multi.remove(j); u.remove(j);
+                a.faces.addAll(b2.faces); a.photos.addAll(b2.photos); for (int k = 0; k < D; k++) a.sum[k] += b2.sum[k]; u.set(i, unit(a.sum)); g.remove(b2);
+            }
         }
         g.removeIf(x -> x.photos.isEmpty() || (x.name == null && x.photos.size() < 3));
         g.sort((a, b) -> a.name != null && b.name == null ? -1 : a.name == null && b.name != null ? 1 : b.photos.size() - a.photos.size());

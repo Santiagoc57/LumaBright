@@ -25,8 +25,16 @@ public class PeopleActivity extends Ui {
     private void paintBar() {
         bar.removeAllViews(); if (picked.isEmpty()) { bar.setVisibility(View.GONE); return; } bar.setVisibility(View.VISIBLE);
         TextView x = text("✕  " + picked.size(), 16, FG, true); x.setPadding(dp(12), dp(8), dp(10), dp(8)); x.setOnClickListener(v -> { picked.clear(); load(); }); bar.addView(x);
-        if (picked.size() > 1) bact("👥 Son la misma persona", ACC, 0xffffffff, () -> askName(null, n -> { Faces.merge(this, new ArrayList<>(picked), n); picked.clear(); load(); }));
+        if (picked.size() > 1) bact("👥 Son la misma persona", ACC, 0xffffffff, () -> askName(null, n -> { Faces.merge(this, new ArrayList<>(picked), n); picked.clear(); load(); undoBar("Juntadas como " + n); }));
         if (picked.size() == 1) bact("✎ Nombre", ACC2, ACC, () -> { rename(picked.get(0)); picked.clear(); });
+        if (picked.size() == 1 && picked.get(0).name != null) bact("✂ Separar", 0xfff0eff5, FG, () -> { Faces.Group g = picked.get(0); picked.clear(); Faces.split(this, g); load(); undoBar(g.name + " separado"); });
+    }
+    /** «Deshacer» for a few seconds after joining or separating. */
+    private void undoBar(String msg) {
+        bar.removeAllViews(); bar.setVisibility(View.VISIBLE);
+        TextView m = text(msg, 14.5f, FG, true); m.setPadding(dp(14), dp(8), dp(8), dp(8)); bar.addView(m);
+        bact("Deshacer", ACC2, ACC, () -> { Faces.undo(this); bar.setVisibility(View.GONE); load(); });
+        bar.postDelayed(() -> { if (picked.isEmpty()) bar.setVisibility(View.GONE); }, 7000);
     }
     private void bact(String s, int bg, int fg, Runnable r) { TextView t = chip(s, bg, fg); t.setPadding(dp(14), dp(11), dp(14), dp(11)); t.setOnClickListener(v -> r.run());
         LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-2, -2); l.leftMargin = dp(6); bar.addView(t, l); }
@@ -44,6 +52,7 @@ public class PeopleActivity extends Ui {
         TextView st = text("Agrupando caras…", 14, MUTED, false); col.addView(st);
         new Thread(() -> {
             List<Media.Item> l = Media.pending(this, false); Map<String, Media.Item> byKey = new HashMap<>(); for (Media.Item it : l) byKey.put(it.key(), it);
+            if (Media.prefs(this).getBoolean("rebuildNames", false) && Jobs.running != Jobs.FACES && !Jobs.queued().contains(Jobs.FACES)) { Faces.rebuildNames(this); Media.prefs(this).edit().remove("rebuildNames").apply(); }
             List<Faces.Group> g = Faces.groups(this, byKey.keySet());
             int left = 0; for (Media.Item it : l) if (!it.video && !Faces.has(this, it)) left++; int lf = left;
             runOnUiThread(() -> { draw(g, byKey, st, lf); paintBar(); });
@@ -92,7 +101,7 @@ public class PeopleActivity extends Ui {
         FrameLayout f = new FrameLayout(this); f.setPadding(dp(20), dp(8), dp(20), 0); f.addView(e);
         AlertDialog.Builder b = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("¿Quién es?").setView(f)
             .setPositiveButton("Guardar", (d, w) -> { Faces.setName(this, x, e.getText().toString()); load(); }).setNegativeButton("Cancelar", null);
-        if (x.name != null) b.setNeutralButton("Quitar nombre", (d, w) -> { Faces.setName(this, x, null); load(); });
+        if (x.name != null) b.setNeutralButton("Separar", (d, w) -> { Faces.split(this, x); load(); undoBar(x.name + " separado"); });
         b.show();
     }
 }

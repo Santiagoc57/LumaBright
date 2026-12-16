@@ -98,6 +98,8 @@ class Jobs {
         void add(String k, Media.Item it) { found.computeIfAbsent(k, x -> new ArrayList<>()).add(it); bytes.merge(k, it.size, Long::sum); }
     }
     static final String F_CAP = "Capturas", F_MEME = "Memes y cadenas", F_DUP = "Duplicados", F_DOC = "Documentos", F_FACE = "Con personas", F_BLUR = "Borrosas", F_DARK = "Oscuras", F_BURN = "Quemadas";
+    static final String F_ANIMAL = "Animales";
+    private static final Set<String> ANIMALS = new HashSet<>(Arrays.asList("Dog", "Cat", "Pet", "Bird", "Horse", "Bear", "Butterfly", "Insect", "Fish", "Cattle", "Duck", "Penguin", "Turtle", "Shetland sheepdog", "Bull", "Lizard", "Bee"));
     static final String F_KEEP = "IA: guardar", F_TRASH = "IA: basura", F_ASK = "IA: dudosas";
     /** Categories of one item (for «Lo que encontré» and the filters of the main view). dupExtra = copies after the first. */
     static Set<String> tags(Context c, Media.Item it, Set<String> dupExtra) {
@@ -109,6 +111,7 @@ class Jobs {
         if (w.startsWith("Meme") || w.startsWith("Cadena")) t.add(F_MEME);
         if (w.startsWith("Documento")) t.add(F_DOC);
         if (o.optInt("f") > 0) t.add(F_FACE);
+        for (String l : o.optString("L").split("\\|")) if (ANIMALS.contains(l)) { t.add(F_ANIMAL); break; }
         if (o.has("qb") && o.optInt("qb") >= 0 && !cap && o.optString("t").length() < 40) {
             if (o.optInt("qb") < 40 && o.optInt("qm") > 30) t.add(F_BLUR);
             if (o.optInt("qm") < 35 || o.optInt("qd") > 70) t.add(F_DARK);
@@ -127,6 +130,23 @@ class Jobs {
             for (List<Media.Item> g : full.values()) if (g.size() > 1) { g.sort((a, b) -> Long.compare(a.date, b.date)); for (int i = 1; i < g.size(); i++) out.add(g.get(i).key()); }
         }
         return out;
+    }
+    /** Last «Lo que encontré», saved so the home screen shows it at once. Items carry only their id. */
+    static void saveStats(Context c, Stats s) {
+        try { org.json.JSONObject o = new org.json.JSONObject().put("items", s.items).put("t", System.currentTimeMillis()); org.json.JSONObject f = new org.json.JSONObject();
+            for (Map.Entry<String, List<Media.Item>> e : s.found.entrySet()) { org.json.JSONArray a = new org.json.JSONArray(); for (Media.Item it : e.getValue()) a.put(it.id);
+                f.put(e.getKey(), new org.json.JSONObject().put("ids", a).put("b", s.bytes.getOrDefault(e.getKey(), 0L))); }
+            o.put("found", f);
+            try (java.io.FileWriter w = new java.io.FileWriter(new java.io.File(c.getFilesDir(), "found.json"))) { w.write(o.toString()); } } catch (Exception ignored) {}
+    }
+    static long statsAge(Context c) { return new java.io.File(c.getFilesDir(), "found.json").lastModified(); }
+    static Stats cachedStats(Context c) {
+        try { java.io.File fl = new java.io.File(c.getFilesDir(), "found.json"); if (!fl.exists()) return null;
+            org.json.JSONObject o = new org.json.JSONObject(new String(java.nio.file.Files.readAllBytes(fl.toPath()), "UTF-8")); Stats s = new Stats(); s.items = o.optInt("items");
+            org.json.JSONObject f = o.getJSONObject("found");
+            for (Iterator<String> i = f.keys(); i.hasNext(); ) { String k = i.next(); org.json.JSONObject x = f.getJSONObject(k); org.json.JSONArray a = x.getJSONArray("ids"); List<Media.Item> l = new ArrayList<>();
+                for (int j = 0; j < a.length(); j++) { Media.Item it = new Media.Item(); it.id = a.getLong(j); l.add(it); } s.found.put(k, l); s.bytes.put(k, x.optLong("b")); }
+            return s; } catch (Exception e) { return null; }
     }
     static Stats stats(Context c) {
         Stats s = new Stats(); List<Media.Item> l = Media.pending(c, false); s.items = l.size();

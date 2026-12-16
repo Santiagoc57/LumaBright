@@ -21,6 +21,7 @@ public class MainActivity extends Ui {
         sv.addView(col); col.setPadding(dp(16), dp(44), dp(16), dp(120));
         FrameLayout root = new FrameLayout(this); root.addView(sv);
         setContentView(root);
+        new Thread(() -> Faces.upgrade(this)).start(); // one time: redo faces with aligned crops
         List<String> need = new ArrayList<>();
         for (String p : new String[]{Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.POST_NOTIFICATIONS})
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) need.add(p);
@@ -93,7 +94,7 @@ public class MainActivity extends Ui {
         hc.addView(bot, lp(-1, -2, 22));
         hero.addView(hc);
         TextView prog = display(" ", 13, 0xffffffff, 700); prog.setPadding(dp(14), dp(8), dp(14), dp(8)); prog.setBackground(round(0x66000000, 99));
-        prog.setOnClickListener(v -> startActivity(new Intent(this, AnalyzeActivity.class)));
+        prog.setOnClickListener(v -> startActivity(new Intent(this, AnalyzeActivity.class))); heroProg = prog;
         FrameLayout.LayoutParams pl = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END); pl.topMargin = dp(20); pl.rightMargin = dp(20); hero.addView(prog, pl);
         sparkle(hero, Gravity.TOP | Gravity.END, 8, 54, 15); sparkle(hero, Gravity.BOTTOM | Gravity.START, 14, 10, 14); sparkle(hero, Gravity.BOTTOM | Gravity.END, 100, 18, 11);
         press(hero, () -> startActivity(new Intent(this, AnalyzeActivity.class)));
@@ -106,46 +107,37 @@ public class MainActivity extends Ui {
         TextView sc = pill(sel.isEmpty() ? "Todos los chats ›" : String.join(", ", sel) + " ›", ACC, CARD, FG); sc.setMaxWidth(dp(220)); sc.setElevation(dp(1));
         sc.setOnClickListener(v -> startActivity(new Intent(this, ToolsActivity.class).putExtra("albums", true)));
         chips.addView(sc);
+        TextView srcP = pill(Media.SOURCES[Media.source(this)] + " ›", 0xff30b0c7, CARD, FG); srcP.setOnClickListener(v -> ToolsActivity.pickSource(this, this::build)); addChip(chips, srcP);
         addChip(chips, pill(p.getInt("kept", 0) + " guardadas", GREEN, CARD, FG));
         addChip(chips, pill(p.getInt("trashed", 0) + " a la papelera", RED, CARD, FG));
         addChip(chips, pill(Media.mb(p.getLong("freed", 0)) + " liberados", 0xffff9f0a, CARD, FG));
         col.addView(hs, lp(-1, -2, 14));
 
-        // Quick access 2×2
+        // Quick access 3×3
         LinearLayout ch = new LinearLayout(this); ch.setGravity(Gravity.BOTTOM);
         TextView cap = caption("Acceso rápido"); ch.addView(cap, new LinearLayout.LayoutParams(0, -2, 1));
         TextView more = display("Ajustes →", 15, 0xff3a3a46, 700); more.setPadding(dp(8), 0, dp(4), dp(10));
         more.setOnClickListener(v -> startActivity(new Intent(this, ToolsActivity.class))); ch.addView(more);
         col.addView(ch);
         LinearLayout r1 = new LinearLayout(this), r2 = new LinearLayout(this), r3 = new LinearLayout(this);
-        gradTile(r1, R.drawable.ic_search, "Buscar", "gato, factura…", 0xffc86bfa, 0xff9b4dff, () -> startActivity(new Intent(this, SearchActivity.class).putExtra("focus", true)));
-        TextView recP = gradTile(r1, R.drawable.ic_cards, "Una por una", "desliza", 0xff3ec6ff, 0xff2a7bff, () -> startActivity(new Intent(this, ReviewActivity.class)));
-        TextView simP = gradTile(r2, R.drawable.ic_similar, "Similares", "casi iguales", 0xff34d399, 0xff10a36a, () -> startActivity(new Intent(this, SimilarActivity.class)));
-        TextView capP = gradTile(r2, R.drawable.ic_capture, "Capturas", "por revisar", 0xffff6b8b, 0xffe8365d, () -> startActivity(new Intent(this, AllActivity.class).putExtra("filter", Jobs.F_CAP)));
-        TextView anaP = gradTile(r3, R.drawable.ic_sparkle, "Analizar", busy ? "trabajando…" : "ver estado", 0xffffb340, 0xffff7a1a, () -> startActivity(new Intent(this, AnalyzeActivity.class)));
-        TextView trP = gradTile(r3, R.drawable.ic_trash, "Papelera", "recuperables", 0xff8e8e9a, 0xff4a4a55, () -> startActivity(new Intent(this, AllActivity.class).putExtra("mode", "trash")));
-        col.addView(r1, lp(-1, -2, 0)); col.addView(r2, lp(-1, -2, 12)); col.addView(r3, lp(-1, -2, 12));
-        LinearLayout foundBox = new LinearLayout(this); foundBox.setOrientation(LinearLayout.VERTICAL); col.addView(foundBox);
-
-        // Explore by month
-        boolean grid = p.getBoolean("monthGrid", true);
-        LinearLayout mh = new LinearLayout(this); mh.setGravity(Gravity.CENTER_VERTICAL);
-        mh.addView(caption("Explorar por mes"), new LinearLayout.LayoutParams(0, -2, 1));
-        LinearLayout seg = new LinearLayout(this); seg.setBackground(round(CARD, 99)); seg.setPadding(dp(4), dp(4), dp(4), dp(4)); seg.setElevation(dp(1));
-        for (int i = 0; i < 2; i++) {
-            boolean on = (i == 1) == grid; boolean g = i == 1;
-            TextView s = display(g ? "▦ cuadrícula" : "☰ lista", 14, on ? 0xffffffff : 0xff55555f, 700); s.setPadding(dp(14), dp(7), dp(14), dp(8));
-            s.setBackground(round(on ? 0xff111111 : 0x00000000, 99)); s.setOnClickListener(v -> { p.edit().putBoolean("monthGrid", g).apply(); build(); }); seg.addView(s);
-        }
-        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-2, -2); sl.topMargin = dp(18); mh.addView(seg, sl);
-        col.addView(mh);
-        LinearLayout months = new LinearLayout(this); months.setOrientation(LinearLayout.VERTICAL); col.addView(months);
-
+        mini(r1, R.drawable.ic_search, "Buscar", 0xffc86bfa, 0xff9b4dff, () -> startActivity(new Intent(this, AllActivity.class).putExtra("search", true).putExtra("focus", true)));
+        TextView recP = mini(r1, R.drawable.ic_cards, "Una por una", 0xff3ec6ff, 0xff2a7bff, () -> startActivity(new Intent(this, ReviewActivity.class)));
+        TextView allP = mini(r1, R.drawable.ln_grid, "Todas", 0xff6b7cff, 0xff4a4ad8, () -> startActivity(new Intent(this, AllActivity.class)));
+        mini(r2, R.drawable.ln_person, "Personas", 0xff5ab0ff, 0xff2a7bff, () -> startActivity(new Intent(this, PeopleActivity.class)));
+        mini(r2, R.drawable.ic_similar, "Similares", 0xff34d399, 0xff10a36a, () -> startActivity(new Intent(this, SimilarActivity.class)));
+        mini(r2, R.drawable.ln_calendar, "Por mes", 0xff4fd1e0, 0xff1795ad, () -> startActivity(new Intent(this, MonthsActivity.class)));
+        TextView capP = mini(r3, R.drawable.ic_capture, "Capturas", 0xffff6b8b, 0xffe8365d, () -> startActivity(new Intent(this, AllActivity.class).putExtra("filter", Jobs.F_CAP)));
+        TextView anaP = mini(r3, R.drawable.ic_sparkle, "Analizar", 0xffffb340, 0xffff7a1a, () -> startActivity(new Intent(this, AnalyzeActivity.class)));
+        TextView trP = mini(r3, R.drawable.ic_trash, "Papelera", 0xff8e8e9a, 0xff4a4a55, () -> startActivity(new Intent(this, AllActivity.class).putExtra("mode", "trash")));
+        col.addView(r1, lp(-1, -2, 0)); col.addView(r2, lp(-1, -2, 10)); col.addView(r3, lp(-1, -2, 10));
+        if (busy) anaP.setText("trabajando…");
+        // What it found: folded list (shows the last result at once, refreshes behind)
+        LinearLayout foundBox = new LinearLayout(this); foundBox.setOrientation(LinearLayout.VERTICAL); col.addView(foundBox, lp(-1, -2, 22));
+        Jobs.Stats cached = Jobs.cachedStats(this); if (cached != null) foundFold(foundBox, cached);
         new Thread(() -> {
             List<Media.Item> pend = Media.pending(this, false);
             long bytes = 0; int caps = 0, recent = 0; long week = System.currentTimeMillis() - 7 * 86400_000L;
-            Map<String, List<Media.Item>> m = new LinkedHashMap<>(); java.text.SimpleDateFormat k = new java.text.SimpleDateFormat("yyyy-MM", Locale.ROOT);
-            for (Media.Item it : pend) { bytes += it.size; if (Ai.isCapture(this, it)) caps++; if (it.taken > week) recent++; m.computeIfAbsent(k.format(new Date(it.taken)), x -> new ArrayList<>()).add(it); }
+            for (Media.Item it : pend) { bytes += it.size; if (Ai.isCapture(this, it)) caps++; if (it.taken > week) recent++; }
             int n = pend.size(), cp = caps, rc = recent; long by = bytes;
             int tr = Media.trashed(this).size() + (Bin.usable() ? Bin.list().size() : 0);
             int done = Media.done(this).size(); int pct = done + n == 0 ? 100 : Math.round(done * 100f / (done + n));
@@ -154,15 +146,50 @@ public class MainActivity extends Ui {
                 big.setText(n == 0 ? "Todo listo ✓" : String.format(Locale.getDefault(), "%,d", n).replace(',', '.'));
                 sub.setText(n == 0 ? "No queda nada por revisar" : "fotos y videos · " + Media.mb(by));
                 prog.setText(Jobs.running >= 0 ? "⚡ " + Jobs.NAME[Jobs.running] + " · " + pct(Jobs.done, Jobs.total) : Meaning.indexing ? "⚡ Entender" : Meaning.downloading ? "⬇️ Modelo" : pct + " % revisado");
-                trP.setText(withDot(tr + " recuperables", 0xff8e8e9a));
-                if (Jobs.running >= 0) anaP.setText(withDot(Jobs.NAME[Jobs.running] + " · " + pct(Jobs.done, Jobs.total), 0xffffb340));
-                recP.setText(withDot(n + " por revisar", 0xff3ec6ff)); capP.setText(withDot(cp + " por revisar", 0xffff6b8b));
-                months(months, m, grid);
+                if (Jobs.running >= 0) anaP.setText(Jobs.NAME[Jobs.running] + " · " + pct(Jobs.done, Jobs.total));
+                allP.setText(n(n)); recP.setText(n(n) + " por revisar"); capP.setText(n(cp) + " por revisar"); trP.setText(n(tr) + " recuperables");
             });
-            Jobs.Stats fs = Jobs.stats(this);
-            runOnUiThread(() -> { if (!isFinishing()) { foundBox.removeAllViews(); AnalyzeActivity.foundTiles(this, foundBox, fs, true); } });
+            if (cached != null && System.currentTimeMillis() - Jobs.statsAge(this) < 60_000) return;
+            Jobs.Stats fs = Jobs.stats(this); Jobs.saveStats(this, fs);
+            runOnUiThread(() -> { if (!isFinishing()) foundFold(foundBox, fs); });
         }).start();
-        if (busy) col.postDelayed(() -> { if (!isFinishing()) build(); }, 4000);
+        if (busy) col.postDelayed(this::tickBusy, 4000);
+    }
+    private static String n(int v) { return String.format(Locale.getDefault(), "%,d", v).replace(',', '.'); }
+    private TextView heroProg;
+    /** While analyzing: only the progress text changes (no full rebuild, no recount). */
+    private void tickBusy() {
+        if (isFinishing()) return;
+        if (!(Jobs.busy() || Meaning.downloading)) { build(); return; }
+        if (heroProg != null) heroProg.setText(Jobs.running >= 0 ? "⚡ " + Jobs.NAME[Jobs.running] + " · " + pct(Jobs.done, Jobs.total) : Meaning.indexing ? "⚡ Entender" : "⬇️ Modelo");
+        col.postDelayed(this::tickBusy, 4000);
+    }
+    /** Small 3-column tile: icon, name, one line of status. */
+    private TextView mini(LinearLayout row, int icon, String title, int c1, int c2, Runnable r) {
+        LinearLayout t = new LinearLayout(this); t.setOrientation(LinearLayout.VERTICAL); t.setPadding(dp(12), dp(13), dp(10), dp(12));
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.BL_TR, new int[]{0xffffffff, 0xffffffff, (c1 & 0x00ffffff) | 0x40000000});
+        bg.setCornerRadius(dp(22)); bg.setStroke(dp(1), 0xfff0eff5); t.setBackground(bg); t.setElevation(dp(1.5f));
+        t.addView(iconBox(icon, c1, c2, 36, 11));
+        TextView ti = display(title, 15.5f, FG, 800); ti.setSingleLine(true); ti.setEllipsize(android.text.TextUtils.TruncateAt.END); t.addView(ti, lp(-2, -2, 10));
+        TextView st = text(" ", 11.5f, MUTED, false); st.setSingleLine(true); st.setEllipsize(android.text.TextUtils.TruncateAt.END); t.addView(st, lp(-2, -2, 2));
+        press(t, r);
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, -2, 1); if (row.getChildCount() > 0) l.leftMargin = dp(10); row.addView(t, l); return st;
+    }
+    /** «Lo que encontré» folded: one line; tap opens the list. */
+    private void foundFold(LinearLayout box, Jobs.Stats st) {
+        box.removeAllViews(); boolean open = Media.prefs(this).getBoolean("foundOpen", false);
+        LinearLayout head = new LinearLayout(this); head.setGravity(Gravity.CENTER_VERTICAL); head.setPadding(dp(16), dp(14), dp(12), dp(14)); head.setBackground(round(CARD, open ? 0 : 22)); head.setElevation(dp(1));
+        if (open) { GradientDrawable g = new GradientDrawable(); g.setColor(CARD); g.setCornerRadii(new float[]{dp(22), dp(22), dp(22), dp(22), 0, 0, 0, 0}); head.setBackground(g); }
+        head.addView(icon(R.drawable.ic_sparkle, ACC, 20));
+        long total = 0; int cats = 0; for (String k : st.found.keySet()) { cats++; total += st.bytes.getOrDefault(k, 0L); }
+        TextView t = display("Lo que encontré", 16, FG, 800); t.setPadding(dp(12), 0, 0, 0); head.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        head.addView(text(cats + " grupos", 13, MUTED, false));
+        ImageView ex = icon(R.drawable.ln_expand, MUTED, 22); ex.setRotation(open ? 180 : 0); ((LinearLayout.LayoutParams) ex.getLayoutParams()).leftMargin = dp(6); head.addView(ex);
+        head.setOnClickListener(v -> { Media.prefs(this).edit().putBoolean("foundOpen", !open).apply(); foundFold(box, st); });
+        box.addView(head);
+        if (!open) return;
+        LinearLayout g = new LinearLayout(this); g.setOrientation(LinearLayout.VERTICAL); GradientDrawable gb = new GradientDrawable(); gb.setColor(CARD); gb.setCornerRadii(new float[]{0, 0, 0, 0, dp(22), dp(22), dp(22), dp(22)}); g.setBackground(gb); g.setElevation(dp(1));
+        AnalyzeActivity.foundList(this, g, st); box.addView(g);
     }
     private static String pct(int a, int n) { return n == 0 ? "…" : (a * 100 / n) + " %"; }
     private CharSequence withDot(String s, int c) {

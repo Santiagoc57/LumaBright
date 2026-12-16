@@ -132,7 +132,7 @@ public class ReviewActivity extends Ui {
         if (idx >= items.size()) return;
         Media.Item it = items.get(idx);
         if (a == 1) {
-            toTrash.add(it); // move: the WhatsApp original goes to the trash with the batch
+            if (it.wa()) toTrash.add(it); // move: the WhatsApp original goes to the trash with the batch (camera photos just stay)
             new Thread(() -> { boolean ok = Media.keep(this, it); runOnUiThread(() -> { if (!ok) { toTrash.remove(it); Toast.makeText(this, "No se pudo guardar", Toast.LENGTH_SHORT).show(); } }); }).start();
             Media.markDone(this, Collections.singletonList(it), true);
         } else if (a == -1) toTrash.add(it);

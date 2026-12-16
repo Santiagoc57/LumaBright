@@ -16,12 +16,7 @@ abstract class Ui extends Activity {
     static final int REQ_RESTORE = 42, REQ_PURGE = 43;
     static final int REQ_TRASH = 41;
     @Override public void setContentView(View v) {
-        if (this instanceof MainActivity || this instanceof ViewerActivity) { super.setContentView(v); return; }
-        FrameLayout f = new FrameLayout(this); f.addView(v, new FrameLayout.LayoutParams(-1, -1));
-        TextView back = text("‹", 26, FG, false); back.setGravity(Gravity.CENTER); back.setPadding(0, 0, dp(2), dp(4));
-        back.setBackground(round(CARD, 99)); back.setElevation(dp(3)); back.setOnClickListener(x -> onBackPressed());
-        FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(dp(38), dp(38)); l.leftMargin = dp(12); l.topMargin = dp(4);
-        f.addView(back, l); super.setContentView(f);
+        super.setContentView(v); // no back button: Android's back gesture / button
     }
     int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
     TextView text(CharSequence s, float sp, int color, boolean bold) {
@@ -236,6 +231,47 @@ abstract class Ui extends Activity {
         }
         return seg;
     }
+    /** Line icon (white vector, tinted). */
+    ImageView icon(int res, int color, int sizeDp) { ImageView i = new ImageView(this); i.setImageResource(res); i.setColorFilter(color); i.setLayoutParams(new LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))); return i; }
+    /** Round icon-only button (40 dp). */
+    ImageView iconButton(int res, String desc, Runnable r) {
+        ImageView b = new ImageView(this); b.setImageResource(res); b.setColorFilter(FG); b.setPadding(dp(9), dp(9), dp(9), dp(9)); b.setContentDescription(desc);
+        b.setBackground(round(CARD, 99)); b.setElevation(dp(1)); press(b, r);
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(dp(40), dp(40)); l.leftMargin = dp(6); l.topMargin = l.bottomMargin = dp(2); b.setLayoutParams(l); return b;
+    }
+    /** Menu chip: line icon + label + ▾ (Orden, Chats, Filtros, Sin…). */
+    TextView menuChip(int res, String label, boolean on) {
+        TextView t = text(label, 13.5f, on ? 0xffffffff : FG, true); t.setGravity(Gravity.CENTER_VERTICAL); t.setSingleLine(true);
+        android.graphics.drawable.Drawable d = getDrawable(res).mutate(); d.setTint(on ? 0xffffffff : FG); d.setBounds(0, 0, dp(17), dp(17));
+        android.graphics.drawable.Drawable e = getDrawable(R.drawable.ln_expand).mutate(); e.setTint(on ? 0xffffffff : MUTED); e.setBounds(0, 0, dp(16), dp(16));
+        t.setCompoundDrawables(d, null, e, null); t.setCompoundDrawablePadding(dp(6));
+        t.setPadding(dp(12), dp(8), dp(8), dp(8)); t.setBackground(round(on ? FG : CARD, 99)); if (!on) t.setElevation(dp(1)); return t;
+    }
+    /** Bottom sheet with rounded top. */
+    android.app.Dialog sheet(String title, View content) {
+        android.app.Dialog d = new android.app.Dialog(this);
+        LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(dp(20), dp(10), dp(20), dp(24));
+        GradientDrawable bg = new GradientDrawable(); bg.setColor(CARD); bg.setCornerRadii(new float[]{dp(26), dp(26), dp(26), dp(26), 0, 0, 0, 0}); box.setBackground(bg);
+        View grab = new View(this); grab.setBackground(round(0xffd9d8e3, 99)); LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(dp(40), dp(5)); gl.gravity = Gravity.CENTER_HORIZONTAL; box.addView(grab, gl);
+        if (title != null) box.addView(display(title, 20, FG, 800), lp(-2, -2, 14));
+        ScrollView sv = new ScrollView(this); sv.addView(content); box.addView(sv, new LinearLayout.LayoutParams(-1, -2));
+        d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE); d.setContentView(box);
+        android.view.Window w = d.getWindow(); w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0)); w.setGravity(Gravity.BOTTOM);
+        w.setLayout(-1, -2); w.getAttributes().windowAnimations = android.R.style.Animation_InputMethod;
+        content.measure(View.MeasureSpec.makeMeasureSpec(getResources().getDisplayMetrics().widthPixels - dp(40), View.MeasureSpec.EXACTLY), 0);
+        int max = (int) (getResources().getDisplayMetrics().heightPixels * 0.72f); if (content.getMeasuredHeight() > max) sv.setLayoutParams(new LinearLayout.LayoutParams(-1, max));
+        d.show(); return d;
+    }
+    /** One row of a sheet: label, count on the right, checked state. */
+    View sheetRow(String label, String right, boolean on, Runnable r) {
+        LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(dp(14), dp(12), dp(14), dp(12));
+        row.setBackground(round(on ? ACC2 : 0x00000000, 14));
+        row.addView(text(label, 15.5f, on ? ACC : FG, on), new LinearLayout.LayoutParams(0, -2, 1));
+        if (right != null) row.addView(text(right, 14, on ? ACC : MUTED, false));
+        if (on) { ImageView ck = icon(R.drawable.ln_selected, ACC, 18); ((LinearLayout.LayoutParams) ck.getLayoutParams()).leftMargin = dp(10); row.addView(ck); }
+        row.setOnClickListener(v -> r.run()); return row;
+    }
+    TextView sheetHeader(String s) { TextView t = text(s.toUpperCase(new Locale("es")), 12, MUTED, true); t.setLetterSpacing(0.06f); t.setPadding(dp(14), dp(16), 0, dp(4)); return t; }
     TextView chip(String s, int bg, int fg) { TextView t = text(s, 14, fg, true); t.setPadding(dp(14), dp(8), dp(14), dp(8)); t.setBackground(round(bg, 99)); return t; }
 
     private List<Media.Item> restoring = new ArrayList<>(); private Runnable afterOther;

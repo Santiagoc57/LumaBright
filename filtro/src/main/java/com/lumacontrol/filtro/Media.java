@@ -18,7 +18,11 @@ class Media {
     static class Item {
         long id; Uri uri; boolean video; long size, date, taken; String name, path, chat, binKey; long expires;
         String key() { return String.valueOf(id); }
+        boolean wa() { return path == null || path.contains("com.whatsapp"); }
     }
+    /** Where to look: 0 WhatsApp · 1 phone camera / screenshots / downloads · 2 both. */
+    static int source(Context c) { return prefs(c).getInt("source", 0); }
+    static final String[] SOURCES = {"WhatsApp", "Cámara", "Todo el teléfono"};
     /** Real day of a WhatsApp file from its name (IMG-20240512-WA0001.jpg); the file date is when it was copied. */
     private static final java.util.regex.Pattern DAY = java.util.regex.Pattern.compile("(20\\d{2})(\\d{2})(\\d{2})");
     static long taken(String name, long fallback) {
@@ -51,6 +55,10 @@ class Media {
             + " AND (" + MediaStore.Files.FileColumns.MEDIA_TYPE + " IN (1,3) OR (" + MediaStore.Files.FileColumns.MEDIA_TYPE + " = 0 AND (" + MediaStore.Files.FileColumns.MIME_TYPE + " LIKE 'image/%' OR " + MediaStore.Files.FileColumns.MIME_TYPE + " LIKE 'video/%')))";
         String base = "Android/media/com.whatsapp/WhatsApp/Media/";
         String[] args = {base + "WhatsApp Images/%", base + "WhatsApp Video/%", base + "WhatsApp Animated Gifs/%", "%/Sent/%", "%/Sent/%"}; // Private (chats hidden from the gallery) is included
+        int src = source(c);
+        if (src == 1) { args = new String[]{"DCIM/%", "Pictures/Screenshots/%", "Download/%", "Pictures/WhatsApp guardadas/%", "Pictures/.thumbnails/%"}; }
+        else if (src == 2) { sel = sel.replace(" OR " + MediaStore.Files.FileColumns.RELATIVE_PATH + " LIKE ?)", " OR " + MediaStore.Files.FileColumns.RELATIVE_PATH + " LIKE ? OR " + MediaStore.Files.FileColumns.RELATIVE_PATH + " LIKE ? OR " + MediaStore.Files.FileColumns.RELATIVE_PATH + " LIKE ? OR " + MediaStore.Files.FileColumns.RELATIVE_PATH + " LIKE ?)");
+            args = new String[]{base + "WhatsApp Images/%", base + "WhatsApp Video/%", base + "WhatsApp Animated Gifs/%", "DCIM/%", "Pictures/Screenshots/%", "Download/%", "%/Sent/%", "Pictures/WhatsApp guardadas/%"}; }
         String[] cols = {MediaStore.Files.FileColumns._ID, MediaStore.Files.FileColumns.MEDIA_TYPE, MediaStore.Files.FileColumns.SIZE,
             MediaStore.Files.FileColumns.DATE_ADDED, MediaStore.Files.FileColumns.DISPLAY_NAME, MediaStore.Files.FileColumns.RELATIVE_PATH, MediaStore.Files.FileColumns.MIME_TYPE};
         try (Cursor k = c.getContentResolver().query(files, cols, sel, args, MediaStore.Files.FileColumns.DATE_ADDED + (oldestFirst ? " ASC" : " DESC"))) {
@@ -106,6 +114,7 @@ class Media {
 
     /** Copies to Pictures/WhatsApp guardadas (Google Photos backs that folder up once you turn it on). */
     static boolean keep(Context c, Item it) {
+        if (!it.wa()) { Learn.record(c, it, Ai.KEEP); return true; } // already in the gallery (and Google Photos): just mark it reviewed
         ContentResolver cr = c.getContentResolver();
         ContentValues v = new ContentValues();
         v.put(MediaStore.MediaColumns.DISPLAY_NAME, it.name);

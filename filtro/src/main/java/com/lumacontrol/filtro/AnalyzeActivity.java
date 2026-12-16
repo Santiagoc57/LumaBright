@@ -198,6 +198,24 @@ public class AnalyzeActivity extends Ui {
         if (show.size() % 2 == 1) { LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(0, 1, 1); fl.leftMargin = a.dp(10); row.addView(new View(a), fl); }
     }
     private void open(String title, List<Media.Item> l) { open(this, title, l); }
+    /** Same findings as a compact list (home screen). */
+    static void foundList(Ui a, LinearLayout g, Jobs.Stats st) {
+        boolean first = true;
+        for (int i = 0; i < FOUND.length; i++) {
+            String key = FOUND[i][0]; List<Media.Item> l = st.found.get(key); if (l == null || l.isEmpty()) continue;
+            if (!first) { View sep = new View(a); sep.setBackgroundColor(a.SEP); LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, 1); sl.leftMargin = a.dp(58); g.addView(sep, sl); }
+            first = false;
+            LinearLayout r = new LinearLayout(a); r.setGravity(Gravity.CENTER_VERTICAL); r.setPadding(a.dp(16), a.dp(11), a.dp(14), a.dp(11));
+            TextView ic = a.text(FOUND[i][1], 17, a.FG, false); ic.setGravity(Gravity.CENTER); ic.setBackground(a.round((FCOL[i] & 0x00ffffff) | 0x22000000, 10)); r.addView(ic, new LinearLayout.LayoutParams(a.dp(32), a.dp(32)));
+            LinearLayout tx = new LinearLayout(a); tx.setOrientation(LinearLayout.VERTICAL); tx.setPadding(a.dp(12), 0, 0, 0);
+            tx.addView(a.text(key, 15, a.FG, true)); tx.addView(a.text(FOUND[i][2] + " · " + Media.mb(st.bytes.getOrDefault(key, 0L)), 12, a.MUTED, false));
+            r.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
+            r.addView(a.display(n(l.size()), 17, FCOL[i], 800));
+            TextView chev = a.text("›", 20, a.MUTED, false); chev.setPadding(a.dp(8), 0, 0, a.dp(2)); r.addView(chev);
+            r.setOnClickListener(v -> open(a, key, l)); g.addView(r);
+        }
+        if (first) g.addView(a.text("Todavía no hay nada. Toca «Analizar».", 14, a.MUTED, false));
+    }
     static void open(Ui a, String title, List<Media.Item> l) {
         long[] ids = new long[l.size()]; for (int i = 0; i < ids.length; i++) ids[i] = l.get(i).id;
         a.startActivity(new Intent(a, AllActivity.class).putExtra("ids", ids).putExtra("title", title));
