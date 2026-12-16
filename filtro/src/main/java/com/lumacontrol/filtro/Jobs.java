@@ -11,7 +11,7 @@ class Jobs {
     static final String[] DESC = {"Una sola pasada: texto, caras, duplicados, similares y calidad", "Búsqueda por significado · EmbeddingGemma (lento)", "Agrupa las caras de la misma persona · MobileFaceNet"};
     static final String[] ICON = {"✨", "🧠", "👤"};
     static final int[][] COLOR = {{0xff7c5cff, 0xff5b4cf0}, {0xffc86bfa, 0xffe0479e}, {0xff3ec6ff, 0xff2a7bff}};
-    static final boolean[] PHOTOS = {false, true, true};
+    static final boolean[] PHOTOS = {false, false, true}; // Entender also reads a frame of each video
     static final long[] DEFAULT_MS = {300, 2500, 120};
 
     static volatile int running = -1, done, total; static volatile boolean stop; static volatile long startedAt;
@@ -121,7 +121,11 @@ class Jobs {
         Map<String, List<Media.Item>> byHash = new HashMap<>();
         for (Media.Item it : l) { org.json.JSONObject o = Ai.entry(c, it); if (o == null) continue; String h = o.optString("h"); if (!h.isEmpty()) byHash.computeIfAbsent(h, x -> new ArrayList<>()).add(it); }
         Set<String> out = new HashSet<>();
-        for (List<Media.Item> g : byHash.values()) if (g.size() > 1) { g.sort((a, b) -> Long.compare(a.date, b.date)); for (int i = 1; i < g.size(); i++) out.add(g.get(i).key()); }
+        for (List<Media.Item> g0 : byHash.values()) if (g0.size() > 1) {
+            Map<String, List<Media.Item>> full = new HashMap<>(); // confirm with the whole file
+            for (Media.Item it : g0) { String h = Ai.fullHash(c, it); if (h != null) full.computeIfAbsent(h, x -> new ArrayList<>()).add(it); }
+            for (List<Media.Item> g : full.values()) if (g.size() > 1) { g.sort((a, b) -> Long.compare(a.date, b.date)); for (int i = 1; i < g.size(); i++) out.add(g.get(i).key()); }
+        }
         return out;
     }
     static Stats stats(Context c) {

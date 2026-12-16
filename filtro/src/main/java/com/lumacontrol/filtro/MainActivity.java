@@ -125,6 +125,7 @@ public class MainActivity extends Ui {
         TextView anaP = gradTile(r3, R.drawable.ic_sparkle, "Analizar", busy ? "trabajando…" : "ver estado", 0xffffb340, 0xffff7a1a, () -> startActivity(new Intent(this, AnalyzeActivity.class)));
         TextView trP = gradTile(r3, R.drawable.ic_trash, "Papelera", "recuperables", 0xff8e8e9a, 0xff4a4a55, () -> startActivity(new Intent(this, AllActivity.class).putExtra("mode", "trash")));
         col.addView(r1, lp(-1, -2, 0)); col.addView(r2, lp(-1, -2, 12)); col.addView(r3, lp(-1, -2, 12));
+        LinearLayout foundBox = new LinearLayout(this); foundBox.setOrientation(LinearLayout.VERTICAL); col.addView(foundBox);
 
         // Explore by month
         boolean grid = p.getBoolean("monthGrid", true);
@@ -158,6 +159,8 @@ public class MainActivity extends Ui {
                 recP.setText(withDot(n + " por revisar", 0xff3ec6ff)); capP.setText(withDot(cp + " por revisar", 0xffff6b8b));
                 months(months, m, grid);
             });
+            Jobs.Stats fs = Jobs.stats(this);
+            runOnUiThread(() -> { if (!isFinishing()) { foundBox.removeAllViews(); AnalyzeActivity.foundTiles(this, foundBox, fs, true); } });
         }).start();
         if (busy) col.postDelayed(() -> { if (!isFinishing()) build(); }, 4000);
     }

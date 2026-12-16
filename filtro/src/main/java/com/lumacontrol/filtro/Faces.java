@@ -92,15 +92,25 @@ class Faces {
             if (name != null && !name.trim().isEmpty()) { JSONArray a = new JSONArray(); for (float x : unit(g.sum)) a.put((double) x); o.put(name.trim(), a); }
             Media.prefs(c).edit().putString("people", o.toString()).apply(); } catch (Exception ignored) {}
     }
+    /** «No es X»: these photos never go into X again. */
+    static void exclude(Context c, String name, Set<String> photoKeys) {
+        Set<String> s = new HashSet<>(Media.prefs(c).getStringSet("pex_" + name, new HashSet<>())); s.addAll(photoKeys); Media.prefs(c).edit().putStringSet("pex_" + name, s).apply();
+    }
+    /** «Son la misma persona»: one name for several groups (its face = average of all of them). */
+    static void merge(Context c, List<Group> gs, String name) {
+        Group m = new Group(); for (Group g : gs) { float[] u = unit(g.sum); for (int i = 0; i < D; i++) m.sum[i] += u[i]; }
+        try { JSONObject o = new JSONObject(Media.prefs(c).getString("people", "{}")); for (Group g : gs) if (g.name != null) o.remove(g.name); Media.prefs(c).edit().putString("people", o.toString()).apply(); } catch (Exception ignored) {}
+        setName(c, m, name);
+    }
     /** Groups of the same person (named ones first). Only photos still in the list count. */
     static List<Group> groups(Context c, Set<String> onlyKeys) {
         List<Group> g = new ArrayList<>();
         for (Map.Entry<String, float[]> e : named(c).entrySet()) { Group x = new Group(); x.name = e.getKey(); x.sum = e.getValue().clone(); g.add(x); }
-        int seeded = g.size();
+        int seeded = g.size(); Map<String, Set<String>> ex = new HashMap<>(); for (Group x : g) ex.put(x.name, Media.prefs(c).getStringSet("pex_" + x.name, Collections.emptySet()));
         for (Face f : new ArrayList<>(load(c))) {
             if (onlyKeys != null && !onlyKeys.contains(f.key)) continue;
             Group best = null; float bs = SAME;
-            for (int i = 0; i < g.size(); i++) { Group x = g.get(i); float s = dot(f.v, unit(x.sum)); if (i < seeded) s += 0.02f; if (s > bs) { bs = s; best = x; } }
+            for (int i = 0; i < g.size(); i++) { Group x = g.get(i); if (i < seeded && ex.get(x.name).contains(f.key)) continue; float s = dot(f.v, unit(x.sum)); if (i < seeded) s += 0.02f; if (s > bs) { bs = s; best = x; } }
             if (best == null) { best = new Group(); g.add(best); }
             best.faces.add(f); best.photos.add(f.key); if (best.faces.size() > 1 || best.name == null) for (int i = 0; i < D; i++) best.sum[i] += f.v[i];
         }

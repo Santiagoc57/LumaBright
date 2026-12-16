@@ -92,7 +92,7 @@ class Meaning {
             try {
                 labels(c);
                 load(c);
-                List<Media.Item> todo = new ArrayList<>(); for (Media.Item it : Media.pending(c, false)) if (!it.video && !vecs.containsKey(it.key()) && !failed(c, it)) todo.add(it);
+                List<Media.Item> todo = new ArrayList<>(); for (Media.Item it : Media.pending(c, false)) if (!vecs.containsKey(it.key()) && !failed(c, it)) todo.add(it);
                 total = todo.size(); done = 0; long t0 = System.currentTimeMillis();
                 try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new FileOutputStream(file(c), true)))) {
                     for (Media.Item it : todo) {

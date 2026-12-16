@@ -23,6 +23,11 @@ public class SearchActivity extends Ui {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        if (getIntent() != null) { // Buscar = the same view as everything else (filters, order, chats, selection)
+            android.content.Intent i = new android.content.Intent(this, AllActivity.class).putExtra("search", true).putExtra("focus", getIntent().getBooleanExtra("focus", false));
+            if (getIntent().hasExtra("like")) i.putExtra("like", getIntent().getStringExtra("like"));
+            startActivity(i); finish(); return;
+        }
         ScrollView sv = new ScrollView(this); sv.setBackgroundColor(BG);
         col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setPadding(dp(16), dp(52), dp(16), dp(40));
         sv.addView(col); setContentView(sv);

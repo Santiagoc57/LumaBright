@@ -24,12 +24,6 @@ public class ToolsActivity extends Ui {
         col.addView(largeTitle("Ajustes"));
         if (getIntent().getBooleanExtra("albums", false)) { getIntent().removeExtra("albums"); col.post(() -> { View v = col.findViewWithTag("albums"); if (v != null) ((ScrollView) col.getParent()).smoothScrollTo(0, v.getTop()); }); }
 
-        col.addView(caption("Revisar"));
-        LinearLayout g0 = group(); col.addView(g0);
-        row(g0, "👆", 0xffff9f0a, "Una por una", "Desliza", () -> go(ReviewActivity.class));
-        row(g0, "▦", 0xff0a84ff, "Todas", "Cuadrícula, filtros, orden", () -> go(AllActivity.class));
-        row(g0, "🔍", 0xff5856d6, "Buscar", null, () -> startActivity(new Intent(this, SearchActivity.class).putExtra("focus", true)));
-
         col.addView(caption("Organizar"));
         LinearLayout g1 = group(); col.addView(g1);
         row(g1, "👤", 0xff2a7bff, "Personas", "Caras por persona", () -> go(PeopleActivity.class));
@@ -37,13 +31,8 @@ public class ToolsActivity extends Ui {
         row(g1, "🗓", 0xff30b0c7, "Por mes", "Cápsula del tiempo", () -> go(MonthsActivity.class));
         row(g1, "🔒", FG, "Bóveda", "Con tu huella", () -> go(VaultActivity.class));
         row(g1, "📁", 0xffaf52de, "Otros archivos", "Stickers, audios, docs", () -> go(OtherActivity.class));
-        row(g1, "🗑", RED, "Papelera", "Restaurar o borrar", () -> startActivity(new Intent(this, AllActivity.class).putExtra("mode", "trash")));
 
-        col.addView(caption("Análisis"));
-        LinearLayout g2 = group(); col.addView(g2);
-        String st = Jobs.running >= 0 ? Jobs.NAME[Jobs.running] + " · " + Jobs.done + "/" + Jobs.total : Meaning.indexing ? "Entender" : Meaning.downloading ? "Descargando" : "Ver estado";
-        row(g2, "⚡", 0xffff375f, "Analizar todo", st, () -> go(AnalyzeActivity.class));
-        row(g2, "🧠", 0xffaf52de, "Criterios de la IA", "Editar", () -> go(CriteriaActivity.class));
+        row(g1, "🧠", 0xffaf52de, "Criterios de la IA", "Qué es basura", () -> go(CriteriaActivity.class));
 
         View anchor = new View(this); anchor.setTag("albums"); col.addView(anchor);
         albums(p);

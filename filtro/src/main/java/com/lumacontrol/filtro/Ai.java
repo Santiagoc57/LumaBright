@@ -210,6 +210,15 @@ class Ai {
         String h = md5(c, it); if (h != null && o != null) { try { synchronized (Ai.class) { o.put("h", h); } } catch (Exception ignored) {} }
         return h;
     }
+    /** Whole-file MD5 (only for candidates that already share size + first 64 KB). Cached as «H». */
+    static String fullHash(Context c, Media.Item it) {
+        JSONObject o = cache(c).optJSONObject(it.key()); if (o != null && o.has("H")) return o.optString("H");
+        String h = null;
+        try (InputStream in = c.getContentResolver().openInputStream(it.uri)) { MessageDigest md = MessageDigest.getInstance("MD5"); byte[] b = new byte[1 << 16]; int n; while ((n = in.read(b)) > 0) md.update(b, 0, n); h = new java.math.BigInteger(1, md.digest()).toString(16); }
+        catch (Exception ignored) {}
+        if (h != null && o != null) try { synchronized (Ai.class) { o.put("H", h); } } catch (Exception ignored) {}
+        return h;
+    }
     private static String md5(Context c, Media.Item it) {
         try (InputStream in = c.getContentResolver().openInputStream(it.uri)) {
             MessageDigest md = MessageDigest.getInstance("MD5"); byte[] b = new byte[65536]; int n = in.read(b); if (n > 0) md.update(b, 0, n);

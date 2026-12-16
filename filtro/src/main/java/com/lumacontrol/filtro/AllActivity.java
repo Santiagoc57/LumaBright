@@ -23,6 +23,7 @@ public class AllActivity extends Ui {
     private final Map<String, Set<String>> tags = new HashMap<>(); private final Map<String, Integer> verdict = new HashMap<>();
     private final Set<String> sel = new HashSet<>(); private Set<String> chats = new HashSet<>(); private Map<String, Integer> conf = new HashMap<>();
     private String filter = "Todas", place = null, order; private EditText search; private long seed = System.nanoTime();
+    private boolean searchMode, choosing; private String like, person; private TextView countPill, sizeBtn, chooseBtn, precBtn; private PopupWindow sizePop; private LinearLayout home; private int chooseTaps; private long lastChoose;
     private GridView grid; private TextView title, sub, orderChip, chatChip; private LinearLayout bar, chips, head; private int searchGen; private Set<String> exact = new HashSet<>();
     private final android.os.Handler qh = new android.os.Handler(android.os.Looper.getMainLooper());
 
@@ -34,41 +35,48 @@ public class AllActivity extends Ui {
         order = ids != null ? "Relevancia" : Media.prefs(this).getString("order", "Recientes");
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(BG);
         head = new LinearLayout(this); head.setOrientation(LinearLayout.VERTICAL); head.setPadding(dp(16), dp(50), dp(16), dp(8));
-        LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
+        searchMode = getIntent().getBooleanExtra("search", false); like = getIntent().getStringExtra("like"); person = getIntent().getStringExtra("person");
         from = getIntent().getLongExtra("from", 0); to = getIntent().getLongExtra("to", Long.MAX_VALUE);
-        String t0 = trashMode ? "Papelera" : getIntent().hasExtra("title") ? getIntent().getStringExtra("title") : "Filtro".equals(filter) || "Todas".equals(filter) ? "Todas" : filter;
-        title = largeTitle(t0); title.setTextSize(28); top.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        String t0 = trashMode ? "Papelera" : like != null ? "Parecidas" : searchMode ? "Buscar" : getIntent().hasExtra("title") ? getIntent().getStringExtra("title") : "Todas".equals(filter) ? "Todas" : filter;
+        LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.BOTTOM);
+        title = largeTitle(t0); title.setTextSize(30); title.setSingleLine(true); title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        top.addView(title, new LinearLayout.LayoutParams(-2, -2));
+        countPill = display("", 15, MUTED, 700); countPill.setPadding(dp(10), dp(4), dp(10), dp(5)); countPill.setBackground(round(0xffe9e8f2, 99));
+        LinearLayout.LayoutParams cpl = new LinearLayout.LayoutParams(-2, -2); cpl.leftMargin = dp(10); cpl.bottomMargin = dp(4); top.addView(countPill, cpl);
         head.addView(top);
-        sub = text("Cargando…", 14, MUTED, false); head.addView(sub);
-        // Grid / one by one
-        LinearLayout seg = new LinearLayout(this); seg.setBackground(round(0xffe9e8f2, 99)); seg.setPadding(dp(3), dp(3), dp(3), dp(3));
-        TextView g1 = display("▦  Cuadrícula", 14, FG, 700); g1.setPadding(dp(14), dp(7), dp(14), dp(8)); g1.setBackground(round(CARD, 99)); g1.setElevation(dp(1)); seg.addView(g1);
-        TextView g2 = display("👆  Una por una", 14, MUTED, 700); g2.setPadding(dp(14), dp(7), dp(14), dp(8)); seg.addView(g2);
-        g2.setOnClickListener(v -> oneByOne());
-        if (!trashMode) head.addView(seg, lp(-2, -2, 10));
-        search = new EditText(this); search.setHint("🔍  Buscar: gato, factura, playa, un chat…"); search.setSingleLine(true); search.setTextSize(15);
+        sub = text("", 12.5f, MUTED, false); sub.setVisibility(View.GONE); head.addView(sub);
+        // small round buttons: size · choose · precision · one by one · send
+        LinearLayout btns = new LinearLayout(this); btns.setGravity(Gravity.CENTER_VERTICAL);
+        sizeBtn = iconBtn(gridGlyph(), "Tamaño (mantén para elegir)", () -> { int[] o = {1, 2, 3, 4, 6}; int c = cols(), k = 0; for (int i = 0; i < o.length; i++) if (o[i] == c) k = i;
+            Media.prefs(this).edit().putInt("cols", o[(k + 1) % o.length]).apply(); sizeBtn.setText(gridGlyph()); draw(); });
+        sizeBtn.setOnLongClickListener(v -> { View p = sizePicker(() -> { sizeBtn.setText(gridGlyph()); draw(); if (sizePop != null) sizePop.dismiss(); });
+            sizePop = new PopupWindow(p, -2, -2, true); sizePop.setElevation(dp(8)); p.setBackground(round(CARD, 99)); sizePop.showAsDropDown(v, 0, dp(6)); return true; });
+        btns.addView(sizeBtn);
+        chooseBtn = iconBtn("☐ Elegir", "1 toque: elegir · 2: todas · 3: salir", this::chooseTap); btns.addView(chooseBtn);
+        precBtn = iconBtn("🎯 " + Find.LEVELS[Find.precision(this)], "Precisión", () -> new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Precisión de la búsqueda")
+            .setSingleChoiceItems(new String[]{"Exacta · pocas, casi siempre correctas", "Normal", "Amplia · trae más, algunas fallan"}, Find.precision(this), (d, w) -> { Find.setPrecision(this, w); precBtn.setText("🎯 " + Find.LEVELS[w]); d.dismiss(); refresh(); }).show());
+        btns.addView(precBtn);
+        if (!trashMode) { btns.addView(iconBtn("👆", "Una por una", this::oneByOne)); btns.addView(iconBtn("↗ Enviar", "Enviar", this::sendTap)); }
+        HorizontalScrollView bsv = new HorizontalScrollView(this); bsv.setHorizontalScrollBarEnabled(false); bsv.setClipToPadding(false); bsv.addView(btns); head.addView(bsv, lp(-1, -2, 10));
+        search = new EditText(this); search.setHint(trashMode ? "🔍  Buscar en la papelera…" : "🔍  Buscar: gato, factura, playa, un chat…"); search.setSingleLine(true); search.setTextSize(15);
+        search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
         search.setTextColor(FG); search.setHintTextColor(MUTED); search.setBackground(round(0xffe9e8f2, 99)); search.setPadding(dp(16), dp(10), dp(16), dp(10));
         search.addTextChangedListener(new android.text.TextWatcher() { public void beforeTextChanged(CharSequence s, int a, int b2, int c) {} public void onTextChanged(CharSequence s, int a, int b2, int c) {}
             public void afterTextChanged(android.text.Editable e) { if (!trashMode) Find.q = e.toString(); qh.removeCallbacksAndMessages(null); qh.postDelayed(AllActivity.this::refresh, 450); } });
-        if (!trashMode && Find.active() && ids == null) search.setText(Find.q);
-        head.addView(search, lp(-1, -2, 10));
+        search.setOnEditorActionListener((v, a2, e) -> { remember(search.getText().toString().trim()); return false; });
+        if (!trashMode && Find.active() && ids == null && like == null) search.setText(Find.q);
+        if (like == null) head.addView(search, lp(-1, -2, 10));
+        if (searchMode && getIntent().getBooleanExtra("focus", false)) { search.requestFocus(); getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE); }
         LinearLayout tools = new LinearLayout(this); tools.setGravity(Gravity.CENTER_VERTICAL);
         orderChip = chip("", CARD, FG); orderChip.setElevation(dp(1)); orderChip.setOnClickListener(v -> pickOrder()); tools.addView(orderChip);
         chatChip = chip("", CARD, FG); chatChip.setElevation(dp(1)); chatChip.setOnClickListener(v -> pickChats());
-        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-2, -2); cl.leftMargin = dp(8); if (!trashMode) tools.addView(chatChip, cl);
-        TextView prec = chip("🎯 " + Find.LEVELS[Find.precision(this)], CARD, FG); prec.setElevation(dp(1));
-        prec.setOnClickListener(v -> new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Precisión de la búsqueda")
-            .setSingleChoiceItems(new String[]{"Exacta · pocas, casi siempre correctas", "Normal", "Amplia · trae más, algunas fallan"}, Find.precision(this), (d, w) -> { Find.setPrecision(this, w); prec.setText("🎯 " + Find.LEVELS[w]); d.dismiss(); refresh(); }).show());
-        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-2, -2); pl.leftMargin = dp(8); tools.addView(prec, pl);
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-2, -2); cl.leftMargin = dp(8); tools.addView(chatChip, cl);
         TextView ppl = chip("👤 Personas", CARD, FG); ppl.setElevation(dp(1)); ppl.setOnClickListener(v -> startActivity(new Intent(this, PeopleActivity.class)));
-        LinearLayout.LayoutParams ppl2 = new LinearLayout.LayoutParams(-2, -2); ppl2.leftMargin = dp(8); if (!trashMode && ids == null) tools.addView(ppl, ppl2);
-        View sp = new View(this); LinearLayout.LayoutParams spl = new LinearLayout.LayoutParams(dp(8), 1); tools.addView(sp, spl);
-        TextView allSel = chip("Elegir todo", ACC2, ACC); allSel.setOnClickListener(v -> { if (sel.size() == shown.size()) sel.clear(); else for (Media.Item it : shown) sel.add(it.key()); redraw(); });
-        tools.addView(allSel);
+        LinearLayout.LayoutParams ppl2 = new LinearLayout.LayoutParams(-2, -2); ppl2.leftMargin = dp(8); if (!trashMode) tools.addView(ppl, ppl2);
         HorizontalScrollView ts = new HorizontalScrollView(this); ts.setHorizontalScrollBarEnabled(false); ts.addView(tools); head.addView(ts, lp(-1, -2, 10));
         HorizontalScrollView hs = new HorizontalScrollView(this); hs.setHorizontalScrollBarEnabled(false);
         chips = new LinearLayout(this); hs.addView(chips); head.addView(hs, lp(-1, -2, 10));
-        head.addView(sizePicker(this::redraw), lp(-2, -2, 10));
+        home = new LinearLayout(this); home.setOrientation(LinearLayout.VERTICAL); head.addView(home);
         root.addView(head);
         grid = new GridView(this); grid.setVerticalSpacing(dp(4)); grid.setHorizontalSpacing(dp(4)); grid.setPadding(dp(12), dp(4), dp(12), dp(110)); grid.setClipToPadding(false);
         grid.setSelector(new android.graphics.drawable.ColorDrawable(0));
@@ -134,13 +142,21 @@ public class AllActivity extends Ui {
             .setSingleChoiceItems(o.toArray(new String[0]), o.indexOf(order), (d, w) -> { order = o.get(w); seed = System.nanoTime(); if (!"Relevancia".equals(order)) Media.prefs(this).edit().putString("order", order).apply(); labels(); d.dismiss(); refresh(); }).show();
     }
     private void pickChats() {
-        Map<String, Integer> n = new TreeMap<>(); for (Media.Item it : all) if (it.chat != null && !Media.NO_CHAT.equals(it.chat)) n.merge(it.chat, 1, Integer::sum);
-        String[] names = n.keySet().toArray(new String[0]); String[] lab = new String[names.length]; boolean[] on = new boolean[names.length];
-        for (int i = 0; i < names.length; i++) { lab[i] = names[i] + "  ·  " + n.get(names[i]); on[i] = chats.contains(names[i]); }
-        if (names.length == 0) { Toast.makeText(this, "Todavía no sé de qué chat es cada foto. Actívalo en Ajustes › Álbumes por chat.", Toast.LENGTH_LONG).show(); return; }
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Solo estos chats")
-            .setMultiChoiceItems(lab, on, (d, w, c) -> on[w] = c)
-            .setPositiveButton("Listo", (d, w) -> { chats = new HashSet<>(); for (int i = 0; i < names.length; i++) if (on[i]) chats.add(names[i]); labels(); refresh(); })
+        Map<String, Integer> n = new TreeMap<>(String.CASE_INSENSITIVE_ORDER); for (Media.Item it : all) if (it.chat != null && !Media.NO_CHAT.equals(it.chat)) n.merge(it.chat, 1, Integer::sum);
+        if (n.isEmpty()) { Toast.makeText(this, "Todavía no sé de qué chat es cada foto. Actívalo en Ajustes › Álbumes por chat.", Toast.LENGTH_LONG).show(); return; }
+        Set<String> pick = new HashSet<>(chats);
+        LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(dp(18), dp(8), dp(18), 0);
+        EditText f = new EditText(this); f.setHint("🔍 Buscar chat"); f.setSingleLine(true); box.addView(f);
+        LinearLayout list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL); ScrollView sv = new ScrollView(this); sv.addView(list);
+        box.addView(sv, new LinearLayout.LayoutParams(-1, (int) (getResources().getDisplayMetrics().heightPixels * 0.5)));
+        Runnable fill = () -> { list.removeAllViews(); String q = Ai.plain(f.getText().toString().trim());
+            for (Map.Entry<String, Integer> e : n.entrySet()) { if (!q.isEmpty() && !Ai.plain(e.getKey()).contains(q)) continue;
+                CheckBox cb = new CheckBox(this); cb.setText(e.getKey() + "  ·  " + e.getValue()); cb.setTextSize(15); cb.setChecked(pick.contains(e.getKey()));
+                cb.setOnCheckedChangeListener((x, on) -> { if (on) pick.add(e.getKey()); else pick.remove(e.getKey()); }); list.addView(cb); } };
+        f.addTextChangedListener(new android.text.TextWatcher() { public void beforeTextChanged(CharSequence s, int a, int b2, int c) {} public void onTextChanged(CharSequence s, int a, int b2, int c) {} public void afterTextChanged(android.text.Editable e) { fill.run(); } });
+        fill.run();
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Ver solo estos chats").setView(box)
+            .setPositiveButton("Listo", (d, w) -> { chats = pick; labels(); refresh(); })
             .setNeutralButton("Todos", (d, w) -> { chats.clear(); labels(); refresh(); }).show();
     }
     private void pickPlace() {
@@ -152,10 +168,21 @@ public class AllActivity extends Ui {
     private void refresh() {
         List<Media.Item> base = new ArrayList<>();
         for (Media.Item it : all) if (match(filter, it) && (chats.isEmpty() || chats.contains(it.chat))) base.add(it);
+        searchHome();
+        if (searchMode && !searching() && like == null) { exact = new HashSet<>(); conf = new HashMap<>(); shown = new ArrayList<>(); draw(); return; }
+        if (like != null) {
+            int gen = ++searchGen; List<Media.Item> b0 = base;
+            new Thread(() -> { float[] v = Meaning.vec(this, like); List<Media.Item> o = new ArrayList<>(); Map<String, Integer> cf = new HashMap<>();
+                if (v != null) { Map<String, Float> m = Meaning.scores(this, b0, v); float cut = new float[]{0.86f, 0.78f, 0.70f}[Find.precision(this)];
+                    for (Media.Item it : b0) { Float x = m.get(it.key()); if (x != null && x >= cut && !it.key().equals(like)) { o.add(it); cf.put(it.key(), x >= 0.9f ? 3 : x >= 0.82f ? 2 : 1); } }
+                    o.sort((p, q) -> Float.compare(m.get(q.key()), m.get(p.key()))); }
+                runOnUiThread(() -> { if (gen != searchGen) return; conf = cf; exact = new HashSet<>(); shown = o; order = "Relevancia"; labels(); draw(); }); }).start();
+            return;
+        }
         String sq = searching() ? search.getText().toString().trim() : null;
         String[] pl = null; if ("Lugares".equals(filter) && place != null) for (String[] p : PLACES) if (p[0].equals(place)) pl = p;
         if (sq == null && pl == null) { exact = new HashSet<>(); conf = new HashMap<>(); shown = base; if ("Relevancia".equals(order) && ids == null) order = Media.prefs(this).getString("order", "Recientes"); labels(); sort(); draw(); return; }
-        int gen = ++searchGen; sub.setText(sq != null ? "Buscando «" + sq + "»…" : "Buscando " + place.toLowerCase() + "…");
+        int gen = ++searchGen; countPill.setText("Buscando…");
         String[] fp = pl;
         new Thread(() -> {
             List<Media.Item> l = base; Set<String> ex = new HashSet<>(); Map<String, Integer> cf = new HashMap<>();
@@ -182,6 +209,67 @@ public class AllActivity extends Ui {
             default: break; // relevance: as found
         }
     }
+    private TextView iconBtn(String t, String desc, Runnable r) {
+        TextView b = display(t, 14, FG, 700); b.setGravity(Gravity.CENTER); b.setMinWidth(dp(42)); b.setPadding(dp(12), dp(8), dp(12), dp(9));
+        b.setBackground(round(CARD, 99)); b.setElevation(dp(1)); b.setContentDescription(desc); press(b, r);
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-2, -2); l.rightMargin = dp(8); l.bottomMargin = dp(3); b.setLayoutParams(l); return b;
+    }
+    private String gridGlyph() { int c = cols(); return c == 1 ? "▢" : c == 2 ? "▢▢" : c == 3 ? "▦" : c == 4 ? "⊞" : "⣿"; }
+    private boolean selecting() { return choosing || !sel.isEmpty(); }
+    /** 1 tap: choose mode · 2: all · 3: off. */
+    private void chooseTap() {
+        if (!selecting()) { choosing = true; chooseTaps = 1; }
+        else if (chooseTaps < 2 && sel.size() < shown.size()) { for (Media.Item it : shown) sel.add(it.key()); chooseTaps = 2; }
+        else { sel.clear(); choosing = false; chooseTaps = 0; }
+        redraw();
+    }
+    private void paintChoose() {
+        boolean on = selecting(); chooseBtn.setText(!on ? "☐ Elegir" : sel.size() == shown.size() && !shown.isEmpty() ? "☑ Todas" : "☑ Eligiendo");
+        chooseBtn.setTextColor(on ? 0xffffffff : FG); chooseBtn.setBackground(round(on ? ACC : CARD, 99));
+    }
+    private void sendTap() {
+        if (sel.isEmpty()) { choosing = true; chooseTaps = 1; redraw(); Toast.makeText(this, "Toca las fotos que quieres enviar y luego ↗", Toast.LENGTH_SHORT).show(); return; }
+        List<Media.Item> l = new ArrayList<>(); for (Media.Item it : shown) if (sel.contains(it.key())) l.add(it);
+        sendMenu(l);
+    }
+    void sendMenu(List<Media.Item> l) {
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Enviar " + l.size())
+            .setItems(new String[]{"💬 WhatsApp", "☁ Google Fotos (subir / álbum)", "Otras apps…"}, (d, w) -> share(l, w == 0 ? "com.whatsapp" : w == 1 ? "com.google.android.apps.photos" : null)).show();
+    }
+    private void share(List<Media.Item> l, String pkg) {
+        ArrayList<Uri> u = new ArrayList<>(); boolean v = false, p = false; for (Media.Item it : l) { u.add(it.uri); if (it.video) v = true; else p = true; }
+        Intent i = l.size() == 1 ? new Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, u.get(0)) : new Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, u);
+        i.setType(v && p ? "*/*" : v ? "video/*" : "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try { startActivity(pkg == null ? Intent.createChooser(i, "Enviar") : new Intent(i).setPackage(pkg)); } catch (Exception e) { startActivity(Intent.createChooser(i, "Enviar")); }
+    }
+    private List<String> recent() { String r = Media.prefs(this).getString("recentQ", ""); List<String> l = new ArrayList<>(); for (String x : r.split("\n")) if (!x.isEmpty()) l.add(x); return l; }
+    private void remember(String q) {
+        if (q.length() < 3) return; List<String> l = recent(); l.remove(q); l.add(0, q); while (l.size() > 8) l.remove(l.size() - 1);
+        Media.prefs(this).edit().putString("recentQ", String.join("\n", l)).apply();
+    }
+    /** Empty search box: recent searches + smart albums. */
+    private void searchHome() {
+        home.removeAllViews();
+        if (!searchMode || like != null || searching()) return;
+        List<String> rec = recent();
+        if (!rec.isEmpty()) { home.addView(caption("Recientes")); home.addView(flow(rec.toArray(new String[0]), null, true)); }
+        home.addView(caption("Álbumes inteligentes"));
+        String[] n = new String[SearchActivity.ALBUMS.length], q = new String[n.length]; for (int i = 0; i < n.length; i++) { n[i] = SearchActivity.ALBUMS[i][0]; q[i] = SearchActivity.ALBUMS[i][1]; }
+        home.addView(flow(n, q, false));
+    }
+    private View flow(String[] label, String[] query, boolean removable) {
+        LinearLayout wrap = new LinearLayout(this); wrap.setOrientation(LinearLayout.VERTICAL); LinearLayout row = null; int w = 0, max = getResources().getDisplayMetrics().widthPixels - dp(40);
+        for (int i = 0; i < label.length; i++) {
+            String put = query == null ? label[i] : query[i];
+            TextView c = chip((removable ? "🕘 " : "") + label[i], CARD, FG); c.setElevation(dp(1));
+            c.setOnClickListener(v -> { search.setText(put); search.setSelection(put.length()); remember(put); });
+            if (removable) c.setOnLongClickListener(v -> { List<String> l = recent(); l.remove(put); Media.prefs(this).edit().putString("recentQ", String.join("\n", l)).apply(); searchHome(); return true; });
+            c.measure(0, 0); int cw = c.getMeasuredWidth() + dp(8);
+            if (row == null || w + cw > max) { row = new LinearLayout(this); wrap.addView(row, lp(-1, -2, 6)); w = 0; }
+            LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-2, -2); l.rightMargin = dp(8); row.addView(c, l); w += cw;
+        }
+        return wrap;
+    }
     private void oneByOne() {
         if (shown.isEmpty()) return;
         long[] x = new long[shown.size()]; for (int i = 0; i < x.length; i++) x[i] = shown.get(i).id;
@@ -192,7 +280,8 @@ public class AllActivity extends Ui {
     private int size; private BaseAdapter adapter;
     private void draw() {
         long bytes = 0; for (Media.Item it : shown) bytes += it.size;
-        sub.setText(shown.size() + (trashMode ? " en la papelera · se borran solas a los 30 días" : " fotos y videos") + " · " + Media.mb(bytes));
+        countPill.setText(String.format(Locale.getDefault(), "%,d", shown.size()).replace(',', '.') + " · " + Media.mb(bytes));
+        sub.setVisibility(trashMode ? View.VISIBLE : View.GONE); if (trashMode) sub.setText("Se borran solas a los 30 días");
         int n = cols(); size = cellSize(n, 12);
         grid.setNumColumns(n); grid.setColumnWidth(size);
         adapter = new BaseAdapter() {
@@ -201,7 +290,7 @@ public class AllActivity extends Ui {
             public long getItemId(int i) { return shown.get(i).id; }
             public View getView(int i, View cv, ViewGroup p) {
                 Media.Item it = shown.get(i);
-                FrameLayout c = cell(it, size, sel.isEmpty() ? null : sel, sel.isEmpty() ? () -> open(it) : null);
+                FrameLayout c = cell(it, size, selecting() ? sel : null, selecting() ? null : () -> open(it));
                 c.setOnLongClickListener(v -> { startDrag(i); return true; });
                 if (exact.contains(it.key())) exactBadge(c);
                 Integer cf = conf.get(it.key());
@@ -254,15 +343,17 @@ public class AllActivity extends Ui {
         }
         return super.dispatchTouchEvent(e);
     }
-    @Override public void onBackPressed() { if (!sel.isEmpty()) { sel.clear(); redraw(); } else super.onBackPressed(); }
+    @Override public void onBackPressed() { if (selecting()) { sel.clear(); choosing = false; chooseTaps = 0; redraw(); } else super.onBackPressed(); }
     private boolean hadSel;
     @Override void onSelection() {
-        if (hadSel != !sel.isEmpty()) { hadSel = !sel.isEmpty(); if (adapter != null) adapter.notifyDataSetChanged(); }
+        if (hadSel != selecting()) { hadSel = selecting(); if (adapter != null) adapter.notifyDataSetChanged(); }
+        if (chooseBtn != null) paintChoose();
         bar.removeAllViews(); View wrap = (View) bar.getParent();
-        if (sel.isEmpty()) { wrap.setVisibility(View.GONE); return; }
+        if (!selecting()) { wrap.setVisibility(View.GONE); return; }
         wrap.setVisibility(View.VISIBLE);
         List<Media.Item> l = new ArrayList<>(); for (Media.Item it : shown) if (sel.contains(it.key())) l.add(it);
-        TextView x = text("✕  " + l.size(), 16, FG, true); x.setPadding(dp(12), dp(8), dp(10), dp(8)); x.setOnClickListener(v -> { sel.clear(); redraw(); }); bar.addView(x);
+        TextView x = text("✕  " + l.size(), 16, FG, true); x.setPadding(dp(12), dp(8), dp(10), dp(8)); x.setOnClickListener(v -> { sel.clear(); choosing = false; chooseTaps = 0; redraw(); }); bar.addView(x);
+        if (l.isEmpty()) { bar.addView(text("Toca las fotos para elegir", 14, MUTED, false)); return; }
         if (trashMode) {
             act("↺ Restaurar", GREEN2, GREEN, () -> restore(l, () -> { sel.clear(); load(); }));
             act("Borrar para siempre", RED2, RED, () -> purge(l, () -> { sel.clear(); load(); }));
@@ -275,7 +366,8 @@ public class AllActivity extends Ui {
                 runOnUiThread(() -> { Toast.makeText(this, done.size() + " cifradas en la bóveda. Ahora borra los originales de WhatsApp.", Toast.LENGTH_LONG).show();
                     purge(done, () -> { Media.markDone(this, done, true); sel.clear(); load(); }); });
             }).start()));
-            act("↗ WhatsApp", 0xffdcf8e6, 0xff1fa855, () -> shareMany(l));
+            act("↗ Enviar", 0xffdcf8e6, 0xff1fa855, () -> sendMenu(l));
+            if (person != null) act("🚫 No es " + person, 0xfff0eff5, FG, () -> new Thread(() -> { Faces.exclude(this, person, keys(l)); runOnUiThread(() -> { all.removeAll(l); sel.clear(); refresh(); }); }).start());
         }
     }
     private void shareMany(List<Media.Item> l) {

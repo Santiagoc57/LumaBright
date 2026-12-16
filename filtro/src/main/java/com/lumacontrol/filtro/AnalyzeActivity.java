@@ -174,29 +174,33 @@ public class AnalyzeActivity extends Ui {
         {Jobs.F_BLUR, "🌫", "fotos movidas o desenfocadas"}, {Jobs.F_DARK, "🌑", "casi negras"}, {Jobs.F_BURN, "☀️", "casi blancas"},
         {Jobs.F_DOC, "📄", "recibos y papeles"}, {Jobs.F_FACE, "🙂", "fotos con gente"}};
     private static final int[] FCOL = {0xff10a36a, 0xffe0479e, 0xffe8365d, 0xff2a7bff, 0xff3a3a46, 0xffff7a1a, 0xff5b4cf0, 0xffaf52de};
-    private void found() {
-        List<Integer> show = new ArrayList<>(); for (int i = 0; i < FOUND.length; i++) if (st.found.containsKey(FOUND[i][0])) show.add(i);
+    private void found() { foundTiles(this, col, st, false); }
+    /** «Lo que encontré» tiles (also on the home screen, with «Todas» first). */
+    static void foundTiles(Ui a, LinearLayout col, Jobs.Stats st, boolean withAll) {
+        List<Integer> show = new ArrayList<>(); if (withAll) show.add(-1); for (int i = 0; i < FOUND.length; i++) if (st.found.containsKey(FOUND[i][0])) show.add(i);
         if (show.isEmpty()) return;
-        col.addView(caption("Lo que encontré"));
+        col.addView(a.caption("Lo que encontré"));
         LinearLayout row = null;
         for (int k = 0; k < show.size(); k++) {
-            int i = show.get(k); String key = FOUND[i][0]; List<Media.Item> l = st.found.get(key);
-            if (k % 2 == 0) { row = new LinearLayout(this); col.addView(row, lp(-1, -2, k == 0 ? 0 : 10)); }
-            LinearLayout t = new LinearLayout(this); t.setOrientation(LinearLayout.VERTICAL); t.setPadding(dp(16), dp(14), dp(14), dp(14));
-            GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.BL_TR, new int[]{0xffffffff, 0xffffffff, (FCOL[i] & 0x00ffffff) | 0x30000000}); bg.setCornerRadius(dp(24)); t.setBackground(bg); t.setElevation(dp(1));
-            LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
-            top.addView(display(n(l.size()), 26, FCOL[i], 800), new LinearLayout.LayoutParams(0, -2, 1)); top.addView(text(FOUND[i][1], 20, FG, false));
+            int i = show.get(k); boolean all = i < 0;
+            String key = all ? "Todas" : FOUND[i][0]; List<Media.Item> l = all ? null : st.found.get(key); int color = all ? 0xff111111 : FCOL[i];
+            if (k % 2 == 0) { row = new LinearLayout(a); col.addView(row, a.lp(-1, -2, k == 0 ? 0 : 10)); }
+            LinearLayout t = new LinearLayout(a); t.setOrientation(LinearLayout.VERTICAL); t.setPadding(a.dp(16), a.dp(14), a.dp(14), a.dp(14));
+            GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.BL_TR, new int[]{0xffffffff, 0xffffffff, (color & 0x00ffffff) | 0x30000000}); bg.setCornerRadius(a.dp(24)); t.setBackground(bg); t.setElevation(a.dp(1));
+            LinearLayout top = new LinearLayout(a); top.setGravity(Gravity.CENTER_VERTICAL);
+            top.addView(a.display(n(all ? st.items : l.size()), 26, color, 800), new LinearLayout.LayoutParams(0, -2, 1)); top.addView(a.text(all ? "▦" : FOUND[i][1], 20, a.FG, false));
             t.addView(top);
-            t.addView(display(key, 16, FG, 800), lp(-2, -2, 4));
-            t.addView(text(FOUND[i][2] + " · " + Media.mb(st.bytes.get(key)), 12, MUTED, false), lp(-2, -2, 2));
-            press(t, () -> open(key, l));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1); if (k % 2 == 1) lp.leftMargin = dp(10); row.addView(t, lp);
+            t.addView(a.display(key, 16, a.FG, 800), a.lp(-2, -2, 4));
+            t.addView(a.text(all ? "cuadrícula, filtros y orden" : FOUND[i][2] + " · " + Media.mb(st.bytes.get(key)), 12, a.MUTED, false), a.lp(-2, -2, 2));
+            a.press(t, () -> { if (all) a.startActivity(new Intent(a, AllActivity.class)); else open(a, key, l); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1); if (k % 2 == 1) lp.leftMargin = a.dp(10); row.addView(t, lp);
         }
-        if (show.size() % 2 == 1) { LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(0, 1, 1); fl.leftMargin = dp(10); row.addView(new View(this), fl); }
+        if (show.size() % 2 == 1) { LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(0, 1, 1); fl.leftMargin = a.dp(10); row.addView(new View(a), fl); }
     }
-    private void open(String title, List<Media.Item> l) {
+    private void open(String title, List<Media.Item> l) { open(this, title, l); }
+    static void open(Ui a, String title, List<Media.Item> l) {
         long[] ids = new long[l.size()]; for (int i = 0; i < ids.length; i++) ids[i] = l.get(i).id;
-        startActivity(new Intent(this, AllActivity.class).putExtra("ids", ids).putExtra("title", title));
+        a.startActivity(new Intent(a, AllActivity.class).putExtra("ids", ids).putExtra("title", title));
     }
 
     // ---------- recommendations ----------
