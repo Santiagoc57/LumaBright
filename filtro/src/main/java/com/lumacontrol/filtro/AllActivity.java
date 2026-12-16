@@ -60,7 +60,9 @@ public class AllActivity extends Ui {
         prec.setOnClickListener(v -> new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Precisión de la búsqueda")
             .setSingleChoiceItems(new String[]{"Exacta · pocas, casi siempre correctas", "Normal", "Amplia · trae más, algunas fallan"}, Find.precision(this), (d, w) -> { Find.setPrecision(this, w); prec.setText("🎯 " + Find.LEVELS[w]); d.dismiss(); refresh(); }).show());
         LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-2, -2); pl.leftMargin = dp(8); tools.addView(prec, pl);
-        View sp = new View(this); tools.addView(sp, new LinearLayout.LayoutParams(0, 1, 1));
+        TextView ppl = chip("👤 Personas", CARD, FG); ppl.setElevation(dp(1)); ppl.setOnClickListener(v -> startActivity(new Intent(this, PeopleActivity.class)));
+        LinearLayout.LayoutParams ppl2 = new LinearLayout.LayoutParams(-2, -2); ppl2.leftMargin = dp(8); if (!trashMode && ids == null) tools.addView(ppl, ppl2);
+        View sp = new View(this); LinearLayout.LayoutParams spl = new LinearLayout.LayoutParams(dp(8), 1); tools.addView(sp, spl);
         TextView allSel = chip("Elegir todo", ACC2, ACC); allSel.setOnClickListener(v -> { if (sel.size() == shown.size()) sel.clear(); else for (Media.Item it : shown) sel.add(it.key()); redraw(); });
         tools.addView(allSel);
         HorizontalScrollView ts = new HorizontalScrollView(this); ts.setHorizontalScrollBarEnabled(false); ts.addView(tools); head.addView(ts, lp(-1, -2, 10));

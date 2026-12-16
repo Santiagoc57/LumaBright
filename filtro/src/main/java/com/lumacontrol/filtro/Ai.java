@@ -102,6 +102,7 @@ class Ai {
         JSONObject a = cache(c); for (Iterator<String> i = a.keys(); i.hasNext(); ) { JSONObject o = a.optJSONObject(i.next()); if (o != null) for (String k : f) o.remove(k); }
         save(c);
     }
+    static void mark(Context c, Media.Item it, String k, int v) { JSONObject o = ensure(c, it); try { synchronized (Ai.class) { o.put(k, v); } } catch (Exception ignored) {} }
     static boolean hasHash(Context c, Media.Item it) { JSONObject o = entry(c, it); return o != null && o.has("h"); }
     /** Duplicates job: exact fingerprint (size + first 64 KB). */
     static boolean dupHash(Context c, Media.Item it) {

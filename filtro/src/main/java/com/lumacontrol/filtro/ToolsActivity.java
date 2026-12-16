@@ -32,6 +32,7 @@ public class ToolsActivity extends Ui {
 
         col.addView(caption("Organizar"));
         LinearLayout g1 = group(); col.addView(g1);
+        row(g1, "👤", 0xff2a7bff, "Personas", "Caras por persona", () -> go(PeopleActivity.class));
         row(g1, "◐", 0xff32ade6, "Similares", "Queda la mejor", () -> go(SimilarActivity.class));
         row(g1, "🗓", 0xff30b0c7, "Por mes", "Cápsula del tiempo", () -> go(MonthsActivity.class));
         row(g1, "🔒", FG, "Bóveda", "Con tu huella", () -> go(VaultActivity.class));
