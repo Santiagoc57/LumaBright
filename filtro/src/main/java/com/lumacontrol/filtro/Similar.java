@@ -55,6 +55,19 @@ class Similar {
             for (int j = i - 1; j >= 0 && ph.get(i).date - ph.get(j).date < 6 * 3600_000L; j--)
                 if (ok[j] && Long.bitCount(h[i] ^ h[j]) <= 9) parent[find(parent, i)] = find(parent, j);
         }
+        // Same scene on another day / cropped / recompressed: EmbeddingGemma vectors almost equal (random-hyperplane buckets, no n² loop).
+        float[][] v = new float[ph.size()][]; for (int i = 0; i < v.length; i++) v[i] = Meaning.vec(c, ph.get(i).key());
+        Random rnd = new Random(7); int D = 256;
+        for (int table = 0; table < 4; table++) {
+            float[][] planes = new float[12][D]; for (float[] pl : planes) for (int d = 0; d < D; d++) pl[d] = (float) rnd.nextGaussian();
+            Map<Integer, List<Integer>> buckets = new HashMap<>();
+            for (int i = 0; i < v.length; i++) { if (v[i] == null || v[i].length != D) continue; int k = 0;
+                for (int b = 0; b < planes.length; b++) { float d = 0; for (int x = 0; x < D; x++) d += planes[b][x] * v[i][x]; if (d > 0) k |= 1 << b; }
+                buckets.computeIfAbsent(k, z -> new ArrayList<>()).add(i); }
+            for (List<Integer> bk : buckets.values()) { if (bk.size() < 2 || bk.size() > 400) continue;
+                for (int a = 0; a < bk.size(); a++) for (int b2 = a + 1; b2 < bk.size(); b2++) { int i = bk.get(a), j = bk.get(b2);
+                    if (find(parent, i) != find(parent, j) && cos(v[i], v[j]) >= SAME) parent[find(parent, i)] = find(parent, j); } }
+        }
         Map<Integer, List<Media.Item>> g = new LinkedHashMap<>();
         for (int i = 0; i < ph.size(); i++) g.computeIfAbsent(find(parent, i), k -> new ArrayList<>()).add(ph.get(i));
         List<List<Media.Item>> out = new ArrayList<>();
@@ -62,5 +75,7 @@ class Similar {
         out.sort((a, b) -> Long.compare(b.get(0).date, a.get(0).date));
         return out;
     }
+    static final float SAME = 0.93f;
+    static float cos(float[] a, float[] b) { float d = 0, na = 0, nb = 0; for (int i = 0; i < a.length; i++) { d += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i]; } return (float) (d / Math.sqrt(na * nb + 1e-9)); }
     private static int find(int[] p, int i) { while (p[i] != i) { p[i] = p[p[i]]; i = p[i]; } return i; }
 }

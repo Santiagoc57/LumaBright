@@ -53,17 +53,33 @@ public class ReviewActivity extends Ui {
         new Thread(() -> { List<Media.Item> l = Media.pending(this, oldest);
             if (only != null) { Map<Long, Media.Item> m = new HashMap<>(); for (Media.Item it : l) m.put(it.id, it); l = new ArrayList<>(); for (long x : only) if (m.containsKey(x)) l.add(m.get(x)); }
             else if (Find.active()) l = Find.run(this, l, Find.q).items;
-            if ("random".equals(mode)) Collections.shuffle(l);
-            else if ("recent".equals(mode)) { long cut = System.currentTimeMillis() - 30L * 86400_000; l.removeIf(it -> it.date < cut); l.sort((x, y) -> Long.compare(y.date, x.date)); }
-            else if ("captures".equals(mode)) l.removeIf(it -> it.video || !Ai.isCapture(this, it));
+            if ("captures".equals(mode)) l.removeIf(it -> it.video || !Ai.isCapture(this, it));
+            String ord = "random".equals(mode) ? "Aleatorio" : Media.prefs(this).getString("reviewOrder", "Recientes");
+            if (only == null || getIntent().getBooleanExtra("reorder", false)) {
+                if ("Aleatorio".equals(ord)) Collections.shuffle(l);
+                else if ("Antiguas".equals(ord)) l.sort((x, y) -> Long.compare(x.taken, y.taken));
+                else l.sort((x, y) -> Long.compare(y.taken, x.taken));
+            }
             List<Media.Item> got = l;
             runOnUiThread(() -> { items = got;
                 if (got.isEmpty() && "captures".equals(mode)) Toast.makeText(this, "No hay capturas analizadas. Usa «Analizar todas ahora» primero.", Toast.LENGTH_LONG).show();
-                if (got.isEmpty() && "recent".equals(mode)) Toast.makeText(this, "Nada en los últimos 30 días", Toast.LENGTH_LONG).show();
+
                 show(); }); }).start();
         if (only == null && Find.active()) top.addView(findChip(this::recreate), 1, lp(-2, -2, 6));
         TextView title = (TextView) top.getChildAt(0);
-        title.setText("random".equals(mode) ? "Aleatorio" : "recent".equals(mode) ? "Recientes" : "captures".equals(mode) ? "Capturas" : "Revisar");
+        title.setText(getIntent().hasExtra("title") ? getIntent().getStringExtra("title") : "random".equals(mode) ? "Aleatorio" : "captures".equals(mode) ? "Capturas" : "Una por una");
+        LinearLayout tl = new LinearLayout(this);
+        String ord0 = "random".equals(mode) ? "Aleatorio" : Media.prefs(this).getString("reviewOrder", "Recientes");
+        TextView oc = chip("↕ " + (only != null ? "Como en la lista" : ord0) + " ▾", CARD, FG); oc.setElevation(dp(1));
+        oc.setOnClickListener(v -> { String[] o = {"Recientes", "Antiguas", "Aleatorio"};
+            new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Ordenar").setItems(o, (d, w) -> {
+                Media.prefs(this).edit().putString("reviewOrder", o[w]).apply(); getIntent().putExtra("reorder", true); getIntent().removeExtra("mode"); recreate(); }).show(); });
+        tl.addView(oc);
+        TextView gc = chip("▦ Cuadrícula", CARD, FG); gc.setElevation(dp(1));
+        gc.setOnClickListener(v -> { if (items.isEmpty()) return; long[] x = new long[items.size() - Math.min(idx, items.size())]; for (int i = 0; i < x.length; i++) x[i] = items.get(idx + i).id;
+            startActivity(new Intent(this, AllActivity.class).putExtra("ids", x).putExtra("title", title.getText().toString())); finish(); });
+        LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(-2, -2); gl.leftMargin = dp(8); tl.addView(gc, gl);
+        top.addView(tl, 1, lp(-2, -2, 8));
     }
     /** Material "glass": translucent fill, thin light border. */
     android.graphics.drawable.GradientDrawable glass(int fill) {

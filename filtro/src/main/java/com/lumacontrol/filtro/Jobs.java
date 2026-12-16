@@ -95,27 +95,39 @@ class Jobs {
         void add(String k, Media.Item it) { found.computeIfAbsent(k, x -> new ArrayList<>()).add(it); bytes.merge(k, it.size, Long::sum); }
     }
     static final String F_CAP = "Capturas", F_MEME = "Memes y cadenas", F_DUP = "Duplicados", F_DOC = "Documentos", F_FACE = "Con personas", F_BLUR = "Borrosas", F_DARK = "Oscuras", F_BURN = "Quemadas";
+    static final String F_KEEP = "IA: guardar", F_TRASH = "IA: basura", F_ASK = "IA: dudosas";
+    /** Categories of one item (for «Lo que encontré» and the filters of the main view). dupExtra = copies after the first. */
+    static Set<String> tags(Context c, Media.Item it, Set<String> dupExtra) {
+        Set<String> t = new HashSet<>();
+        if (dupExtra != null && dupExtra.contains(it.key())) t.add(F_DUP);
+        org.json.JSONObject o = Ai.entry(c, it); if (o == null || !o.has("f")) return t;
+        String w = Ai.why(c, it); boolean cap = Ai.isCapture(c, it);
+        if (cap) t.add(F_CAP);
+        if (w.startsWith("Meme") || w.startsWith("Cadena")) t.add(F_MEME);
+        if (w.startsWith("Documento")) t.add(F_DOC);
+        if (o.optInt("f") > 0) t.add(F_FACE);
+        if (o.has("qb") && o.optInt("qb") >= 0 && !cap && o.optString("t").length() < 40) {
+            if (o.optInt("qb") < 40 && o.optInt("qm") > 30) t.add(F_BLUR);
+            if (o.optInt("qm") < 35 || o.optInt("qd") > 70) t.add(F_DARK);
+            if (o.optInt("qo") > 45) t.add(F_BURN);
+        }
+        return t;
+    }
+    /** Keys of exact copies (all but the oldest of each group). */
+    static Set<String> dupExtras(Context c, List<Media.Item> l) {
+        Map<String, List<Media.Item>> byHash = new HashMap<>();
+        for (Media.Item it : l) { org.json.JSONObject o = Ai.entry(c, it); if (o == null) continue; String h = o.optString("h"); if (!h.isEmpty()) byHash.computeIfAbsent(h, x -> new ArrayList<>()).add(it); }
+        Set<String> out = new HashSet<>();
+        for (List<Media.Item> g : byHash.values()) if (g.size() > 1) { g.sort((a, b) -> Long.compare(a.date, b.date)); for (int i = 1; i < g.size(); i++) out.add(g.get(i).key()); }
+        return out;
+    }
     static Stats stats(Context c) {
         Stats s = new Stats(); List<Media.Item> l = Media.pending(c, false); s.items = l.size();
-        Map<String, List<Media.Item>> byHash = new HashMap<>();
+        Set<String> dup = dupExtras(c, l);
         for (Media.Item it : l) {
             for (int j = 0; j < N; j++) { if (!applies(j, it)) continue; s.all[j]++; if (isDone(c, j, it)) s.ok[j]++; else if (isFailed(c, j, it)) s.fail[j]++; else s.left[j]++; }
-            org.json.JSONObject o = Ai.entry(c, it); if (o == null) continue;
-            String h = o.optString("h"); if (!h.isEmpty()) byHash.computeIfAbsent(h, x -> new ArrayList<>()).add(it);
-            if (o.has("f")) {
-                String w = Ai.why(c, it); boolean cap = Ai.isCapture(c, it);
-                if (cap) s.add(F_CAP, it);
-                if (w.startsWith("Meme") || w.startsWith("Cadena")) s.add(F_MEME, it);
-                if (w.startsWith("Documento")) s.add(F_DOC, it);
-                if (o.optInt("f") > 0) s.add(F_FACE, it);
-                if (o.has("qb") && o.optInt("qb") >= 0 && !cap && o.optString("t").length() < 40) {
-                    if (o.optInt("qb") < 40 && o.optInt("qm") > 30) s.add(F_BLUR, it);
-                    if (o.optInt("qm") < 35 || o.optInt("qd") > 70) s.add(F_DARK, it);
-                    if (o.optInt("qo") > 45) s.add(F_BURN, it);
-                }
-            }
+            for (String t : tags(c, it, dup)) s.add(t, it);
         }
-        for (List<Media.Item> g : byHash.values()) if (g.size() > 1) { g.sort((a, b) -> Long.compare(a.date, b.date)); for (int i = 1; i < g.size(); i++) s.add(F_DUP, g.get(i)); }
         return s;
     }
 }

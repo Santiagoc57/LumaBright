@@ -19,7 +19,7 @@ public class MainActivity extends Ui {
         ScrollView sv = new ScrollView(this); sv.setBackgroundColor(BG);
         col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setPadding(dp(16), dp(44), dp(16), dp(48));
         sv.addView(col); col.setPadding(dp(16), dp(44), dp(16), dp(120));
-        FrameLayout root = new FrameLayout(this); root.addView(sv); root.addView(dock(), new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        FrameLayout root = new FrameLayout(this); root.addView(sv);
         setContentView(root);
         List<String> need = new ArrayList<>();
         for (String p : new String[]{Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.POST_NOTIFICATIONS})
@@ -86,7 +86,7 @@ public class MainActivity extends Ui {
         TextView big = display("…", 46, 0xffffffff, 800); big.setLetterSpacing(-0.03f); big.setShadowLayer(dp(8), 0, dp(2), 0x55000000); hc.addView(big, lp(-2, -2, 10));
         TextView sub = display(" ", 15, 0xe6ffffff, 500); hc.addView(sub, lp(-2, -2, 4));
         LinearLayout bot = new LinearLayout(this); bot.setGravity(Gravity.CENTER_VERTICAL);
-        bot.addView(display("Empecemos  →", 17, 0xf2ffffff, 600), new LinearLayout.LayoutParams(0, -2, 1));
+        bot.addView(display(busy ? "Ver el análisis  →" : "Analizar  →", 17, 0xf2ffffff, 600), new LinearLayout.LayoutParams(0, -2, 1));
         ImageView play = new ImageView(this); play.setImageResource(R.drawable.ic_play); play.setColorFilter(0xff111111); int pp = dp(16); play.setPadding(pp + dp(2), pp, pp - dp(2), pp);
         GradientDrawable pb = new GradientDrawable(); pb.setShape(GradientDrawable.OVAL); pb.setColor(0xffffffff); play.setBackground(pb); play.setElevation(dp(4));
         bot.addView(play, new LinearLayout.LayoutParams(dp(60), dp(60)));
@@ -96,7 +96,7 @@ public class MainActivity extends Ui {
         prog.setOnClickListener(v -> startActivity(new Intent(this, AnalyzeActivity.class)));
         FrameLayout.LayoutParams pl = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END); pl.topMargin = dp(20); pl.rightMargin = dp(20); hero.addView(prog, pl);
         sparkle(hero, Gravity.TOP | Gravity.END, 8, 54, 15); sparkle(hero, Gravity.BOTTOM | Gravity.START, 14, 10, 14); sparkle(hero, Gravity.BOTTOM | Gravity.END, 100, 18, 11);
-        press(hero, () -> startActivity(new Intent(this, GridActivity.class)));
+        press(hero, () -> startActivity(new Intent(this, AnalyzeActivity.class)));
         col.addView(hero, lp(-1, -2, 22));
 
         // Stats + album scope
@@ -114,15 +114,14 @@ public class MainActivity extends Ui {
         // Quick access 2×2
         LinearLayout ch = new LinearLayout(this); ch.setGravity(Gravity.BOTTOM);
         TextView cap = caption("Acceso rápido"); ch.addView(cap, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView more = display("Más herramientas →", 15, 0xff3a3a46, 700); more.setPadding(dp(8), 0, dp(4), dp(10));
+        TextView more = display("Ajustes →", 15, 0xff3a3a46, 700); more.setPadding(dp(8), 0, dp(4), dp(10));
         more.setOnClickListener(v -> startActivity(new Intent(this, ToolsActivity.class))); ch.addView(more);
         col.addView(ch);
-        LinearLayout r1 = new LinearLayout(this), r2 = new LinearLayout(this);
-        gradTile(r1, R.drawable.ic_shuffle, "Aleatorio", "mezclar", 0xffc86bfa, 0xff9b4dff, () -> review("random"));
-        TextView recP = gradTile(r1, R.drawable.ic_recent, "Recientes", "explorar", 0xff3ec6ff, 0xff2a7bff, () -> review("recent"));
+        LinearLayout r1 = new LinearLayout(this), r2 = new LinearLayout(this), r3 = new LinearLayout(this);
+        gradTile(r1, R.drawable.ic_search, "Buscar", "gato, factura…", 0xffc86bfa, 0xff9b4dff, () -> startActivity(new Intent(this, SearchActivity.class).putExtra("focus", true)));
+        TextView recP = gradTile(r1, R.drawable.ic_cards, "Una por una", "desliza", 0xff3ec6ff, 0xff2a7bff, () -> startActivity(new Intent(this, ReviewActivity.class)));
         TextView simP = gradTile(r2, R.drawable.ic_similar, "Similares", "casi iguales", 0xff34d399, 0xff10a36a, () -> startActivity(new Intent(this, SimilarActivity.class)));
-        TextView capP = gradTile(r2, R.drawable.ic_capture, "Capturas", "por revisar", 0xffff6b8b, 0xffe8365d, () -> review("captures"));
-        LinearLayout r3 = new LinearLayout(this);
+        TextView capP = gradTile(r2, R.drawable.ic_capture, "Capturas", "por revisar", 0xffff6b8b, 0xffe8365d, () -> startActivity(new Intent(this, AllActivity.class).putExtra("filter", Jobs.F_CAP)));
         TextView anaP = gradTile(r3, R.drawable.ic_sparkle, "Analizar", busy ? "trabajando…" : "ver estado", 0xffffb340, 0xffff7a1a, () -> startActivity(new Intent(this, AnalyzeActivity.class)));
         TextView trP = gradTile(r3, R.drawable.ic_trash, "Papelera", "recuperables", 0xff8e8e9a, 0xff4a4a55, () -> startActivity(new Intent(this, AllActivity.class).putExtra("mode", "trash")));
         col.addView(r1, lp(-1, -2, 0)); col.addView(r2, lp(-1, -2, 12)); col.addView(r3, lp(-1, -2, 12));
@@ -156,7 +155,7 @@ public class MainActivity extends Ui {
                 prog.setText(Jobs.running >= 0 ? "⚡ " + Jobs.NAME[Jobs.running] + " · " + pct(Jobs.done, Jobs.total) : Meaning.indexing ? "⚡ Entender" : Meaning.downloading ? "⬇️ Modelo" : pct + " % revisado");
                 trP.setText(withDot(tr + " recuperables", 0xff8e8e9a));
                 if (Jobs.running >= 0) anaP.setText(withDot(Jobs.NAME[Jobs.running] + " · " + pct(Jobs.done, Jobs.total), 0xffffb340));
-                recP.setText(withDot(rc + " esta semana", 0xff3ec6ff)); capP.setText(withDot(cp + " por revisar", 0xffff6b8b));
+                recP.setText(withDot(n + " por revisar", 0xff3ec6ff)); capP.setText(withDot(cp + " por revisar", 0xffff6b8b));
                 months(months, m, grid);
             });
         }).start();

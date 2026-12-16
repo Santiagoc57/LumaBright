@@ -21,14 +21,13 @@ public class ToolsActivity extends Ui {
     private void build() {
         col.removeAllViews();
         SharedPreferences p = Media.prefs(this);
-        col.addView(largeTitle("Herramientas"));
+        col.addView(largeTitle("Ajustes"));
         if (getIntent().getBooleanExtra("albums", false)) { getIntent().removeExtra("albums"); col.post(() -> { View v = col.findViewWithTag("albums"); if (v != null) ((ScrollView) col.getParent()).smoothScrollTo(0, v.getTop()); }); }
 
         col.addView(caption("Revisar"));
         LinearLayout g0 = group(); col.addView(g0);
-        row(g0, "✨", ACC, "Limpieza con IA", "Guardar y basura", () -> go(GridActivity.class));
         row(g0, "👆", 0xffff9f0a, "Una por una", "Desliza", () -> go(ReviewActivity.class));
-        row(g0, "▦", 0xff0a84ff, "Ver todas", "Filtros y tamaño", () -> go(AllActivity.class));
+        row(g0, "▦", 0xff0a84ff, "Todas", "Cuadrícula, filtros, orden", () -> go(AllActivity.class));
         row(g0, "🔍", 0xff5856d6, "Buscar", null, () -> startActivity(new Intent(this, SearchActivity.class).putExtra("focus", true)));
 
         col.addView(caption("Organizar"));

@@ -56,7 +56,7 @@ public class SearchActivity extends Ui {
     }
     private String status() {
         int m = Meaning.count(this);
-        return m > 0 ? "🧠 Entiende " + m + " fotos por significado" + (Meaning.indexing ? " (leyendo más…)" : "") : "Solo palabras exactas · activa «Buscar por significado» en el inicio";
+        return m > 0 ? "🧠 Entiende " + m + " fotos por significado" + (Meaning.indexing ? " (leyendo más…)" : "") : "Solo palabras exactas · termina «Entender» en Analizar";
     }
     @Override protected void onDestroy() { stop = true; Ai.save(this); super.onDestroy(); }
 
@@ -85,8 +85,10 @@ public class SearchActivity extends Ui {
             List<Media.Item> fh = hits;
             LinearLayout acts = new LinearLayout(this);
             TextView one = chip("👆 Una por una", ACC, 0xffffffff); one.setOnClickListener(v -> { remember(s); startActivity(new android.content.Intent(this, ReviewActivity.class).putExtra("ids", ids(fh))); });
-            TextView all = chip("▦ Ver todas", CARD, FG); all.setElevation(dp(1)); all.setOnClickListener(v -> { remember(s); startActivity(new android.content.Intent(this, AllActivity.class).putExtra("ids", ids(fh))); });
-            TextView clean = chip("✨ Limpieza", CARD, FG); clean.setElevation(dp(1)); clean.setOnClickListener(v -> { remember(s); startActivity(new android.content.Intent(this, GridActivity.class)); });
+            TextView all = chip("▦ Ver todas", CARD, FG); all.setElevation(dp(1)); all.setOnClickListener(v -> { remember(s); startActivity(new android.content.Intent(this, AllActivity.class).putExtra("ids", ids(fh)).putExtra("title", "«" + s + "»")); });
+            TextView clean = chip("🎯 " + Find.LEVELS[Find.precision(this)] + " ▾", CARD, FG); clean.setElevation(dp(1));
+            clean.setOnClickListener(v -> new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Precisión")
+                .setSingleChoiceItems(new String[]{"Exacta · pocas, casi siempre correctas", "Normal", "Amplia · trae más, algunas fallan"}, Find.precision(this), (d, w) -> { Find.setPrecision(this, w); d.dismiss(); lastFor = ""; search(); }).show());
             for (TextView t : new TextView[]{one, all, clean}) { LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-2, -2); l.rightMargin = dp(8); acts.addView(t, l); }
             HorizontalScrollView hs = new HorizontalScrollView(this); hs.setHorizontalScrollBarEnabled(false); hs.addView(acts); res.addView(hs, lp(-1, -2, 10));
         }
