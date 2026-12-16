@@ -36,7 +36,7 @@ public class AllActivity extends Ui {
         order = ids != null ? "Relevancia" : Media.prefs(this).getString("order", "Recientes");
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(BG);
         head = new LinearLayout(this); head.setOrientation(LinearLayout.VERTICAL); head.setPadding(dp(16), dp(50), dp(16), dp(8));
-        searchMode = getIntent().getBooleanExtra("search", false); like = getIntent().getStringExtra("like"); person = getIntent().getStringExtra("person");
+        searchMode = getIntent().getBooleanExtra("search", false); if (searchMode) order = "Recientes"; like = getIntent().getStringExtra("like"); person = getIntent().getStringExtra("person");
         from = getIntent().getLongExtra("from", 0); to = getIntent().getLongExtra("to", Long.MAX_VALUE);
         String t0 = trashMode ? "Papelera" : like != null ? "Parecidas" : searchMode ? "Buscar" : getIntent().hasExtra("title") ? getIntent().getStringExtra("title") : "Todas".equals(filter) ? "Todas" : filter;
         // Row 1: title · icon buttons
@@ -202,7 +202,7 @@ public class AllActivity extends Ui {
         for (Media.Item it : all) { if (!match(filter, it) || !(chats.isEmpty() || chats.contains(it.chat))) continue;
             boolean hide = false; for (String x : excl) if (match(x, it)) { hide = true; break; } if (!hide) base.add(it); }
         searchHome();
-        if (searchMode && !searching() && like == null) { exact = new HashSet<>(); conf = new HashMap<>(); shown = new ArrayList<>(); draw(); return; }
+        if (searchMode && !searching() && like == null && "Relevancia".equals(order)) order = "Recientes"; // empty Buscar: the newest first
         if (like != null) {
             int gen = ++searchGen; List<Media.Item> b0 = base;
             new Thread(() -> { float[] v = Meaning.vec(this, like); List<Media.Item> o = new ArrayList<>(); Map<String, Integer> cf = new HashMap<>();
@@ -326,7 +326,8 @@ public class AllActivity extends Ui {
                 c.setOnLongClickListener(v -> { startDrag(i); return true; });
                 if (exact.contains(it.key())) exactBadge(c);
                 Integer cf = conf.get(it.key());
-                // (confidence dots removed: they confused more than they helped)
+                if (cf != null && searching() && !exact.contains(it.key())) { TextView t = text(cf == 3 ? "●●●" : cf == 2 ? "●●" : "●", 8, 0xffffffff, true); t.setPadding(dp(5), dp(2), dp(5), dp(2)); t.setBackground(round(0x99000000, 99));
+                    FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START); l.setMargins(dp(5), 0, 0, dp(5)); c.addView(t, l); }
                 if (trashMode && it.expires > 0) {
                     long d = Math.max(0, (it.expires - System.currentTimeMillis()) / 86400_000);
                     TextView t = text(d + " d", 11, 0xffffffff, true); t.setPadding(dp(6), dp(1), dp(6), dp(1)); t.setBackground(round(0x99000000, 99));
@@ -401,6 +402,7 @@ public class AllActivity extends Ui {
                 runOnUiThread(() -> { Toast.makeText(this, done.size() + " cifradas en la bóveda. Ahora borra los originales de WhatsApp.", Toast.LENGTH_LONG).show();
                     purge(done, () -> { Media.markDone(this, done, true); sel.clear(); load(); }); });
             }).start()));
+            act(R.drawable.ln_person, "Es una persona", () -> pickPerson(l));
             act(R.drawable.ln_share, "Enviar", () -> sendMenu(l));
             if (person != null) act(R.drawable.ln_person_off, "No es " + person, () -> new Thread(() -> { Faces.exclude(this, person, keys(l)); runOnUiThread(() -> { all.removeAll(l); sel.clear(); refresh(); }); }).start());
         }
@@ -410,6 +412,22 @@ public class AllActivity extends Ui {
         ArrayList<Uri> u = new ArrayList<>(); boolean v = false, p = false; for (Media.Item it : l) { u.add(it.uri); if (it.video) v = true; else p = true; }
         Intent i = new Intent(Intent.ACTION_SEND_MULTIPLE).setType(v && p ? "*/*" : v ? "video/*" : "image/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try { startActivity(new Intent(i).setPackage("com.whatsapp")); } catch (Exception e) { startActivity(Intent.createChooser(i, "Compartir")); }
+    }
+    /** «Es…»: put the chosen photos in a person (or a new one). */
+    private void pickPerson(List<Media.Item> l) {
+        LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); android.app.Dialog[] d = new android.app.Dialog[1];
+        Runnable[] done = new Runnable[1];
+        java.util.function.Consumer<String> put = name -> { d[0].dismiss(); new Thread(() -> { Faces.assign(this, name, keys(l)); runOnUiThread(() -> {
+            Toast.makeText(this, l.size() + (l.size() == 1 ? " foto" : " fotos") + " en " + name, Toast.LENGTH_SHORT).show(); sel.clear(); choosing = false; load(); }); }).start(); };
+        c.addView(sheetRow("＋ Nueva persona…", null, false, () -> {
+            EditText e = new EditText(this); e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS); e.setHint("Nombre");
+            FrameLayout f = new FrameLayout(this); f.setPadding(dp(20), dp(8), dp(20), 0); f.addView(e);
+            new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("¿Quién es?").setView(f)
+                .setPositiveButton("Guardar", (x, w) -> { String n = e.getText().toString().trim(); if (!n.isEmpty()) put.accept(n); }).setNegativeButton("Cancelar", null).show(); }));
+        List<String> names = new ArrayList<>(Faces.named(this).keySet());
+        if (!names.isEmpty()) c.addView(sheetHeader("Tus personas"));
+        for (String n : names) c.addView(sheetRow(n, people.containsKey(n) ? n(people.get(n).size()) : null, false, () -> put.accept(n)));
+        d[0] = sheet("¿Quién es?", c);
     }
     /** Icon-only action of the selection bar (name on long press). */
     private void act(int ic, String name, Runnable r) {

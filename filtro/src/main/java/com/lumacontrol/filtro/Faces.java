@@ -100,10 +100,24 @@ class Faces {
         try { JSONObject o = new JSONObject(Media.prefs(c).getString("people", "{}"));
             if (g.name != null) o.remove(g.name);
             android.content.SharedPreferences.Editor e = Media.prefs(c).edit();
-            if (g.name != null) e.remove("pk_" + g.name).remove("pex_" + g.name);
+            if (g.name != null) e.remove("pk_" + g.name).remove("pex_" + g.name).remove("pin_" + g.name);
             if (name != null && !name.trim().isEmpty()) { JSONArray a = new JSONArray(); for (float x : unit(g.sum)) a.put((double) x); o.put(name.trim(), a);
                 Set<String> pk = new HashSet<>(Media.prefs(c).getStringSet("pk_" + name.trim(), new HashSet<>())); pk.addAll(g.photos); e.putStringSet("pk_" + name.trim(), pk); }
             e.putString("people", o.toString()).apply(); } catch (Exception ignored) {}
+    }
+    /** «Es X»: these photos belong to X (pinned), and X learns their faces. */
+    static void assign(Context c, String name, Set<String> photoKeys) {
+        android.content.SharedPreferences p = Media.prefs(c);
+        Set<String> pin = new HashSet<>(p.getStringSet("pin_" + name, new HashSet<>())); pin.addAll(photoKeys);
+        Set<String> pk = new HashSet<>(p.getStringSet("pk_" + name, new HashSet<>())); pk.addAll(photoKeys);
+        Set<String> ex = new HashSet<>(p.getStringSet("pex_" + name, new HashSet<>())); ex.removeAll(photoKeys);
+        p.edit().putStringSet("pin_" + name, pin).putStringSet("pk_" + name, pk).putStringSet("pex_" + name, ex).apply();
+        for (String other : named(c).keySet()) if (!other.equals(name)) { Set<String> op = new HashSet<>(p.getStringSet("pin_" + other, new HashSet<>())); if (op.removeAll(photoKeys)) p.edit().putStringSet("pin_" + other, op).apply(); }
+        try { JSONObject o = new JSONObject(p.getString("people", "{}")); float[] sum = new float[D]; int n = 0;
+            if (o.has(name)) { JSONArray a = o.getJSONArray(name); for (int j = 0; j < D; j++) sum[j] = (float) a.getDouble(j) * 3; } // keep the old face (weight 3)
+            for (Face f : load(c)) if (photoKeys.contains(f.key)) { for (int j = 0; j < D; j++) sum[j] += f.v[j]; n++; }
+            if (n == 0 && !o.has(name)) return;
+            JSONArray a = new JSONArray(); for (float x : unit(sum)) a.put((double) x); o.put(name, a); p.edit().putString("people", o.toString()).apply(); } catch (Exception ignored) {}
     }
     /** «No es X»: these photos never go into X again. */
     static void exclude(Context c, String name, Set<String> photoKeys) {
@@ -172,6 +186,9 @@ class Faces {
                 a.faces.addAll(b2.faces); a.photos.addAll(b2.photos); for (int k = 0; k < D; k++) a.sum[k] += b2.sum[k]; u.set(i, unit(a.sum)); g.remove(b2);
             }
         }
+        // photos you put in a person by hand always stay there
+        for (int i = 0; i < seeded; i++) { Group x = g.get(i); Set<String> pin = Media.prefs(c).getStringSet("pin_" + x.name, Collections.emptySet()); if (pin.isEmpty()) continue;
+            for (String k : pin) { if (onlyKeys != null && !onlyKeys.contains(k)) continue; x.photos.add(k); for (int j = 0; j < g.size(); j++) if (j != i) g.get(j).photos.remove(k); } }
         g.removeIf(x -> x.photos.isEmpty() || (x.name == null && x.photos.size() < 3));
         g.sort((a, b) -> a.name != null && b.name == null ? -1 : a.name == null && b.name != null ? 1 : b.photos.size() - a.photos.size());
         return g;
