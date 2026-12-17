@@ -9,13 +9,15 @@ import java.util.*;
 
 /**
  * Walks WhatsApp's chat list and, for each chat: ⋮ › Más › Exportar chat › Incluir archivos › Álbum en Luma Filtro.
+ * If WhatsApp can't build the zip (chat too big), it exports the same chat again «Sin archivos»: ImportActivity then
+ * matches each «<Multimedia omitido>» to the WhatsApp file saved at that minute.
  * It only ever taps those items (never «Vaciar», «Bloquear», send…). Stops by itself or with «Detener».
  */
 public class ExportService extends AccessibilityService {
     static final String WA = "com.whatsapp";
     private final Handler h = new Handler(Looper.getMainLooper());
     private String step = "idle", current; private final Set<String> done = new HashSet<>();
-    private long since; private int count, max, scrolls, skipped; private final Set<String> seen = new HashSet<>(); private final List<String> order = new ArrayList<>();
+    private long since; private int count, max, scrolls, skipped, byTime; private boolean noMedia; private final Set<String> seen = new HashSet<>(); private final List<String> order = new ArrayList<>();
 
     /** Reads the chat list first so you can pick. */
     static void collect(Context c) {
@@ -42,7 +44,7 @@ public class ExportService extends AccessibilityService {
     private void step() {
         SharedPreferences p = Media.prefs(this);
         if (!p.getBoolean("autoRun", false)) { if (!step.equals("idle")) { step = "idle"; done.clear(); count = 0; } return; }
-        if (step.equals("idle")) { max = p.getInt("autoMax", 20); done.clear(); count = 0; skipped = 0; scrolls = 0; go("list"); notifyProgress(); }
+        if (step.equals("idle")) { max = p.getInt("autoMax", 20); done.clear(); count = 0; skipped = 0; byTime = 0; noMedia = false; scrolls = 0; go("list"); notifyProgress(); }
         AccessibilityNodeInfo r = getRootInActiveWindow(); if (r == null) return;
         String pkg = String.valueOf(r.getPackageName());
         switch (step) {
@@ -60,14 +62,14 @@ public class ExportService extends AccessibilityService {
                     return;
                 }
                 Set<String> only = p.getStringSet("autoOnly", new HashSet<>());
-                if (count >= max || (!only.isEmpty() && done.containsAll(only))) { stop("Listo: " + count + " chats exportados" + (skipped > 0 ? " · " + skipped + " muy grandes (sus fotos igual se analizan)" : "")); return; }
+                if (count >= max || (!only.isEmpty() && done.containsAll(only))) { stop("Listo: " + count + " chats exportados" + (byTime > 0 ? " · " + byTime + " sin archivos (fotos por hora)" : "") + (skipped > 0 ? " · " + skipped + " muy grandes (sus fotos igual se analizan)" : "")); return; }
                 for (AccessibilityNodeInfo n : names) {
                     String name = String.valueOf(n.getText());
                     if (done.contains(name)) continue;
                     if (!only.isEmpty() && !only.contains(name)) continue;
-                    done.add(name); current = name; click(n); go("open"); return;
+                    done.add(name); current = name; noMedia = false; click(n); go("open"); return;
                 }
-                if (scrolls++ > 40 || !scroll(r)) stop("Listo: " + count + " chats exportados" + (skipped > 0 ? " · " + skipped + " muy grandes (sus fotos igual se analizan)" : ""));
+                if (scrolls++ > 40 || !scroll(r)) stop("Listo: " + count + " chats exportados" + (byTime > 0 ? " · " + byTime + " sin archivos (fotos por hora)" : "") + (skipped > 0 ? " · " + skipped + " muy grandes (sus fotos igual se analizan)" : ""));
                 return;
             }
             case "open":
@@ -77,23 +79,29 @@ public class ExportService extends AccessibilityService {
             case "menu": if (clickText(r, "Más", true)) go("mas"); else if (waited() > 4000) back("list"); return;
             case "mas": if (clickText(r, "Exportar chat", true)) go("dialog"); else if (waited() > 4000) back("list"); return;
             case "dialog": {
-                AccessibilityNodeInfo b = id(r, "android:id/button1");
-                if (b != null && String.valueOf(b.getText()).toLowerCase(Locale.ROOT).contains("incluir")) { click(b); go("wait"); }
-                else if (waited() > 5000) back("list");
+                // «Incluir archivos» normally; «Sin archivos» when the chat was too big with them
+                for (String bid : new String[]{"android:id/button1", "android:id/button2", "android:id/button3"}) {
+                    AccessibilityNodeInfo b = id(r, bid); if (b == null) continue;
+                    String t = String.valueOf(b.getText()).toLowerCase(Locale.ROOT);
+                    if (noMedia ? (t.startsWith("sin") || t.contains("without")) : (t.contains("incluir") || t.contains("include"))) { click(b); go("wait"); return; }
+                }
+                if (waited() > 5000) back("list");
                 return;
             }
             case "wait": // WhatsApp builds the zip (can take minutes in big chats)
                 if (!r.findAccessibilityNodeInfosByText("No se pudo exportar").isEmpty() || !r.findAccessibilityNodeInfosByText("Couldn't export").isEmpty()) {
-                    // Chat too big with media: skip it (its photos are still analyzed from the WhatsApp folder)
+                    // Chat too big with media: try again without media (matched by time); if that fails too, skip it
+                    // (its photos are still analyzed from the WhatsApp folder)
                     AccessibilityNodeInfo ok = id(r, "android:id/button1"); if (ok != null) click(ok); else clickText(r, "Aceptar", true);
-                    skipped++; go("back"); return;
+                    if (!noMedia) { noMedia = true; go("open"); } else { noMedia = false; skipped++; go("back"); }
+                    return;
                 }
                 if (clickText(r, "Álbum en Luma Filtro", false)) { p.edit().putLong("lastImport", 0).apply(); go("import"); return; }
                 if (!pkg.equals(WA)) { AccessibilityNodeInfo s = scrollable(r); if (s != null) s.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD); }
                 if (waited() > 15 * 60_000) back("list");
                 return;
             case "import":
-                if (p.getLong("lastImport", 0) > 0 || waited() > 10 * 60_000) { count++; notifyProgress(); go("back"); }
+                if (p.getLong("lastImport", 0) > 0 || waited() > 10 * 60_000) { count++; if (noMedia) byTime++; noMedia = false; notifyProgress(); go("back"); }
                 return;
             case "back":
                 if (pkg.equals(WA) && has(r, WA + ":id/conversations_row_contact_name")) { go("list"); return; }
