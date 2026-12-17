@@ -17,9 +17,9 @@ built-in version. They are built and signed in GitHub Actions on every push and 
 
 | App | What it does | Module |
 | --- | --- | --- |
-| ☀️ **Luma Control** | Adaptive brightness with your own lux curve, plus **Luma Panel**: a notification shade of its own | `app/` |
-| 🌤 **Luma Clima** | Weather, rain radar, earthquakes, a clock-and-alarm widget and YouTube alarms | `clima/` |
-| 🚗 **Luma Vía** | Driving mode: speed bubble over Maps, photo-radar warnings and a trip log | `via/` |
+| ☀️ **Luma Control** | Adaptive brightness with your own lux curve, plus **Luma Panel**: a notification shade of its own | `app/` ([own repo](https://github.com/Santiagoc57/LumaPanel)) |
+| 🌤 **Luma Clima** | Weather, rain radar, earthquakes, a clock-and-alarm widget and YouTube alarms | `clima/` ([own repo](https://github.com/Santiagoc57/LumaWeather)) |
+| 🚗 **Luma Vía** | Driving mode: speed bubble over Maps, photo-radar warnings and a trip log | `via/` ([own repo](https://github.com/Santiagoc57/LumaVia)) |
 | 🖼 **Luma Filtro** | Reviews WhatsApp photos with on-device AI and keeps only the good ones | `filtro/` ([own repo](https://github.com/Santiagoc57/LumaPhoto)) |
 
 > [!NOTE]

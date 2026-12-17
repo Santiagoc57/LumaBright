@@ -17,9 +17,9 @@ teléfono. Se compilan y firman en GitHub Actions con cada cambio y se instalan 
 
 | App | Qué hace | Módulo |
 | --- | --- | --- |
-| ☀️ **Luma Control** | Brillo adaptativo con tu propia curva de lux, más **Luma Panel**: una persiana de notificaciones propia | `app/` |
-| 🌤 **Luma Clima** | Clima, radar de lluvia, sismos, widget de reloj y alarma, y alarmas con YouTube | `clima/` |
-| 🚗 **Luma Vía** | Modo manejo: burbuja de velocidad sobre Maps, avisos de fotomultas y registro de viajes | `via/` |
+| ☀️ **Luma Control** | Brillo adaptativo con tu propia curva de lux, más **Luma Panel**: una persiana de notificaciones propia | `app/` ([repo propio](https://github.com/Santiagoc57/LumaPanel)) |
+| 🌤 **Luma Clima** | Clima, radar de lluvia, sismos, widget de reloj y alarma, y alarmas con YouTube | `clima/` ([repo propio](https://github.com/Santiagoc57/LumaWeather)) |
+| 🚗 **Luma Vía** | Modo manejo: burbuja de velocidad sobre Maps, avisos de fotomultas y registro de viajes | `via/` ([repo propio](https://github.com/Santiagoc57/LumaVia)) |
 | 🖼 **Luma Filtro** | Revisa las fotos de WhatsApp con IA en el teléfono y se queda solo con las buenas | `filtro/` ([repo propio](https://github.com/Santiagoc57/LumaPhoto)) |
 
 > [!NOTE]
