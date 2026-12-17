@@ -9,7 +9,7 @@ class Jobs {
     static final int BASIC = 0, MEANING = 1, FACES = 2, HQ = 3, N = 4;
     static final String[] NAME = {"Analizar", "Entender", "Personas", "Calidad alta"};
     static final String[] DESC = {"Una sola pasada: texto, caras, duplicados, similares y calidad", "Búsqueda por significado · EmbeddingGemma (foto, texto y 3 momentos de cada video)",
-        "Agrupa las caras de la misma persona · MobileFaceNet", "Vuelve a mirar cada foto con 4× más detalle · solo con el cargador"};
+        "Agrupa las caras de la misma persona · MobileFaceNet", "Vuelve a mirar cada foto con el doble de detalle · solo con el cargador"};
     static final String[] ICON = {"✨", "🧠", "👤", "🔬"};
     static final int[][] COLOR = {{0xff7c5cff, 0xff5b4cf0}, {0xffc86bfa, 0xffe0479e}, {0xff3ec6ff, 0xff2a7bff}, {0xff34d399, 0xff10a36a}};
     static final boolean[] PHOTOS = {false, false, true, true}; // Entender also reads 3 moments of each video

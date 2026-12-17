@@ -15,7 +15,7 @@ import java.util.*;
  */
 class Meaning {
     static final String URL = "https://huggingface.co/litert-community/embeddinggemma-2-text-vision-440m-litert-lm/resolve/main/embeddinggemma-2-text-vision-440m.litertlm";
-    static final long SIZE = 387710976L; static final int DIM = 256, TOKENS = 70, HQ_TOKENS = 280; // 70 image tokens: fast; 280: «Calidad alta» while charging
+    static final long SIZE = 387710976L; static final int DIM = 256, TOKENS = 70, HQ_TOKENS = 140; // 70 image tokens: fast; 140 (the model maximum): «Calidad alta» while charging
     static int threads() { return Math.max(2, Math.min(6, Runtime.getRuntime().availableProcessors() - 2)); }
     static volatile boolean downloading, indexing; static volatile int done, total; static volatile long got; static volatile String error = "", speed = "";
     private static EmbeddingEngine engine; private static final Map<String, float[]> vecs = new java.util.concurrent.ConcurrentHashMap<>(); private static volatile boolean loaded;
@@ -30,7 +30,7 @@ class Meaning {
         String t = docText(c, it); return t == null || tvecs.containsKey(it.key());
     }
     static boolean hasHQ(Context c, Media.Item it) { return it.video || mark(c, "hq").contains(it.key()); }
-    // ---- small key sets on disk (vid3 = video read with 3 frames, hq = read with 280 tokens) ----
+    // ---- small key sets on disk (vid3 = video read with 3 frames, hq = read with 140 tokens) ----
     private static final Map<String, Set<String>> marks = new HashMap<>();
     private static synchronized Set<String> mark(Context c, String name) {
         Set<String> s = marks.get(name); if (s != null) return s; s = java.util.concurrent.ConcurrentHashMap.newKeySet();
@@ -79,7 +79,7 @@ class Meaning {
         if (!error.isEmpty()) error = "";
         return true;
     }
-    /** «Calidad alta»: read the picture again with 4× more detail (only while charging). */
+    /** «Calidad alta»: read the picture again with 2× more detail (only while charging). */
     static boolean addHQ(Context c, Media.Item it) {
         if (hasHQ(c, it)) return true;
         float[] v; try { v = image(c, it, HQ_TOKENS); } catch (Throwable e) { error = "Modelo: " + e.getMessage(); return false; }
