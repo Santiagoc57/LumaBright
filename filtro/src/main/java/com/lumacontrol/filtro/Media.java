@@ -112,6 +112,16 @@ class Media {
         try (FileWriter w = new FileWriter(new File(c.getFilesDir(), "done.txt"))) { for (String s : d) w.write(s + "\n"); } catch (IOException ignored) {}
     }
 
+    /** Copies any photo / video into a folder of the phone (it shows up in the gallery). */
+    static boolean copyTo(Context c, Item it, String rel) {
+        ContentResolver cr = c.getContentResolver(); ContentValues v = new ContentValues();
+        v.put(MediaStore.MediaColumns.DISPLAY_NAME, it.name); v.put(MediaStore.MediaColumns.RELATIVE_PATH, rel); v.put(MediaStore.MediaColumns.DATE_TAKEN, it.date); v.put(MediaStore.MediaColumns.IS_PENDING, 1);
+        Uri dst = cr.insert(it.video ? MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY) : MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), v);
+        if (dst == null) return false;
+        try (InputStream in = cr.openInputStream(it.uri); OutputStream out = cr.openOutputStream(dst)) { byte[] b = new byte[1 << 16]; int n; while ((n = in.read(b)) > 0) out.write(b, 0, n); }
+        catch (Exception e) { cr.delete(dst, null, null); return false; }
+        ContentValues done = new ContentValues(); done.put(MediaStore.MediaColumns.IS_PENDING, 0); cr.update(dst, done, null, null); return true;
+    }
     /** Moves files (all-files access) to another folder of the phone, e.g. Pictures/Enviados. */
     static int moveTo(Context c, List<Item> items, String rel) {
         if (!Environment.isExternalStorageManager()) return 0;

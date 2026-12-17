@@ -36,6 +36,7 @@ public class ViewerActivity extends Ui {
             act(top, R.drawable.ln_trash, "Papelera", this::trashOne);
             act(top, R.drawable.ln_heart, "Guardar", this::keepOne);
             act(top, R.drawable.ln_lock, "Bóveda", this::vaultOne);
+            act(top, R.drawable.ln_person, "Es una persona o mascota", () -> { Media.Item it = cur(); if (it != null) pickPerson(Collections.singletonList(it), () -> changed = true); });
         }
         // bottom: wallpaper / open with / send
         if (!secure) {
@@ -79,12 +80,13 @@ public class ViewerActivity extends Ui {
         if (bottom != null) {
             bottom.removeAllViews();
             if (!video) act(bottom, R.drawable.ln_wallpaper, "Poner de fondo", () -> wallpaper(uri));
-            act(bottom, R.drawable.ln_open, "Abrir con…", () -> { Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, video ? "video/*" : "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                try { startActivity(Intent.createChooser(i, "Abrir con")); } catch (Exception e) { Toast.makeText(this, "No hay app para abrirla", Toast.LENGTH_SHORT).show(); } });
-            act(bottom, R.drawable.ln_share, "Enviar", () -> { Intent i = new Intent(Intent.ACTION_SEND).setType(video ? "video/*" : "image/*").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                startActivity(Intent.createChooser(i, "Enviar")); });
+            act(bottom, R.drawable.ln_open, "Abrir en la galería", () -> { Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, video ? "video/*" : "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                try { startActivity(i); } catch (Exception e) { Toast.makeText(this, "No hay app para abrirla", Toast.LENGTH_SHORT).show(); } });
+            Media.Item it0 = cur();
+            act(bottom, R.drawable.ln_share, "Enviar", () -> { if (it0 != null) sendMenu(Collections.singletonList(it0)); else { Intent i = new Intent(Intent.ACTION_SEND).setType(video ? "video/*" : "image/*").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); startActivity(Intent.createChooser(i, "Enviar")); } });
         }
     }
+    @Override void afterSend(List<Media.Item> l, boolean gone) { if (gone) removeCur("Listo"); }
     // ---- one-tap decisions on the photo you are looking at ----
     private void removeCur(String msg) {
         changed = true; Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
