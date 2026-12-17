@@ -11,7 +11,7 @@ public class HqJob extends JobService {
         JobScheduler js = c.getSystemService(JobScheduler.class); if (js == null) return;
         if (!Media.prefs(c).getBoolean("hqAuto", true)) { js.cancel(ID); return; }
         if (js.getPendingJob(ID) != null) return;
-        js.schedule(new JobInfo.Builder(ID, new ComponentName(c, HqJob.class)).setRequiresCharging(true).setPeriodic(3 * 3600_000L).setPersisted(true).build());
+        try { js.schedule(new JobInfo.Builder(ID, new ComponentName(c, HqJob.class)).setRequiresCharging(true).setPeriodic(3 * 3600_000L).setPersisted(true).build()); } catch (Throwable ignored) {}
     }
     private volatile boolean stop;
     /** Works right here (a job may run in the background; a foreground service may not start from here). */
