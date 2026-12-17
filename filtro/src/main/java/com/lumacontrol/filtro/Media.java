@@ -54,11 +54,11 @@ class Media {
             + " AND " + MediaStore.Files.FileColumns.RELATIVE_PATH + " NOT LIKE ? AND " + MediaStore.Files.FileColumns.RELATIVE_PATH + " NOT LIKE ?"
             + " AND (" + MediaStore.Files.FileColumns.MEDIA_TYPE + " IN (1,3) OR (" + MediaStore.Files.FileColumns.MEDIA_TYPE + " = 0 AND (" + MediaStore.Files.FileColumns.MIME_TYPE + " LIKE 'image/%' OR " + MediaStore.Files.FileColumns.MIME_TYPE + " LIKE 'video/%')))";
         String base = "Android/media/com.whatsapp/WhatsApp/Media/";
-        String[] args = {base + "WhatsApp Images/%", base + "WhatsApp Video/%", base + "WhatsApp Animated Gifs/%", "%/Sent/%", "%/Sent/%"}; // Private (chats hidden from the gallery) is included
+        String[] args = {base + "WhatsApp Images/%", base + "WhatsApp Video/%", base + "WhatsApp Animated Gifs/%", "%/.no-excluir/%", "%/.no-excluir/%"}; // Private (chats hidden from the gallery) and Sent (what you sent) are included
         int src = source(c);
         if (src == 1) { args = new String[]{"DCIM/%", "Pictures/Screenshots/%", "Download/%", "Pictures/WhatsApp guardadas/%", "Pictures/.thumbnails/%"}; }
         else if (src == 2) { sel = sel.replace(" OR " + MediaStore.Files.FileColumns.RELATIVE_PATH + " LIKE ?)", " OR " + MediaStore.Files.FileColumns.RELATIVE_PATH + " LIKE ? OR " + MediaStore.Files.FileColumns.RELATIVE_PATH + " LIKE ? OR " + MediaStore.Files.FileColumns.RELATIVE_PATH + " LIKE ? OR " + MediaStore.Files.FileColumns.RELATIVE_PATH + " LIKE ?)");
-            args = new String[]{base + "WhatsApp Images/%", base + "WhatsApp Video/%", base + "WhatsApp Animated Gifs/%", "DCIM/%", "Pictures/Screenshots/%", "Download/%", "%/Sent/%", "Pictures/WhatsApp guardadas/%"}; }
+            args = new String[]{base + "WhatsApp Images/%", base + "WhatsApp Video/%", base + "WhatsApp Animated Gifs/%", "DCIM/%", "Pictures/Screenshots/%", "Download/%", "%/.no-excluir/%", "Pictures/WhatsApp guardadas/%"}; }
         String[] cols = {MediaStore.Files.FileColumns._ID, MediaStore.Files.FileColumns.MEDIA_TYPE, MediaStore.Files.FileColumns.SIZE,
             MediaStore.Files.FileColumns.DATE_ADDED, MediaStore.Files.FileColumns.DISPLAY_NAME, MediaStore.Files.FileColumns.RELATIVE_PATH, MediaStore.Files.FileColumns.MIME_TYPE};
         try (Cursor k = c.getContentResolver().query(files, cols, sel, args, MediaStore.Files.FileColumns.DATE_ADDED + (oldestFirst ? " ASC" : " DESC"))) {
