@@ -285,6 +285,7 @@ public class AllActivity extends Ui {
     @Override protected void onPause() { super.onPause(); if (sent != null) sentAway = true; }
     @Override protected void onResume() {
         super.onResume();
+        if (ViewerActivity.changed) { ViewerActivity.changed = false; load(); }
         if (sent == null || !sentAway) return; List<Media.Item> l = sent; sent = null;
         new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("¿Y los originales?")
             .setMessage("Cuando se terminen de subir, ¿qué hago con " + (l.size() == 1 ? "el original" : "los " + l.size() + " originales") + "?")
@@ -366,7 +367,8 @@ public class AllActivity extends Ui {
     }
     private void redraw() { if (adapter == null || cols() != grid.getNumColumns()) { draw(); return; } adapter.notifyDataSetChanged(); onSelection(); }
     private void open(Media.Item it) {
-        startActivity(new Intent(this, ViewerActivity.class).putExtra("uri", it.uri.toString()).putExtra("video", it.video).putExtra("key", it.key()).putExtra("chat", it.chat));
+        ViewerActivity.list = new ArrayList<>(shown);
+        startActivity(new Intent(this, ViewerActivity.class).putExtra("uri", it.uri.toString()).putExtra("video", it.video).putExtra("index", shown.indexOf(it)));
     }
     // hold a photo, then drag: every photo between the first one and your finger gets selected (or unselected)
     private int anchor = -1, lastPos = -1; private boolean dragOn, dragging; private Set<String> before;
