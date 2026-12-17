@@ -50,6 +50,9 @@ public class AllActivity extends Ui {
             sizePop = new PopupWindow(p, -2, -2, true); sizePop.setElevation(dp(8)); p.setBackground(round(CARD, 99)); sizePop.showAsDropDown(v, 0, dp(6)); return true; });
         top.addView(sizeBtn);
         chooseBtn = iconButton(R.drawable.ln_select, "Elegir: 1 toque elegir, 2 todas, 3 salir", this::chooseTap); top.addView(chooseBtn);
+        String petX = getIntent().getStringExtra("pet");
+        if (person != null || petX != null) top.addView(iconButton(R.drawable.ln_search, "Buscar más de " + (person != null ? person : petX), () -> {
+            Intent mi = new Intent(this, MatchActivity.class); if (person != null) mi.putExtra("person", person); else mi.putExtra("pet", petX); startActivity(mi); }));
         if (!trashMode) { top.addView(iconButton(R.drawable.ln_cards, "Una por una", this::oneByOne)); top.addView(iconButton(R.drawable.ln_share, "Enviar", this::sendTap)); }
         head.addView(top);
         // Row 2: count
@@ -363,7 +366,7 @@ public class AllActivity extends Ui {
     }
     private void redraw() { if (adapter == null || cols() != grid.getNumColumns()) { draw(); return; } adapter.notifyDataSetChanged(); onSelection(); }
     private void open(Media.Item it) {
-        startActivity(new Intent(this, ViewerActivity.class).putExtra("uri", it.uri.toString()).putExtra("video", it.video).putExtra("key", it.key()));
+        startActivity(new Intent(this, ViewerActivity.class).putExtra("uri", it.uri.toString()).putExtra("video", it.video).putExtra("key", it.key()).putExtra("chat", it.chat));
     }
     // hold a photo, then drag: every photo between the first one and your finger gets selected (or unselected)
     private int anchor = -1, lastPos = -1; private boolean dragOn, dragging; private Set<String> before;

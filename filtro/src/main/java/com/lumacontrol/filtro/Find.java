@@ -129,27 +129,34 @@ class Find {
         teach(c, name, keys, true); Pets.marked = null;
         Jobs.enqueue(c, Jobs.PETS);
     }
+    /** {centroid of the examples' animal cut-outs, how far the farthest example is}; null until «Mascotas» cut them out. */
+    private static float[][] petModel(Context c, String name) {
+        Set<String> ex = petExamples(c, name), neg = feedback(c, name, false);
+        List<float[]> all = new ArrayList<>(); for (String k : ex) { List<float[]> v = Pets.of(c, k); if (v != null) all.addAll(v); }
+        if (all.isEmpty()) return null;
+        float[] cen = mean(all); List<float[]> best = new ArrayList<>();
+        for (String k : ex) { List<float[]> v = Pets.of(c, k); if (v == null || v.isEmpty()) continue; float[] bv = null; float bs = -9; for (float[] x : v) { float d = Pets.dot(x, cen); if (d > bs) { bs = d; bv = x; } } best.add(bv); }
+        cen = mean(best);
+        List<float[]> nv = new ArrayList<>(); for (String k : neg) { List<float[]> v = Pets.of(c, k); if (v != null) nv.addAll(v); }
+        if (!nv.isEmpty()) { float[] nm = mean(nv); for (int i = 0; i < cen.length; i++) cen[i] -= 0.3f * nm[i]; cen = unit(cen); }
+        float minEx = 9; for (float[] v : best) minEx = Math.min(minEx, Pets.dot(v, cen));
+        return new float[][]{cen, {minEx}};
+    }
+    private static Map<String, Float> petScores(Context c, float[] cen, List<Media.Item> l) {
+        Map<String, Float> sc = new HashMap<>();
+        for (Media.Item it : l) { List<float[]> v = Pets.of(c, it.key()); if (v == null || v.isEmpty()) continue; float bs = -9; for (float[] x : v) bs = Math.max(bs, Pets.dot(x, cen)); sc.put(it.key(), bs); }
+        return sc;
+    }
+    private static float petCut(Context c, float minEx, Map<String, Float> sc) { float[] st = stats(sc); return Math.max(minEx - new float[]{0.03f, 0.06f, 0.10f}[precision(c)], st[1] + 0.5f * st[2]); }
     /** The photos of this pet among l: the examples + photos with an animal cut-out very close to theirs (whole photo only as a fallback). */
     static Set<String> pet(Context c, String name, List<Media.Item> l) {
         Set<String> ex = petExamples(c, name), neg = feedback(c, name, false), out = new HashSet<>(ex);
-        int p = precision(c);
-        // 1) cut-outs (MediaPipe + Gemma): the centroid of the examples' animals, picking in each example the animal closest to the rest
-        List<float[]> all = new ArrayList<>(); for (String k : ex) { List<float[]> v = Pets.of(c, k); if (v != null) all.addAll(v); }
-        if (!all.isEmpty()) {
-            float[] cen = mean(all); List<float[]> best = new ArrayList<>();
-            for (String k : ex) { List<float[]> v = Pets.of(c, k); if (v == null || v.isEmpty()) continue; float[] bv = null; float bs = -9; for (float[] x : v) { float d = Pets.dot(x, cen); if (d > bs) { bs = d; bv = x; } } best.add(bv); }
-            cen = mean(best);
-            List<float[]> nv = new ArrayList<>(); for (String k : neg) { List<float[]> v = Pets.of(c, k); if (v != null) nv.addAll(v); }
-            if (!nv.isEmpty()) { float[] nm = mean(nv); for (int i = 0; i < cen.length; i++) cen[i] -= 0.3f * nm[i]; cen = unit(cen); }
-            float minEx = 9; for (float[] v : best) minEx = Math.min(minEx, Pets.dot(v, cen));
-            Map<String, Float> sc = new HashMap<>();
-            for (Media.Item it : l) { List<float[]> v = Pets.of(c, it.key()); if (v == null) continue; float bs = -9; for (float[] x : v) bs = Math.max(bs, Pets.dot(x, cen)); if (bs > -9) sc.put(it.key(), bs); }
-            float[] st = stats(sc);
-            float cut = Math.max(minEx - new float[]{0.03f, 0.06f, 0.10f}[p], st[1] + 0.5f * st[2]);
+        int p = precision(c); float[][] m = petModel(c, name);
+        if (m != null) {
+            Map<String, Float> sc = petScores(c, m[0], l); float cut = petCut(c, m[1][0], sc);
             for (Map.Entry<String, Float> e : sc.entrySet()) if (e.getValue() >= cut) out.add(e.getKey());
             out.removeAll(neg); return out;
         }
-        // 2) fallback until «Mascotas» has run: the whole photo
         float[] sum = new float[Meaning.DIM]; List<float[]> vs = new ArrayList<>();
         for (String k : ex) { float[] v = Meaning.vec(c, k); if (v == null) continue; vs.add(v); for (int i = 0; i < sum.length; i++) sum[i] += v[i]; }
         if (vs.isEmpty()) return out; float[] cen = unit(sum);
@@ -158,6 +165,17 @@ class Find {
         float cut = Math.max(st[1] + new float[]{3.0f, 2.3f, 1.7f}[p] * st[2], minEx - new float[]{0.02f, 0.05f, 0.09f}[p]);
         for (Map.Entry<String, Float> e : sc.entrySet()) if (e.getValue() >= cut) out.add(e.getKey());
         out.removeAll(neg); return out;
+    }
+    /** «Buscar más»: animals that are close but didn't make the cut, closest first. */
+    static List<String> petCandidates(Context c, String name, List<Media.Item> l, int max) {
+        Set<String> have = pet(c, name, l), neg = feedback(c, name, false); List<Map.Entry<String, Float>> r = new ArrayList<>();
+        float[][] m = petModel(c, name);
+        Map<String, Float> sc = m != null ? petScores(c, m[0], l) : new HashMap<>();
+        if (m == null) { float[] sum = new float[Meaning.DIM]; int n = 0; for (String k : petExamples(c, name)) { float[] v = Meaning.vec(c, k); if (v != null) { n++; for (int i = 0; i < sum.length; i++) sum[i] += v[i]; } }
+            if (n > 0) { List<Media.Item> an = new ArrayList<>(); for (Media.Item it : l) if (Pets.candidate(c, it)) an.add(it); sc = Meaning.scores(c, an, unit(sum)); } }
+        for (Map.Entry<String, Float> e : sc.entrySet()) if (!have.contains(e.getKey()) && !neg.contains(e.getKey())) r.add(e);
+        r.sort((x, y) -> Float.compare(y.getValue(), x.getValue()));
+        List<String> out = new ArrayList<>(); for (Map.Entry<String, Float> e : r) { if (out.size() >= max) break; out.add(e.getKey()); } return out;
     }
     private static float[] mean(List<float[]> l) { float[] s = new float[Meaning.DIM]; for (float[] v : l) for (int i = 0; i < s.length; i++) s[i] += v[i]; return unit(s); }
     static void renamePet(Context c, String from, String to) {

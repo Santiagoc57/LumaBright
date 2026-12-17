@@ -139,7 +139,7 @@ abstract class Ui extends Activity {
         t.setElevation(dp(14)); t.setContentDescription("Compartir en WhatsApp"); press(t, r); return t;
     }
     void openViewer(Media.Item it) {
-        startActivity(new Intent(this, ViewerActivity.class).putExtra("uri", it.uri.toString()).putExtra("video", it.video));
+        startActivity(new Intent(this, ViewerActivity.class).putExtra("uri", it.uri.toString()).putExtra("video", it.video).putExtra("chat", it.chat));
     }
 
     // ---------- thumbnails, cells, hold-to-peek ----------

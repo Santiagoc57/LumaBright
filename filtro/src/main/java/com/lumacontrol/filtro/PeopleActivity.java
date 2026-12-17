@@ -27,6 +27,7 @@ public class PeopleActivity extends Ui {
         TextView x = text("✕  " + picked.size(), 16, FG, true); x.setPadding(dp(12), dp(8), dp(10), dp(8)); x.setOnClickListener(v -> { picked.clear(); load(); }); bar.addView(x);
         if (picked.size() > 1) bact("👥 Son la misma persona", ACC, 0xffffffff, () -> askName(null, n -> { Faces.merge(this, new ArrayList<>(picked), n); picked.clear(); load(); undoBar("Juntadas como " + n); }));
         if (picked.size() == 1) bact("✎ Nombre", ACC2, ACC, () -> { rename(picked.get(0)); picked.clear(); });
+        if (picked.size() == 1 && picked.get(0).name != null) { String pn = picked.get(0).name; bact("🔍 Buscar más", ACC2, ACC, () -> { picked.clear(); paintBar(); startActivity(new Intent(this, MatchActivity.class).putExtra("person", pn)); }); }
         if (picked.size() == 1 && picked.get(0).name != null) bact("✂ Separar", 0xfff0eff5, FG, () -> { Faces.Group g = picked.get(0); picked.clear(); Faces.split(this, g); load(); undoBar(g.name + " separado"); });
     }
     /** «Deshacer» for a few seconds after joining or separating. */
@@ -111,8 +112,9 @@ public class PeopleActivity extends Ui {
     }
     private Map<String, Set<String>> lastPets = new LinkedHashMap<>();
     private void petMenu(String name) {
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("🐾 " + name).setItems(new String[]{"✎ Cambiar nombre", "🗑 Borrar mascota (las fotos no se tocan)"}, (d, w) -> {
-            if (w == 0) { EditText e = new EditText(this); e.setText(name); FrameLayout f = new FrameLayout(this); f.setPadding(dp(20), dp(8), dp(20), 0); f.addView(e);
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("🐾 " + name).setItems(new String[]{"🔍 Buscar más fotos de " + name, "✎ Cambiar nombre", "🗑 Borrar mascota (las fotos no se tocan)"}, (d, w) -> {
+            if (w == 0) { startActivity(new Intent(this, MatchActivity.class).putExtra("pet", name)); return; }
+            if (w == 1) { EditText e = new EditText(this); e.setText(name); FrameLayout f = new FrameLayout(this); f.setPadding(dp(20), dp(8), dp(20), 0); f.addView(e);
                 new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Nombre").setView(f)
                     .setPositiveButton("Guardar", (x, y) -> { String n = e.getText().toString().trim(); if (!n.isEmpty() && !n.equals(name)) { Find.renamePet(this, name, n); load(); } }).setNegativeButton("Cancelar", null).show(); }
             else { Find.deletePet(this, name); load(); }

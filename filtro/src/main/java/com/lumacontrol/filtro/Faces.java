@@ -193,6 +193,17 @@ class Faces {
         g.sort((a, b) -> a.name != null && b.name == null ? -1 : a.name == null && b.name != null ? 1 : b.photos.size() - a.photos.size());
         return g;
     }
+    /** «Buscar más»: faces close to this person that didn't make it in, closest first (one per photo). */
+    static List<Face> candidates(Context c, String name, Set<String> onlyKeys, int max) {
+        float[] cen = named(c).get(name); if (cen == null) return new ArrayList<>(); cen = unit(cen);
+        Set<String> have = new HashSet<>(); for (Group g : groups(c, onlyKeys)) if (name.equals(g.name)) have.addAll(g.photos);
+        Set<String> ex = Media.prefs(c).getStringSet("pex_" + name, Collections.emptySet());
+        Map<String, Face> best = new HashMap<>(); Map<String, Float> bs = new HashMap<>();
+        for (Face f : new ArrayList<>(load(c))) { if (onlyKeys != null && !onlyKeys.contains(f.key)) continue; if (have.contains(f.key) || ex.contains(f.key)) continue;
+            float s = dot(f.v, cen); if (s < 0.25f) continue; if (s > bs.getOrDefault(f.key, -9f)) { bs.put(f.key, s); best.put(f.key, f); } }
+        List<Face> out = new ArrayList<>(best.values()); out.sort((a, b) -> Float.compare(bs.get(b.key), bs.get(a.key)));
+        return out.size() > max ? new ArrayList<>(out.subList(0, max)) : out;
+    }
     /** Square crop of the face, for the round picture. */
     static Bitmap crop(Context c, Media.Item it, Rect box, int px) {
         Bitmap b = Media.thumb(c, it, 720); if (b == null) return null;
