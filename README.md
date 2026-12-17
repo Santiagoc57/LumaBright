@@ -1,29 +1,150 @@
-# Luma Control 1.0
-Aplicación nativa Android (8.0+, objetivo Android 14) para sustituir el ajuste global de brillo con una curva de lux configurable. No usa internet, root, accesibilidad ni superposiciones.
+<div align="center">
+  <img src="docs/assets/banner.svg" alt="Luma" width="880">
+  <p><sub><strong>🇺🇸 English</strong> · <a href="docs/README.es.md">🇪🇸 Español</a></sub></p>
+  <p>
+    <a href="https://github.com/Santiagoc57/LumaBright/actions/workflows/apk.yml"><img src="https://github.com/Santiagoc57/LumaBright/actions/workflows/apk.yml/badge.svg" alt="Build"></a>
+    <img src="https://img.shields.io/badge/Android-8.0%2B-3ddc84?logo=android&logoColor=white" alt="Android 8.0+">
+    <img src="https://img.shields.io/badge/target-Android%2014-3ddc84" alt="Target Android 14">
+    <img src="https://img.shields.io/badge/Java-17-f89820?logo=openjdk&logoColor=white" alt="Java 17">
+    <img src="https://img.shields.io/badge/no%20root-no%20ads-5b4cf0" alt="No root, no ads">
+  </p>
+  <p><strong>Four small, native Android apps that make a phone feel like yours: brightness, notifications, weather, driving and photos.</strong></p>
+</div>
 
-El repositorio incluye además **Luma Clima** (módulo `clima`), una app aparte con widget de reloj, próxima alarma y pronóstico (Open-Meteo, ubicación aproximada).
+Luma is a family of Android apps written by hand in plain Java, with the whole interface built in code: no
+frameworks, no ads, no accounts, no trackers. Each app does one job and tries to do it better than the phone's
+built-in version. They are built and signed in GitHub Actions on every push and installed straight on the phone.
 
-## Compilar con Android Studio
-1. Descomprime el ZIP. Abre la carpeta `LumaControl` como proyecto en Android Studio (JDK 17, SDK Android 34).
-2. Si solicita una versión de Gradle, selecciona 8.7 (instalación local). También puedes instalar Gradle 8.7 y ejecutar `gradle wrapper --gradle-version 8.7` para generar el wrapper.
-3. Sincroniza y selecciona Build > Build APK(s), o ejecuta `gradle :app:assembleDebug` con Gradle 8.7.
-4. El APK de depuración firmado estará en `app/build/outputs/apk/debug/app-debug.apk`. Transfiérelo al teléfono y autoriza instalar desde esa fuente.
+| App | What it does | Module |
+| --- | --- | --- |
+| ☀️ **Luma Control** | Adaptive brightness with your own lux curve, plus **Luma Panel**: a notification shade of its own | `app/` |
+| 🌤 **Luma Clima** | Weather, rain radar, earthquakes, a clock-and-alarm widget and YouTube alarms | `clima/` |
+| 🚗 **Luma Vía** | Driving mode: speed bubble over Maps, photo-radar warnings and a trip log | `via/` |
+| 🖼 **Luma Filtro** | Reviews WhatsApp photos with on-device AI and keeps only the good ones | `filtro/` ([own repo](https://github.com/Santiagoc57/LumaPhoto)) |
 
-## Compilar con GitHub Actions
-Crea un repositorio privado vacío y sube todos los archivos de esta carpeta, incluida `.github/workflows/apk.yml`. El workflow compila al hacer push o manualmente en Actions > Compilar APK > Run workflow. Al finalizar correctamente, descarga el artifact Luma-Control-APK y extrae app-debug.apk. No se ha ejecutado este workflow en el entorno de creación.
+> [!NOTE]
+> These apps are made for one phone (a Motorola edge+ 2022 on Android 14) and the Spanish language. They work on
+> other phones, but some features lean on that setup. The interface is in Spanish.
 
-## Uso
-- Abre la app, concede el permiso de modificar ajustes, pulsa Activar control y acepta las notificaciones si quieres ver el botón Detener.
-- Elige Automático o Fijo. En automático los lux se filtran y se convierten a porcentaje mediante interpolación logarítmica; el cambio tiene límite de velocidad y banda muerta. En fijo se mantiene el porcentaje seleccionado dentro de los límites configurados.
-- Los perfiles, sensibilidad y velocidad se aplican durante el servicio. La lectura de brillo refleja el ajuste global, no una medición de nits.
-- Si Motorola interrumpe el servicio, revisa Ajustes > Aplicaciones > Luma Control > Batería > Sin restricciones, si está disponible. No se inicia al arrancar el teléfono; vuelve a activarlo si es necesario.
-- Detener restaura el modo y brillo previos cuando Android permite ejecutar la limpieza. Si el sistema mata el proceso abruptamente, usa el botón Recuperar brillo automático de Android o los ajustes del sistema.
+---
 
-## Límites y verificación
-El control se refiere al brillo global de Android; una app con brillo de ventana propio, mejoras de video, HDR, o procesamiento de pantalla del fabricante puede ignorarlo. No hay garantía de que se elimine el aumento de brillo localizado en fotos y videos. No requiere root ni intenta alterar funciones privadas del fabricante.
-Se comprobará el algoritmo de curva con Java; no se dispone aquí de Android SDK/Gradle ni de teléfono para compilar e instalar. La compilación, permisos y funcionamiento real del servicio requieren verificación en Android. El APK no se incluye en este ZIP.
+## ☀️ Luma Control
 
-## Luma Panel
-Panel de notificaciones propio (dentro de Luma Control): botones rápidos, brillo de Luma, llamadas y música, y notificaciones separadas en **Nuevas** (desde la última vez que miraste) y **Anteriores**, con pilas por ráfagas y una píldora «en curso».
+**The problem:** Android's adaptive brightness learns slowly, overshoots in the dark and keeps changing its mind.
+**What Luma does:** you draw the curve once (how bright the screen should be at each light level) and Luma follows it
+calmly.
 
-Agradecimientos: las ideas de Nuevas/Anteriores, pilas, «en curso» y vista previa están inspiradas en [Chronotif](https://github.com/nagarete/chronotif) de nagarete (GPL-3.0). No se copió su código; Luma las implementa desde cero.
+| Feature | Description |
+| --- | --- |
+| **Your own lux curve** | Light (lux) is filtered and turned into a brightness percentage with logarithmic interpolation, a speed limit and a dead band, so it never flickers. |
+| **Automatic or fixed** | Follow the light, or keep one percentage inside your limits. Profiles for **sleep** (Do Not Disturb + 5 %) and **cinema** (vibrate + 9 %). |
+| **Luma Panel** | A full notification shade that replaces the system one: quick toggles in sliding pages, brightness, a big music card with blurred artwork, calls, and notifications split into **New** and **Earlier**, stacked by bursts. |
+| **Smart notifications** | Short swipe for options (snooze, mute, hide), long swipe to dismiss, smart replies in Spanish. Notifications that can't be cleared are hidden inside Luma instead. |
+| **YouTube speed** | Change the playback speed of YouTube from the panel; Luma opens the player's menu for you. |
+| **Widgets** | *Luma Eventos* (up to three glass cards with music and speed controls) and a brightness widget. |
+| **Night dimmer** | A black or amber layer over the whole screen, for when the minimum brightness is still too bright. |
+| **Screenshot card** | Right after a screenshot: crop, share or delete in one tap. |
+| **Luma Audio** | Softens or boosts all sound (−30 to +12 dB), by default only with Bluetooth headphones, so the lowest volume step is finally quiet enough. |
+
+The brightness control needs no internet and no root. Luma Panel uses Android's accessibility service, only to draw
+the shade and press the toggles you tap.
+
+## 🌤 Luma Clima
+
+| Feature | Description |
+| --- | --- |
+| **Next 24 hours** | A smooth temperature line, icons and rain bars with probability, scrolled sideways. |
+| **Rain radar** | Animated radar (RainViewer frames on a Leaflet map) with pinch-zoom and a timeline. |
+| **Places side by side** | Save places and compare them with one batched [Open-Meteo](https://open-meteo.com) request. |
+| **Earthquakes** | Notable earthquakes near you from the USGS feed: small ones only if very close, big ones from farther away. |
+| **Clock widget** | Clock, next alarm and weather; refreshes every 4 h or on tap. |
+| **YouTube alarm** | Wake up to a video: time, days, link, fade-in minutes and final volume, with a test button. |
+
+No accounts and no API keys: every source is free and public. The weather is shared with Luma Panel through a
+content provider that only apps signed with the same key can read.
+
+## 🚗 Luma Vía
+
+| Feature | Description |
+| --- | --- |
+| **Starts on its own** | When your car's Bluetooth connects, when Android detects you are in a vehicle, or when Maps or Waze start navigating. |
+| **Speed bubble** | A draggable bubble over the map: your speed in the circle and the camera's limit in a small red sign. |
+| **Photo-radar warnings** | Only cameras **ahead of you and in your direction**, from the official Medellín photo-detection map (bundled, refreshed weekly) plus the ones you add while driving. |
+| **Trip log** | The last 120 trips and a weekly summary: km, average speed, cameras passed and times over the limit. |
+| **Widget and tile** | Speed and next camera while driving, a start button otherwise; a Quick Settings tile. |
+
+## 🖼 Luma Filtro
+
+Luma Filtro reviews the photos and videos WhatsApp saves on your phone with AI that runs **on the phone**, saves
+the good ones to Google Photos and moves the rest to a 30-day trash. It has its own repository with all the details:
+**[Santiagoc57/LumaPhoto](https://github.com/Santiagoc57/LumaPhoto)**.
+
+---
+
+## How it is built
+
+```mermaid
+flowchart LR
+  push["git push"] --> ci["GitHub Actions<br/>JDK 21 · Gradle 8.7"]
+  ci --> sign["Sign with the fixed key<br/>(repository secrets)"]
+  sign --> a1["Luma-Control-APK"]
+  sign --> a2["Luma-Clima-APK"]
+  sign --> a3["Luma-Via-APK"]
+  sign --> a4["Luma-Filtro-APK"]
+  a1 & a2 & a3 & a4 --> phone["adb install -r<br/>on the phone"]
+```
+
+Every app is signed with the same key, so updates install over the previous version and the apps can share data
+with each other (the weather in the panel, for example).
+
+## Getting started
+
+### Download a build
+
+Open the latest [Compilar APK run](https://github.com/Santiagoc57/LumaBright/actions/workflows/apk.yml), download
+the artifact of the app you want and install the `.apk` (allow installs from that source when Android asks).
+
+### Build it yourself
+
+You need JDK 17+, the Android SDK 34 and Gradle 8.7.
+
+```bash
+git clone https://github.com/Santiagoc57/LumaBright.git
+cd LumaBright
+gradle :app:assembleDebug      # Luma Control  → app/build/outputs/apk/debug/
+gradle :clima:assembleDebug    # Luma Clima
+gradle :via:assembleDebug      # Luma Vía
+gradle :filtro:assembleDebug   # Luma Filtro
+```
+
+Without the signing secrets the APKs are signed with your local debug key, which is fine for trying them.
+
+### First run
+
+- **Luma Control:** grant *Modify system settings*, tap **Activar control** and pick Automatic or Fixed. For the
+  panel, turn on *Luma Panel* in Settings › Accessibility.
+- **Motorola and other phones that stop background apps:** Settings › Apps › Luma Control › Battery › *Unrestricted*.
+- **Stop** restores the previous brightness mode. If Android kills the app abruptly, use *Recuperar brillo automático*.
+
+## Project structure
+
+```text
+app/      Luma Control + Luma Panel + Luma Audio (accessibility service, widgets, brightness service)
+clima/    Luma Clima (weather, radar, earthquakes, alarms, clock widget)
+via/      Luma Vía (driving mode, speed bubble, cameras, trips)
+filtro/   Luma Filtro (on-device AI photo review)
+.github/  workflow that builds and signs the four APKs
+```
+
+## Limits
+
+- Brightness is Android's global setting: apps with their own window brightness, HDR video or the maker's display
+  processing can ignore it.
+- Some panel features press system switches through accessibility; a different Android skin may need adjustments.
+
+## Credits
+
+- The *New / Earlier* split, stacks and the "ongoing" pill of Luma Panel are inspired by
+  [Chronotif](https://github.com/nagarete/chronotif) by nagarete (GPL-3.0). No code was copied.
+- Weather: [Open-Meteo](https://open-meteo.com) · Radar: [RainViewer](https://www.rainviewer.com) · Earthquakes:
+  [USGS](https://earthquake.usgs.gov) · Cameras: Medellín's public photo-detection map (SIMM).
