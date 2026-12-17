@@ -37,6 +37,7 @@ public class AnalyzeActivity extends Ui {
         strip();
         col.addView(caption("Trabajos"));
         for (int j : new int[]{Jobs.BASIC, Jobs.FACES, Jobs.MEANING}) job(j);
+        if (modelOk()) job(Jobs.PETS);
         if (!Meaning.error.isEmpty()) { TextView e = text("⚠️ " + Meaning.error, 13, RED, false); e.setPadding(dp(4), dp(8), dp(4), 0); col.addView(e); }
         found();
         tips();
@@ -48,7 +49,7 @@ public class AnalyzeActivity extends Ui {
     // ---------- hero ----------
     private void hero() {
         int ok = 0, all = 0; long eta = 0;
-        for (int j = 0; j < Jobs.N; j++) { if ((j == Jobs.MEANING && !modelOk()) || j == Jobs.HQ) continue; ok += st.ok[j]; all += st.all[j]; eta += (long) st.left[j] * Jobs.ms(this, j); }
+        for (int j = 0; j < Jobs.N; j++) { if ((j == Jobs.MEANING || j == Jobs.PETS) && !modelOk()) continue; ok += st.ok[j]; all += st.all[j]; eta += (long) st.left[j] * Jobs.ms(this, j); }
         if (Jobs.running >= 0 && Jobs.total > 0) { int j = Jobs.running; long per = Jobs.done > 0 ? (System.currentTimeMillis() - Jobs.startedAt) / Jobs.done : Jobs.ms(this, j); eta += (long) st.left[j] * (per - Jobs.ms(this, j)); }
         float f = all == 0 ? 1f : ok / (float) all;
         boolean busy = Jobs.busy();
@@ -175,9 +176,9 @@ public class AnalyzeActivity extends Ui {
         {Jobs.F_DOC, "📄", "recibos y papeles"}, {Jobs.F_FACE, "🙂", "fotos con gente"},
         {Jobs.F_CHAIN, "🌸", "buenos días, flores, bendiciones"}, {Jobs.F_EXPIRE, "⌛", "códigos, boletos, pagos de hace +30 días"}, {Jobs.F_IMPORTANT, "🪪", "cédula, facturas, recibos · protegidos"},
         {Jobs.F_EYES, "😑", "alguien con los ojos cerrados"}, {Jobs.F_BURST, "📸", "casi iguales: ya elegí la mejor"}, {Jobs.F_BIGVID, "🎬", "videos de +16 MB: se pueden comprimir"},
-        {Jobs.F_PRIVATE, "🔒", "parecen privadas: pásalas a la bóveda"}};
+        {Jobs.F_PRIVATE, "🔒", "parecen privadas: pásalas a la bóveda"}, {Jobs.F_DESIGN, "🎨", "páginas, apps, afiches: tus referentes"}};
     private static final int[] FCOL = {0xff10a36a, 0xffe0479e, 0xffe8365d, 0xff2a7bff, 0xff3a3a46, 0xffff7a1a, 0xff5b4cf0, 0xffaf52de,
-        0xffe0479e, 0xffff7a1a, 0xff2a7bff, 0xff5b4cf0, 0xff10a36a, 0xffff375f, 0xff3a3a46};
+        0xffe0479e, 0xffff7a1a, 0xff2a7bff, 0xff5b4cf0, 0xff10a36a, 0xffff375f, 0xff3a3a46, 0xff9b4dff};
     private void found() { foundTiles(this, col, st, false); }
     /** «Lo que encontré» tiles (also on the home screen, with «Todas» first). */
     static void foundTiles(Ui a, LinearLayout col, Jobs.Stats st, boolean withAll) {

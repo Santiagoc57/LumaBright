@@ -112,6 +112,16 @@ class Media {
         try (FileWriter w = new FileWriter(new File(c.getFilesDir(), "done.txt"))) { for (String s : d) w.write(s + "\n"); } catch (IOException ignored) {}
     }
 
+    /** Moves files (all-files access) to another folder of the phone, e.g. Pictures/Enviados. */
+    static int moveTo(Context c, List<Item> items, String rel) {
+        if (!Environment.isExternalStorageManager()) return 0;
+        File dir = new File(Environment.getExternalStorageDirectory(), rel); dir.mkdirs(); int ok = 0; List<String> scan = new ArrayList<>();
+        for (Item it : items) { File src = new File(Environment.getExternalStorageDirectory(), it.path + it.name), dst = new File(dir, it.name);
+            if (dst.exists()) dst = new File(dir, System.currentTimeMillis() + "_" + it.name);
+            if (src.renameTo(dst)) { ok++; scan.add(src.getAbsolutePath()); scan.add(dst.getAbsolutePath()); } }
+        if (!scan.isEmpty()) android.media.MediaScannerConnection.scanFile(c, scan.toArray(new String[0]), null, null);
+        markDone(c, items, true); return ok;
+    }
     /** Copies to Pictures/WhatsApp guardadas (Google Photos backs that folder up once you turn it on). */
     static boolean keep(Context c, Item it) { return keep(c, it, KEEP_DIR); }
     static boolean keep(Context c, Item it, String dir) {

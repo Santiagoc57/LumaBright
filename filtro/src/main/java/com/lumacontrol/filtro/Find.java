@@ -126,21 +126,49 @@ class Find {
         Set<String> names = new HashSet<>(Media.prefs(c).getStringSet("pets", new HashSet<>())); names.add(name);
         Set<String> ex = new HashSet<>(Media.prefs(c).getStringSet("pet_" + name, new HashSet<>())); ex.addAll(keys);
         Media.prefs(c).edit().putStringSet("pets", names).putStringSet("pet_" + name, ex).apply();
-        teach(c, name, keys, true);
+        teach(c, name, keys, true); Pets.marked = null;
+        Jobs.enqueue(c, Jobs.PETS);
     }
-    /** The photos of this pet among l: the examples + whatever looks very close to them. */
+    /** The photos of this pet among l: the examples + photos with an animal cut-out very close to theirs (whole photo only as a fallback). */
     static Set<String> pet(Context c, String name, List<Media.Item> l) {
         Set<String> ex = petExamples(c, name), neg = feedback(c, name, false), out = new HashSet<>(ex);
+        int p = precision(c);
+        // 1) cut-outs (MediaPipe + Gemma): the centroid of the examples' animals, picking in each example the animal closest to the rest
+        List<float[]> all = new ArrayList<>(); for (String k : ex) { List<float[]> v = Pets.of(c, k); if (v != null) all.addAll(v); }
+        if (!all.isEmpty()) {
+            float[] cen = mean(all); List<float[]> best = new ArrayList<>();
+            for (String k : ex) { List<float[]> v = Pets.of(c, k); if (v == null || v.isEmpty()) continue; float[] bv = null; float bs = -9; for (float[] x : v) { float d = Pets.dot(x, cen); if (d > bs) { bs = d; bv = x; } } best.add(bv); }
+            cen = mean(best);
+            List<float[]> nv = new ArrayList<>(); for (String k : neg) { List<float[]> v = Pets.of(c, k); if (v != null) nv.addAll(v); }
+            if (!nv.isEmpty()) { float[] nm = mean(nv); for (int i = 0; i < cen.length; i++) cen[i] -= 0.3f * nm[i]; cen = unit(cen); }
+            float minEx = 9; for (float[] v : best) minEx = Math.min(minEx, Pets.dot(v, cen));
+            Map<String, Float> sc = new HashMap<>();
+            for (Media.Item it : l) { List<float[]> v = Pets.of(c, it.key()); if (v == null) continue; float bs = -9; for (float[] x : v) bs = Math.max(bs, Pets.dot(x, cen)); if (bs > -9) sc.put(it.key(), bs); }
+            float[] st = stats(sc);
+            float cut = Math.max(minEx - new float[]{0.03f, 0.06f, 0.10f}[p], st[1] + 0.5f * st[2]);
+            for (Map.Entry<String, Float> e : sc.entrySet()) if (e.getValue() >= cut) out.add(e.getKey());
+            out.removeAll(neg); return out;
+        }
+        // 2) fallback until «Mascotas» has run: the whole photo
         float[] sum = new float[Meaning.DIM]; List<float[]> vs = new ArrayList<>();
         for (String k : ex) { float[] v = Meaning.vec(c, k); if (v == null) continue; vs.add(v); for (int i = 0; i < sum.length; i++) sum[i] += v[i]; }
         if (vs.isEmpty()) return out; float[] cen = unit(sum);
-        for (String k : neg) { float[] v = Meaning.vec(c, k); if (v != null) for (int i = 0; i < cen.length; i++) cen[i] -= 0.3f * v[i] / Math.max(1, neg.size()); }
-        cen = unit(cen);
-        float minEx = 9; for (float[] v : vs) { float d = 0; for (int i = 0; i < v.length; i++) d += v[i] * cen[i]; minEx = Math.min(minEx, d); }
-        Map<String, Float> sc = Meaning.scores(c, l, cen); float[] st = stats(sc); int p = precision(c);
+        float minEx = 9; for (float[] v : vs) minEx = Math.min(minEx, Pets.dot(v, cen));
+        Map<String, Float> sc = Meaning.scores(c, l, cen); float[] st = stats(sc);
         float cut = Math.max(st[1] + new float[]{3.0f, 2.3f, 1.7f}[p] * st[2], minEx - new float[]{0.02f, 0.05f, 0.09f}[p]);
         for (Map.Entry<String, Float> e : sc.entrySet()) if (e.getValue() >= cut) out.add(e.getKey());
         out.removeAll(neg); return out;
+    }
+    private static float[] mean(List<float[]> l) { float[] s = new float[Meaning.DIM]; for (float[] v : l) for (int i = 0; i < s.length; i++) s[i] += v[i]; return unit(s); }
+    static void renamePet(Context c, String from, String to) {
+        Set<String> names = new HashSet<>(Media.prefs(c).getStringSet("pets", new HashSet<>())); names.remove(from); names.add(to);
+        Set<String> ex = petExamples(c, from), neg = feedback(c, from, false);
+        Media.prefs(c).edit().putStringSet("pets", names).putStringSet("pet_" + to, ex).remove("pet_" + from).apply();
+        teach(c, to, ex, true); if (!neg.isEmpty()) teach(c, to, neg, false);
+    }
+    static void deletePet(Context c, String name) {
+        Set<String> names = new HashSet<>(Media.prefs(c).getStringSet("pets", new HashSet<>())); names.remove(name);
+        Media.prefs(c).edit().putStringSet("pets", names).remove("pet_" + name).remove(fbKey(name) + "+").remove(fbKey(name) + "-").apply();
     }
     private static String fbKey(String q) { return "fb_" + Ai.plain(q.trim()); }
     static Set<String> feedback(Context c, String q, boolean pos) { return Media.prefs(c).getStringSet(fbKey(q) + (pos ? "+" : "-"), Collections.emptySet()); }
@@ -148,7 +176,7 @@ class Find {
     static void teach(Context c, String q, Collection<String> keys, boolean pos) {
         String a = fbKey(q) + (pos ? "+" : "-"), b = fbKey(q) + (pos ? "-" : "+");
         Set<String> s1 = new HashSet<>(Media.prefs(c).getStringSet(a, new HashSet<>())), s2 = new HashSet<>(Media.prefs(c).getStringSet(b, new HashSet<>()));
-        s1.addAll(keys); s2.removeAll(keys); Media.prefs(c).edit().putStringSet(a, s1).putStringSet(b, s2).apply();
+        s1.addAll(keys); s2.removeAll(keys); Media.prefs(c).edit().putStringSet(a, s1).putStringSet(b, s2).apply(); Pets.marked = null;
     }
     private static float[] unit(float[] v) { double n = 0; for (float x : v) n += x * x; n = Math.sqrt(n) + 1e-9; float[] o = new float[v.length]; for (int i = 0; i < v.length; i++) o[i] = (float) (v[i] / n); return o; }
     private static long[] day(int d) { Calendar a = Calendar.getInstance(); zero(a); a.add(Calendar.DAY_OF_MONTH, d); long s = a.getTimeInMillis(); return new long[]{s, s + 86400_000L}; }

@@ -39,7 +39,7 @@ public class AllActivity extends Ui {
         head = new LinearLayout(this); head.setOrientation(LinearLayout.VERTICAL); head.setPadding(dp(16), dp(50), dp(16), dp(8));
         searchMode = getIntent().getBooleanExtra("search", false); if (searchMode) order = "Recientes"; like = getIntent().getStringExtra("like"); person = getIntent().getStringExtra("person");
         from = getIntent().getLongExtra("from", 0); to = getIntent().getLongExtra("to", Long.MAX_VALUE);
-        String t0 = trashMode ? "Papelera" : like != null ? "Parecidas" : searchMode ? "Buscar" : getIntent().hasExtra("title") ? getIntent().getStringExtra("title") : "Todas".equals(filter) ? "Todas" : filter;
+        String t0 = trashMode ? "Papelera" : like != null ? "Parecidas" : searchMode ? "Buscar" : getIntent().hasExtra("title") ? getIntent().getStringExtra("title") : "Todas".equals(filter) ? "Buscar" : filter;
         // Row 1: title · icon buttons
         LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
         title = largeTitle(t0); title.setTextSize(28); title.setSingleLine(true); title.setEllipsize(android.text.TextUtils.TruncateAt.END); title.setPadding(0, 0, 0, 0);
@@ -128,7 +128,7 @@ public class AllActivity extends Ui {
     private void pickFilter() {
         LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); android.app.Dialog[] d = new android.app.Dialog[1];
         String[][] groups = {{"Tipo", "Todas", "Fotos", "Videos"}, {"IA", Jobs.F_TRASH, Jobs.F_KEEP, Jobs.F_ASK},
-            {"Contenido", Jobs.F_FACE, Jobs.F_ANIMAL, Jobs.F_CAP, Jobs.F_MEME, Jobs.F_CHAIN, Jobs.F_DOC, Jobs.F_IMPORTANT, Jobs.F_EXPIRE, Jobs.F_PRIVATE, "Lugares"},
+            {"Contenido", Jobs.F_DESIGN, Jobs.F_FACE, Jobs.F_ANIMAL, Jobs.F_CAP, Jobs.F_MEME, Jobs.F_CHAIN, Jobs.F_DOC, Jobs.F_IMPORTANT, Jobs.F_EXPIRE, Jobs.F_PRIVATE, "Lugares"},
             {"Calidad", Jobs.F_DUP, Jobs.F_BURST, Jobs.F_BLUR, Jobs.F_EYES, Jobs.F_DARK, Jobs.F_BURN, Jobs.F_BIGVID},
             {"Tamaño y fecha", "Grandes (+2 MB)", "Último mes", "Más de un año"}};
         for (String[] g : groups) {
@@ -270,9 +270,25 @@ public class AllActivity extends Ui {
         List<Media.Item> l = new ArrayList<>(); for (Media.Item it : shown) if (sel.contains(it.key())) l.add(it);
         sendMenu(l);
     }
+    private static final String[][] DEST = {{"💬", "WhatsApp", "com.whatsapp"}, {"☁", "Google Fotos · subir o a un álbum", "com.google.android.apps.photos"},
+        {"📁", "Google Drive · eliges la carpeta", "com.google.android.apps.docs"}, {"🗂", "OneDrive · eliges la carpeta", "com.microsoft.skydrive"}, {"↗", "Otras apps…", null}};
+    private List<Media.Item> sent; private boolean sentAway;
     void sendMenu(List<Media.Item> l) {
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Enviar " + l.size())
-            .setItems(new String[]{"💬 WhatsApp", "☁ Google Fotos (subir / álbum)", "Otras apps…"}, (d, w) -> share(l, w == 0 ? "com.whatsapp" : w == 1 ? "com.google.android.apps.photos" : null)).show();
+        LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); android.app.Dialog[] d = new android.app.Dialog[1];
+        for (String[] x : DEST) { boolean has = x[2] == null || getPackageManager().getLaunchIntentForPackage(x[2]) != null; if (!has) continue;
+            c.addView(sheetRow(x[0] + "  " + x[1], null, false, () -> { d[0].dismiss(); sent = new ArrayList<>(l); sentAway = false; share(l, x[2]); })); }
+        d[0] = sheet("Enviar " + l.size() + (l.size() == 1 ? " archivo" : " archivos"), c);
+    }
+    @Override protected void onPause() { super.onPause(); if (sent != null) sentAway = true; }
+    @Override protected void onResume() {
+        super.onResume();
+        if (sent == null || !sentAway) return; List<Media.Item> l = sent; sent = null;
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("¿Y los originales?")
+            .setMessage("Cuando se terminen de subir, ¿qué hago con " + (l.size() == 1 ? "el original" : "los " + l.size() + " originales") + "?")
+            .setPositiveButton("Papelera (30 días)", (x, w) -> trash(l, () -> { sel.clear(); choosing = false; load(); }))
+            .setNeutralButton("Carpeta «Enviados»", (x, w) -> new Thread(() -> { int ok = Media.moveTo(this, l, "Pictures/Enviados");
+                runOnUiThread(() -> { Toast.makeText(this, ok + " movidos a Pictures/Enviados", Toast.LENGTH_SHORT).show(); sel.clear(); choosing = false; load(); }); }).start())
+            .setNegativeButton("Dejarlos", null).show();
     }
     private void share(List<Media.Item> l, String pkg) {
         ArrayList<Uri> u = new ArrayList<>(); boolean v = false, p = false; for (Media.Item it : l) { u.add(it.uri); if (it.video) v = true; else p = true; }
@@ -415,6 +431,8 @@ public class AllActivity extends Ui {
             act(R.drawable.ln_share, "Enviar", () -> sendMenu(l));
             boolean vids = false; for (Media.Item it : l) if (it.video && it.wa()) vids = true;
             if (vids) act(R.drawable.ln_compress, "Comprimir videos", () -> compress(l));
+            String pet = getIntent().getStringExtra("pet");
+            if (pet != null) act(R.drawable.ln_person_off, "No es " + pet, () -> { Find.teach(this, pet, keys(l), false); all.removeAll(l); sel.clear(); refresh(); Toast.makeText(this, "Anotado: no es " + pet, Toast.LENGTH_SHORT).show(); });
             if (person != null) act(R.drawable.ln_person_off, "No es " + person, () -> new Thread(() -> { Faces.exclude(this, person, keys(l)); runOnUiThread(() -> { all.removeAll(l); sel.clear(); refresh(); }); }).start());
         }
     }

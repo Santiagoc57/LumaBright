@@ -30,6 +30,7 @@ class Auto {
         if (in(Jobs.F_BURST, k)) t.add(Jobs.F_BURST);
         if (it.video && it.wa() && it.size > 16_000_000) t.add(Jobs.F_BIGVID);
         if (in(Jobs.F_PRIVATE, k) && !cap) t.add(Jobs.F_PRIVATE);
+        if (in(Jobs.F_DESIGN, k) && !chain) t.add(Jobs.F_DESIGN);
     }
     private static boolean in(String tag, String k) { Set<String> s = sem.get(tag); return s != null && s.contains(k); }
     static boolean important(Context c, Media.Item it) { JSONObject o = Ai.entry(c, it); return o != null && IMPORTANT.matcher(o.optString("t")).find(); }
@@ -40,6 +41,7 @@ class Auto {
         if (Find.smart(c)) try {
             float[] gen = Meaning.text(c, "una foto cualquiera");
             m.put(Jobs.F_CHAIN, near(c, l, Meaning.text(c, "imagen de saludo de buenos días con flores, frase de bendición o mensaje religioso con letras decoradas"), gen, 2.6f, 0.05f));
+            m.put(Jobs.F_DESIGN, near(c, l, Meaning.text(c, "captura de pantalla de una página web, una app o un diseño de interfaz, tipografía, logo o afiche de diseño gráfico"), gen, 2.2f, 0.03f));
             m.put(Jobs.F_PRIVATE, near(c, l, Meaning.text(c, "foto íntima de una persona desnuda o en ropa interior"), gen, 3.0f, 0.06f));
         } catch (Throwable ignored) {}
         Set<String> burst = new HashSet<>();
@@ -122,7 +124,7 @@ class Auto {
         d[0] = a.sheet("Reglas automáticas", col);
     }
     private static void newRule(Ui a) {
-        List<String> ifs = new ArrayList<>(Arrays.asList(Jobs.F_IMPORTANT, Jobs.F_CHAIN, Jobs.F_MEME, Jobs.F_EXPIRE, Jobs.F_DUP, Jobs.F_BURST, Jobs.F_BLUR, Jobs.F_DARK, Jobs.F_BURN, Jobs.F_EYES, Jobs.F_CAP));
+        List<String> ifs = new ArrayList<>(Arrays.asList(Jobs.F_DESIGN, Jobs.F_IMPORTANT, Jobs.F_CHAIN, Jobs.F_MEME, Jobs.F_EXPIRE, Jobs.F_DUP, Jobs.F_BURST, Jobs.F_BLUR, Jobs.F_DARK, Jobs.F_BURN, Jobs.F_EYES, Jobs.F_CAP));
         for (String n : Faces.named(a).keySet()) ifs.add("👤 " + n); for (String p : Find.pets(a)) ifs.add("🐾 " + p);
         new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Si la foto es…").setItems(ifs.toArray(new String[0]), (x, w) ->
             new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle(ifs.get(w) + " → …").setItems(DO_NAME, (y, h) -> {

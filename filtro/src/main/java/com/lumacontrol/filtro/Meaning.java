@@ -124,6 +124,11 @@ class Meaning {
     private static float[] run(Context c, List<InputData> in) { return run(c, in, TOKENS); }
     static float[] text(Context c, String q) { return run(c, Collections.singletonList(new InputData.Text("task: search result | query: " + q))); }
     static float[] image(Context c, Media.Item it) { return image(c, it, TOKENS); }
+    /** One picture already in memory (a pet cut out of a photo). */
+    static float[] bitmap(Context c, Bitmap b) {
+        ByteArrayOutputStream jpg = new ByteArrayOutputStream(); b.compress(Bitmap.CompressFormat.JPEG, 88, jpg);
+        return unit(run(c, Collections.singletonList(new InputData.Image(jpg.toByteArray())), TOKENS));
+    }
     /** Photos: one picture. Videos: 3 moments (start, middle, end) averaged, so a black first frame doesn't decide. */
     static float[] image(Context c, Media.Item it, int tokens) {
         List<Bitmap> frames = new ArrayList<>();

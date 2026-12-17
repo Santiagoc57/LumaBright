@@ -21,7 +21,7 @@ public class MainActivity extends Ui {
         sv.addView(col); col.setPadding(dp(16), dp(44), dp(16), dp(120));
         FrameLayout root = new FrameLayout(this); root.addView(sv);
         setContentView(root);
-        new Thread(() -> Faces.upgrade(this)).start(); HqJob.schedule(this); // one time: redo faces with aligned crops
+        new Thread(() -> Faces.upgrade(this)).start(); try { getSystemService(android.app.job.JobScheduler.class).cancel(7); } catch (Exception ignored) {} // one time: redo faces with aligned crops
         List<String> need = new ArrayList<>();
         for (String p : new String[]{Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.POST_NOTIFICATIONS})
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) need.add(p);
@@ -120,9 +120,9 @@ public class MainActivity extends Ui {
         more.setOnClickListener(v -> startActivity(new Intent(this, ToolsActivity.class))); ch.addView(more);
         col.addView(ch);
         LinearLayout r1 = new LinearLayout(this), r2 = new LinearLayout(this), r3 = new LinearLayout(this);
-        mini(r1, R.drawable.ic_search, "Buscar", 0xffc86bfa, 0xff9b4dff, () -> startActivity(new Intent(this, AllActivity.class).putExtra("search", true).putExtra("focus", true)));
+        TextView allP = mini(r1, R.drawable.ic_search, "Buscar", 0xffc86bfa, 0xff9b4dff, () -> startActivity(new Intent(this, AllActivity.class)));
         TextView recP = mini(r1, R.drawable.ic_cards, "Una por una", 0xff3ec6ff, 0xff2a7bff, () -> startActivity(new Intent(this, ReviewActivity.class)));
-        TextView allP = mini(r1, R.drawable.ln_grid, "Todas", 0xff6b7cff, 0xff4a4ad8, () -> startActivity(new Intent(this, AllActivity.class)));
+        mini(r1, R.drawable.ln_folder, "Referentes", 0xff6b7cff, 0xff4a4ad8, () -> startActivity(new Intent(this, AllActivity.class).putExtra("filter", Jobs.F_DESIGN)));
         mini(r2, R.drawable.ln_person, "Personas", 0xff5ab0ff, 0xff2a7bff, () -> startActivity(new Intent(this, PeopleActivity.class)));
         mini(r2, R.drawable.ic_similar, "Similares", 0xff34d399, 0xff10a36a, () -> startActivity(new Intent(this, SimilarActivity.class)));
         mini(r2, R.drawable.ln_calendar, "Por mes", 0xff4fd1e0, 0xff1795ad, () -> startActivity(new Intent(this, MonthsActivity.class)));

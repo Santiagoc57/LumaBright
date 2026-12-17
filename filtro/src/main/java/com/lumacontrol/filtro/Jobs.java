@@ -6,14 +6,14 @@ import java.util.*;
 
 /** «Analizar» as Immich-style jobs: each one only processes what it is missing, can be paused, or redone from scratch. */
 class Jobs {
-    static final int BASIC = 0, MEANING = 1, FACES = 2, HQ = 3, N = 4;
-    static final String[] NAME = {"Analizar", "Entender", "Personas", "Calidad alta"};
+    static final int BASIC = 0, MEANING = 1, FACES = 2, PETS = 3, N = 4;
+    static final String[] NAME = {"Analizar", "Entender", "Personas", "Mascotas"};
     static final String[] DESC = {"Una sola pasada: texto, caras, duplicados, similares y calidad", "Búsqueda por significado · EmbeddingGemma (foto, texto y 3 momentos de cada video)",
-        "Agrupa las caras de la misma persona · MobileFaceNet", "Vuelve a mirar cada foto con el doble de detalle · solo con el cargador"};
-    static final String[] ICON = {"✨", "🧠", "👤", "🔬"};
-    static final int[][] COLOR = {{0xff7c5cff, 0xff5b4cf0}, {0xffc86bfa, 0xffe0479e}, {0xff3ec6ff, 0xff2a7bff}, {0xff34d399, 0xff10a36a}};
+        "Agrupa las caras de la misma persona · MobileFaceNet", "Encuentra perros y gatos dentro de la foto y los recorta para reconocerlos · MediaPipe + Gemma"};
+    static final String[] ICON = {"✨", "🧠", "👤", "🐾"};
+    static final int[][] COLOR = {{0xff7c5cff, 0xff5b4cf0}, {0xffc86bfa, 0xffe0479e}, {0xff3ec6ff, 0xff2a7bff}, {0xffffb340, 0xffff7a1a}};
     static final boolean[] PHOTOS = {false, false, true, true}; // Entender also reads 3 moments of each video
-    static final long[] DEFAULT_MS = {300, 2500, 120, 8000};
+    static final long[] DEFAULT_MS = {300, 2500, 120, 3000};
     static boolean charging(Context c) { android.os.BatteryManager b = c.getSystemService(android.os.BatteryManager.class); return b != null && b.isCharging(); }
 
     static volatile int running = -1, done, total; static volatile boolean stop; static volatile long startedAt;
@@ -28,7 +28,7 @@ class Jobs {
     static boolean applies(int j, Media.Item it) { return !PHOTOS[j] || !it.video; }
     static boolean isDone(Context c, int j, Media.Item it) {
         if (j == MEANING) return Meaning.has(c, it);
-        if (j == HQ) return Meaning.hasHQ(c, it);
+        if (j == PETS) return Pets.done(c, it);
         if (j == FACES) return Faces.has(c, it);
         return Ai.analyzed(c, it) && Ai.hasHash(c, it) && (it.video || (Similar.has(c, it) && Ai.hasQuality(c, it) && !Ai.needsEyes(c, it)));
     }
@@ -36,7 +36,7 @@ class Jobs {
     /** One pass per photo: ML Kit + quality + visual fingerprint from the same picture, then the exact fingerprint. */
     private static boolean run(Context c, int j, Media.Item it) {
         if (j == MEANING) return Meaning.add(c, it);
-        if (j == HQ) return Meaning.has(c, it) ? Meaning.addHQ(c, it) : Meaning.add(c, it);
+        if (j == PETS) { if (!Ai.analyzed(c, it)) Ai.analyze(c, it); return Pets.add(c, it); }
         if (j == FACES) { if (!Ai.analyzed(c, it)) Ai.analyze(c, it); return Faces.add(c, it); }
         boolean ok = Ai.analyze(c, it);
         Ai.dupHash(c, it);
@@ -48,10 +48,10 @@ class Jobs {
     /** Queue a job (only what it is missing) and make sure the worker is running. */
     static void enqueue(Context ctx, int... js) {
         Context c = ctx.getApplicationContext();
-        synchronized (Jobs.class) { for (int j : js) if (j != HQ && (j != MEANING || Meaning.ready(c))) if (running != j) queue.add(j); }
+        synchronized (Jobs.class) { for (int j : js) if ((j != MEANING && j != PETS) || Meaning.ready(c)) if (running != j) queue.add(j); }
         if (!queued().isEmpty()) c.startForegroundService(new Intent(c, IndexService.class).putExtra("jobs", true));
     }
-    static void enqueueAll(Context c) { enqueue(c, BASIC, FACES, MEANING); }
+    static void enqueueAll(Context c) { enqueue(c, BASIC, FACES, MEANING, PETS); }
     /** Pause one job (running or waiting). */
     static void pause(int j) { synchronized (Jobs.class) { queue.remove(j); } if (running == j) stop = true; if (j == MEANING) Meaning.indexing = false; }
     static void pauseAll() { synchronized (Jobs.class) { queue.clear(); } stop = true; Meaning.indexing = false; }
@@ -62,7 +62,7 @@ class Jobs {
             while (running == j) try { Thread.sleep(200); } catch (InterruptedException ignored) {}
             if (j == MEANING) Meaning.clearAll(c);
             else if (j == FACES) { Faces.clearAll(c); Ai.clearFields(c, "fe"); }
-            else if (j == HQ) { new java.io.File(c.getFilesDir(), "hq.txt").delete(); }
+            else if (j == PETS) Pets.clear(c);
             else { Ai.clearFields(c, "f", "t", "L", "l", "k", "w", "x", "h", "qb", "qm", "qd", "qo"); Similar.clear(c); }
             enqueue(c, j);
         }).start();
@@ -80,7 +80,6 @@ class Jobs {
                 total = todo.size(); done = 0; startedAt = System.currentTimeMillis();
                 for (Media.Item it : todo) {
                     if (stop || (j == MEANING && !Meaning.indexing)) break;
-                    if (j == HQ && !charging(c)) break; // continues next time it's plugged in
                     if (Ui.shown > 0 && j != BASIC) try { Thread.sleep(400); } catch (InterruptedException ignored) {} // you're using the app: let scrolling and search go first
                     run(c, j, it); done++;
                     synchronized (recent) { recent.addFirst(it); while (recent.size() > 14) recent.removeLast(); }
@@ -107,7 +106,7 @@ class Jobs {
     }
     static final String F_CAP = "Capturas", F_MEME = "Memes y cadenas", F_DUP = "Duplicados", F_DOC = "Documentos", F_FACE = "Con personas", F_BLUR = "Borrosas", F_DARK = "Oscuras", F_BURN = "Quemadas";
     static final String F_ANIMAL = "Animales", F_EYES = "Ojos cerrados", F_CHAIN = "Cadenas y saludos", F_EXPIRE = "Capturas que caducan", F_IMPORTANT = "Documentos importantes",
-        F_BURST = "Ráfagas: sobran", F_BIGVID = "Videos pesados", F_PRIVATE = "Para la bóveda";
+        F_BURST = "Ráfagas: sobran", F_BIGVID = "Videos pesados", F_PRIVATE = "Para la bóveda", F_DESIGN = "Referentes de diseño";
     private static final Set<String> ANIMALS = new HashSet<>(Arrays.asList("Dog", "Cat", "Pet", "Bird", "Horse", "Bear", "Butterfly", "Insect", "Fish", "Cattle", "Duck", "Penguin", "Turtle", "Shetland sheepdog", "Bull", "Lizard", "Bee"));
     static final String F_KEEP = "IA: guardar", F_TRASH = "IA: basura", F_ASK = "IA: dudosas";
     /** Categories of one item (for «Lo que encontré» and the filters of the main view). dupExtra = copies after the first. */
