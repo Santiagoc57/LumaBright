@@ -15,6 +15,10 @@ abstract class Ui extends Activity {
     static final int BG = 0xfff4f4fa, CARD = 0xffffffff, SEP = 0xffe8e8ef, FG = 0xff1b1b23, MUTED = 0xff70707c, ACC = 0xff5b4cf0, ACC2 = 0xffece9ff, GREEN = 0xff17a663, GREEN2 = 0xffdcf5e8, RED = 0xffe5484d, RED2 = 0xffffe4e4;
     static final int REQ_RESTORE = 42, REQ_PURGE = 43;
     static final int REQ_TRASH = 41;
+    /** How many of our screens are on: the analysis gives them room while you use the app. */
+    static volatile int shown;
+    @Override protected void onResume() { super.onResume(); shown++; }
+    @Override protected void onPause() { super.onPause(); shown = Math.max(0, shown - 1); }
     @Override public void setContentView(View v) {
         super.setContentView(v); // no back button: Android's back gesture / button
     }

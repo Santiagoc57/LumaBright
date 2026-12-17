@@ -37,7 +37,6 @@ public class AnalyzeActivity extends Ui {
         strip();
         col.addView(caption("Trabajos"));
         for (int j : new int[]{Jobs.BASIC, Jobs.FACES, Jobs.MEANING}) job(j);
-        if (modelOk()) job(Jobs.HQ);
         if (!Meaning.error.isEmpty()) { TextView e = text("⚠️ " + Meaning.error, 13, RED, false); e.setPadding(dp(4), dp(8), dp(4), 0); col.addView(e); }
         found();
         tips();

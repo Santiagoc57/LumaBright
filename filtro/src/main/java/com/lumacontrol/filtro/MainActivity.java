@@ -149,7 +149,8 @@ public class MainActivity extends Ui {
                 if (Jobs.running >= 0) anaP.setText(Jobs.NAME[Jobs.running] + " · " + pct(Jobs.done, Jobs.total));
                 allP.setText(n(n)); recP.setText(n(n) + " por revisar"); capP.setText(n(cp) + " por revisar"); trP.setText(n(tr) + " recuperables");
             });
-            if (cached != null && System.currentTimeMillis() - Jobs.statsAge(this) < 60_000) return;
+            long age = Jobs.statsAge(this); // only when a job finished since, or every 15 min
+            if (cached != null && age >= Jobs.finishedAt && System.currentTimeMillis() - age < 15 * 60_000) return;
             Jobs.Stats fs = Jobs.stats(this); Jobs.saveStats(this, fs);
             runOnUiThread(() -> { if (!isFinishing()) foundFold(foundBox, fs); });
         }).start();

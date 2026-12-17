@@ -406,7 +406,7 @@ public class AllActivity extends Ui {
                 runOnUiThread(() -> { Toast.makeText(this, done.size() + " cifradas en la bóveda. Ahora borra los originales de WhatsApp.", Toast.LENGTH_LONG).show();
                     purge(done, () -> { Media.markDone(this, done, true); sel.clear(); load(); }); });
             }).start()));
-            act(R.drawable.ln_person, "Es una persona", () -> pickPerson(l));
+            act(R.drawable.ln_person, "Es una persona o mascota", () -> pickPerson(l));
             if (searching()) { String q0 = search.getText().toString().trim();
                 act(R.drawable.ln_selected, "Sí era «" + q0 + "»", () -> teach(q0, l, true));
                 act(R.drawable.ln_block, "No era «" + q0 + "»", () -> teach(q0, l, false)); }
@@ -437,10 +437,23 @@ public class AllActivity extends Ui {
             FrameLayout f = new FrameLayout(this); f.setPadding(dp(20), dp(8), dp(20), 0); f.addView(e);
             new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("¿Quién es?").setView(f)
                 .setPositiveButton("Guardar", (x, w) -> { String n = e.getText().toString().trim(); if (!n.isEmpty()) put.accept(n); }).setNegativeButton("Cancelar", null).show(); }));
+        c.addView(sheetRow("＋ Nueva mascota…", null, false, () -> {
+            EditText e = new EditText(this); e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS); e.setHint("Nombre de la mascota");
+            FrameLayout f = new FrameLayout(this); f.setPadding(dp(20), dp(8), dp(20), 0); f.addView(e);
+            new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("¿Cómo se llama?").setView(f)
+                .setPositiveButton("Guardar", (x, w) -> { String n = e.getText().toString().trim(); if (!n.isEmpty()) putPet(n, l, d[0]); }).setNegativeButton("Cancelar", null).show(); }));
+        List<String> pets = Find.pets(this);
+        if (!pets.isEmpty()) c.addView(sheetHeader("Tus mascotas"));
+        for (String n : pets) c.addView(sheetRow("🐾 " + n, null, false, () -> putPet(n, l, d[0])));
         List<String> names = new ArrayList<>(Faces.named(this).keySet());
         if (!names.isEmpty()) c.addView(sheetHeader("Tus personas"));
         for (String n : names) c.addView(sheetRow(n, people.containsKey(n) ? n(people.get(n).size()) : null, false, () -> put.accept(n)));
         d[0] = sheet("¿Quién es?", c);
+    }
+    private void putPet(String name, List<Media.Item> l, android.app.Dialog d) {
+        d.dismiss(); Find.addPet(this, name, keys(l));
+        Toast.makeText(this, l.size() + (l.size() == 1 ? " foto" : " fotos") + " de " + name + " · búscala escribiendo «" + name + "»", Toast.LENGTH_LONG).show();
+        sel.clear(); choosing = false; refresh();
     }
     /** Icon-only action of the selection bar (name on long press). */
     private void act(int ic, String name, Runnable r) {

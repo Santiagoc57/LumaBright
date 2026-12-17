@@ -9,7 +9,7 @@ public class HqJob extends JobService {
     static final int ID = 7;
     static void schedule(Context c) {
         JobScheduler js = c.getSystemService(JobScheduler.class); if (js == null) return;
-        if (!Media.prefs(c).getBoolean("hqAuto", true)) { js.cancel(ID); return; }
+        if (true) { js.cancel(ID); return; } // the model only accepts 70-token pictures this way: «Calidad alta» off
         if (js.getPendingJob(ID) != null) return;
         try { js.schedule(new JobInfo.Builder(ID, new ComponentName(c, HqJob.class)).setRequiresCharging(true).setPeriodic(3 * 3600_000L).setPersisted(true).build()); } catch (Throwable ignored) {}
     }

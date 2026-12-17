@@ -19,7 +19,7 @@ public class IndexService extends Service {
         alive = true;
         PowerManager.WakeLock wl = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "luma:jobs");
         new Thread(() -> {
-            wl.acquire(12 * 3600_000L);
+            wl.acquire(12 * 3600_000L); android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
             try { Jobs.work(this, nm); }
             finally {
                 alive = false; if (wl.isHeld()) wl.release();

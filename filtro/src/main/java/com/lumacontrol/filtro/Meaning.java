@@ -113,7 +113,7 @@ class Meaning {
     }
     private static synchronized EmbeddingEngine engine(Context c) {
         if (engine != null) return engine;
-        EmbeddingEngine e = new EmbeddingEngine(new EmbeddingEngineConfig(model(c).getPath(), new Backend.CPU(threads(), null), new Backend.CPU(threads(), null), null, c.getCacheDir().getPath(), null, null, HQ_TOKENS, null));
+        EmbeddingEngine e = new EmbeddingEngine(new EmbeddingEngineConfig(model(c).getPath(), new Backend.CPU(threads(), null), new Backend.CPU(threads(), null), null, c.getCacheDir().getPath(), null, null, TOKENS, null));
         e.initialize(); return engine = e;
     }
     private static final Object RUN = new Object();

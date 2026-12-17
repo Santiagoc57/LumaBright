@@ -35,6 +35,8 @@ class Find {
         for (String name : named.keySet()) { String pn = " " + Ai.plain(name) + " "; if (!p0.contains(pn)) continue;
             if (people == null) { Set<String> ks = new HashSet<>(); for (Media.Item it : all) ks.add(it.key()); people = new HashMap<>(); for (Faces.Group g : Faces.groups(c, ks)) if (g.name != null) people.put(g.name, new HashSet<>(g.photos)); }
             Set<String> ks = people.getOrDefault(name, Collections.emptySet()); l.removeIf(it -> !ks.contains(it.key())); p0 = p0.replace(pn, " "); r.parsed.add("👤 " + name); }
+        for (String name : pets(c)) { String pn = " " + Ai.plain(name) + " "; if (!p0.contains(pn)) continue;
+            Set<String> ks = pet(c, name, l); l.removeIf(it -> !ks.contains(it.key())); p0 = p0.replace(pn, " "); r.parsed.add("🐾 " + name); }
         Set<String> chats = new TreeSet<>((a, b) -> b.length() - a.length() != 0 ? b.length() - a.length() : a.compareTo(b));
         for (Media.Item it : all) if (it.chat != null && !Media.NO_CHAT.equals(it.chat) && it.chat.length() >= 3) chats.add(it.chat);
         for (String ch : chats) { String pc = " " + Ai.plain(ch).replaceAll("[^\\p{L}\\p{N} ]", " ").replaceAll("\\s+", " ").trim() + " "; if (pc.trim().length() < 3 || !p0.contains(pc)) continue;
@@ -115,6 +117,30 @@ class Find {
             for (String k : ks) { float[] v = Meaning.vec(c, k); if (v == null) continue; n++; for (int i = 0; i < s.length; i++) s[i] += v[i]; }
             if (n > 0) for (int i = 0; i < o.length; i++) o[i] += w * s[i] / n; }
         return unit(o);
+    }
+    // ---- pets: no face detector for animals, so a pet is «pictures that look like these examples» (Gemma vectors) ----
+    static List<String> pets(Context c) { return new ArrayList<>(new TreeSet<>(Media.prefs(c).getStringSet("pets", Collections.emptySet()))); }
+    static Set<String> petExamples(Context c, String name) {
+        Set<String> s = new HashSet<>(Media.prefs(c).getStringSet("pet_" + name, Collections.emptySet())); s.addAll(feedback(c, name, true)); return s; }
+    static void addPet(Context c, String name, Collection<String> keys) {
+        Set<String> names = new HashSet<>(Media.prefs(c).getStringSet("pets", new HashSet<>())); names.add(name);
+        Set<String> ex = new HashSet<>(Media.prefs(c).getStringSet("pet_" + name, new HashSet<>())); ex.addAll(keys);
+        Media.prefs(c).edit().putStringSet("pets", names).putStringSet("pet_" + name, ex).apply();
+        teach(c, name, keys, true);
+    }
+    /** The photos of this pet among l: the examples + whatever looks very close to them. */
+    static Set<String> pet(Context c, String name, List<Media.Item> l) {
+        Set<String> ex = petExamples(c, name), neg = feedback(c, name, false), out = new HashSet<>(ex);
+        float[] sum = new float[Meaning.DIM]; List<float[]> vs = new ArrayList<>();
+        for (String k : ex) { float[] v = Meaning.vec(c, k); if (v == null) continue; vs.add(v); for (int i = 0; i < sum.length; i++) sum[i] += v[i]; }
+        if (vs.isEmpty()) return out; float[] cen = unit(sum);
+        for (String k : neg) { float[] v = Meaning.vec(c, k); if (v != null) for (int i = 0; i < cen.length; i++) cen[i] -= 0.3f * v[i] / Math.max(1, neg.size()); }
+        cen = unit(cen);
+        float minEx = 9; for (float[] v : vs) { float d = 0; for (int i = 0; i < v.length; i++) d += v[i] * cen[i]; minEx = Math.min(minEx, d); }
+        Map<String, Float> sc = Meaning.scores(c, l, cen); float[] st = stats(sc); int p = precision(c);
+        float cut = Math.max(st[1] + new float[]{3.0f, 2.3f, 1.7f}[p] * st[2], minEx - new float[]{0.02f, 0.05f, 0.09f}[p]);
+        for (Map.Entry<String, Float> e : sc.entrySet()) if (e.getValue() >= cut) out.add(e.getKey());
+        out.removeAll(neg); return out;
     }
     private static String fbKey(String q) { return "fb_" + Ai.plain(q.trim()); }
     static Set<String> feedback(Context c, String q, boolean pos) { return Media.prefs(c).getStringSet(fbKey(q) + (pos ? "+" : "-"), Collections.emptySet()); }

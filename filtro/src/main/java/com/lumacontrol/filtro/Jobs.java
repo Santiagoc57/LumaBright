@@ -48,7 +48,7 @@ class Jobs {
     /** Queue a job (only what it is missing) and make sure the worker is running. */
     static void enqueue(Context ctx, int... js) {
         Context c = ctx.getApplicationContext();
-        synchronized (Jobs.class) { for (int j : js) if ((j != MEANING && j != HQ) || Meaning.ready(c)) if (running != j) queue.add(j); }
+        synchronized (Jobs.class) { for (int j : js) if (j != HQ && (j != MEANING || Meaning.ready(c))) if (running != j) queue.add(j); }
         if (!queued().isEmpty()) c.startForegroundService(new Intent(c, IndexService.class).putExtra("jobs", true));
     }
     static void enqueueAll(Context c) { enqueue(c, BASIC, FACES, MEANING); }
@@ -81,6 +81,7 @@ class Jobs {
                 for (Media.Item it : todo) {
                     if (stop || (j == MEANING && !Meaning.indexing)) break;
                     if (j == HQ && !charging(c)) break; // continues next time it's plugged in
+                    if (Ui.shown > 0 && j != BASIC) try { Thread.sleep(400); } catch (InterruptedException ignored) {} // you're using the app: let scrolling and search go first
                     run(c, j, it); done++;
                     synchronized (recent) { recent.addFirst(it); while (recent.size() > 14) recent.removeLast(); }
                     if (done % 10 == 0 || (j == MEANING && done % 3 == 0)) {
@@ -93,7 +94,7 @@ class Jobs {
                     }
                 }
             } catch (Throwable e) { Meaning.error = NAME[j] + ": " + e.getMessage(); }
-            finally { save(c, j); if (j == MEANING) Meaning.indexing = false; running = -1; }
+            finally { save(c, j); if (j == MEANING) Meaning.indexing = false; running = -1; finishedAt = System.currentTimeMillis(); }
         }
     }
 
@@ -145,6 +146,7 @@ class Jobs {
             o.put("found", f);
             try (java.io.FileWriter w = new java.io.FileWriter(new java.io.File(c.getFilesDir(), "found.json"))) { w.write(o.toString()); } } catch (Exception ignored) {}
     }
+    static volatile long finishedAt;
     static long statsAge(Context c) { return new java.io.File(c.getFilesDir(), "found.json").lastModified(); }
     static Stats cachedStats(Context c) {
         try { java.io.File fl = new java.io.File(c.getFilesDir(), "found.json"); if (!fl.exists()) return null;
