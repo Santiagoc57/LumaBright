@@ -98,13 +98,19 @@ public class ImportActivity extends Ui {
             lo = Math.min(lo, t); hi = Math.max(hi, t);
         }
         Set<String> out = new HashSet<>(); if (perMinute.isEmpty()) return out;
-        // WhatsApp media saved around those minutes
+        // WhatsApp media saved around those minutes. Files copied from another phone lost their time: use the original
+        // one from files/wa_times.tsv (name → time on the old phone) when we have it.
+        Map<String, Long> orig = origTimes(c);
         List<String> names = new ArrayList<>(); List<Long> times = new ArrayList<>();
         android.net.Uri files = android.provider.MediaStore.Files.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL);
         String rp = android.provider.MediaStore.Files.FileColumns.RELATIVE_PATH, da = android.provider.MediaStore.Files.FileColumns.DATE_ADDED;
         try (Cursor k = c.getContentResolver().query(files, new String[]{android.provider.MediaStore.Files.FileColumns.DISPLAY_NAME, da},
-                rp + " LIKE ? AND " + da + " BETWEEN ? AND ?", new String[]{"Android/media/com.whatsapp/WhatsApp/Media/%", String.valueOf(lo / 1000 - 120), String.valueOf(hi / 1000 + 300)}, da + " ASC")) {
-            if (k != null) while (k.moveToNext()) { names.add(k.getString(0)); times.add(k.getLong(1) * 1000); }
+                rp + " LIKE ?", new String[]{"Android/media/com.whatsapp/WhatsApp/Media/%"}, null)) {
+            if (k != null) while (k.moveToNext()) {
+                String nm = k.getString(0); Long o = nm == null ? null : orig.get(nm); long t = o != null ? o : k.getLong(1) * 1000;
+                if (t < lo - 120_000 || t > hi + 300_000) continue;
+                names.add(nm); times.add(t);
+            }
         } catch (Exception ignored) {}
         Map<String, String> known = map(c);
         for (Map.Entry<Long, Integer> e : perMinute.entrySet()) {
@@ -120,6 +126,15 @@ public class ImportActivity extends Ui {
             for (int i = 0; i < Math.min(e.getValue(), cand.size()); i++) out.add(names.get(cand.get(i)));
         }
         return out;
+    }
+    /** files/wa_times.tsv: "IMG-…-WA0001.jpg<TAB>epoch ms" with each file's time on the phone it came from. */
+    private static Map<String, Long> orig; private static long origStamp = -1;
+    static synchronized Map<String, Long> origTimes(Context c) {
+        long stamp = new File(c.getFilesDir(), "wa_times.tsv").lastModified();
+        if (orig != null && stamp == origStamp) return orig;
+        orig = new HashMap<>(); origStamp = stamp;
+        try (BufferedReader r = new BufferedReader(new FileReader(new File(c.getFilesDir(), "wa_times.tsv")))) { String l; while ((l = r.readLine()) != null) { int i = l.indexOf('\t'); if (i > 0) try { orig.put(l.substring(0, i), Long.parseLong(l.substring(i + 1).trim())); } catch (NumberFormatException ignored) {} } } catch (Exception ignored) {}
+        return orig;
     }
     // file name → chat
     private static Map<String, String> map;
