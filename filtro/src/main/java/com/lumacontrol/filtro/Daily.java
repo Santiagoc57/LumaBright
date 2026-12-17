@@ -24,6 +24,10 @@ public class Daily extends BroadcastReceiver {
                 long since = Media.prefs(app).getLong("lastNotify", System.currentTimeMillis() - 86400_000L);
                 int n = 0; for (Media.Item it : Media.pending(app, false)) if (it.date > since) n++;
                 Media.prefs(app).edit().putLong("lastNotify", System.currentTimeMillis()).apply();
+                long lw = Media.prefs(app).getLong("lastWeek", 0);
+                if (Media.prefs(app).getBoolean("weekly", true) && System.currentTimeMillis() - lw > 6L * 86400_000 + 12 * 3600_000L) { // once a week: «esta semana entraron…»
+                    Media.prefs(app).edit().putLong("lastWeek", System.currentTimeMillis()).apply();
+                    if (lw > 0) { Auto.notifyWeek(app, app.getSystemService(NotificationManager.class)); return; } }
                 if (n < 3) return;
                 NotificationManager nm = app.getSystemService(NotificationManager.class);
                 nm.createNotificationChannel(new NotificationChannel("daily", "Recordatorio diario", NotificationManager.IMPORTANCE_DEFAULT));

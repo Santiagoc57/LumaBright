@@ -296,7 +296,13 @@ abstract class Ui extends Activity {
 
     private List<Media.Item> trashing = new ArrayList<>();
     private Runnable afterTrash;
-    void trash(List<Media.Item> items, Runnable after) {
+    void trash(List<Media.Item> items0, Runnable after) {
+        List<Media.Item> items = items0;
+        if (items0.size() > 1) { items = new ArrayList<>(); int kept = 0; for (Media.Item it : items0) if (Auto.important(this, it)) kept++; else items.add(it);
+            if (kept > 0) Toast.makeText(this, "Dejé " + kept + (kept == 1 ? " documento importante" : " documentos importantes") + " (bórralos de a uno si de verdad quieres)", Toast.LENGTH_LONG).show(); }
+        trashNow(items, after);
+    }
+    private void trashNow(List<Media.Item> items, Runnable after) {
         if (items.isEmpty()) { if (after != null) after.run(); return; }
         if (Bin.usable()) { // own trash: no system dialog, can't be wiped by WhatsApp
             Toast.makeText(this, "Moviendo a la papelera…", Toast.LENGTH_SHORT).show();

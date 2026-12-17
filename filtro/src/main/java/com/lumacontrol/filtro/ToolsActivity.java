@@ -47,6 +47,13 @@ public class ToolsActivity extends Ui {
         boolean old = p.getBoolean("oldest", false), daily = p.getBoolean("daily", true), comp = p.getBoolean("compress", true);
         row(g3, "↕", ACC, "Orden", old ? "Más viejas primero" : "Más nuevas primero", () -> { p.edit().putBoolean("oldest", !old).apply(); build(); });
         row(g3, "🎬", 0xffff375f, "Comprimir videos al guardar", comp ? "720p" : "Original", () -> { p.edit().putBoolean("compress", !comp).apply(); build(); });
+        boolean wk = p.getBoolean("weekly", true);
+        row(g3, "⚙", 0xff5b4cf0, "Reglas automáticas", Auto.rules(this).length() + (Auto.rules(this).length() == 1 ? " regla" : " reglas"), () -> Auto.edit(this));
+        row(g3, "🧹", 0xff10a36a, "Limpieza semanal sugerida", wk ? "Encendida" : "Apagada", () -> { p.edit().putBoolean("weekly", !wk).apply(); build(); });
+        row(g3, "🗓", 0xff10a36a, "Ver la limpieza de esta semana", null, () -> POOL.execute(() -> { Object[] w = Auto.week(this);
+            runOnUiThread(() -> { if (w == null) { Toast.makeText(this, "Nada para limpiar de esta semana ✓", Toast.LENGTH_SHORT).show(); return; }
+                @SuppressWarnings("unchecked") List<Media.Item> go = (List<Media.Item>) w[2]; long[] ids = new long[go.size()]; for (int i = 0; i < ids.length; i++) ids[i] = go.get(i).id;
+                startActivity(new Intent(this, AllActivity.class).putExtra("ids", ids).putExtra("title", "Limpieza de la semana").putExtra("selectAll", true)); }); }));
         row(g3, "🔔", 0xffff9f0a, "Aviso cada noche", daily ? "9:00 p. m." : "Apagado", () -> { p.edit().putBoolean("daily", !daily).apply(); Daily.schedule(this); build(); });
 
         col.addView(caption("Google Fotos"));

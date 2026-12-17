@@ -24,7 +24,7 @@ public class AllActivity extends Ui {
     private final Set<String> sel = new HashSet<>(); private Set<String> chats = new HashSet<>(); private Map<String, Integer> conf = new HashMap<>();
     private String filter = "Todas", place = null, order; private EditText search; private long seed = System.nanoTime();
     private boolean searchMode, choosing; private String like, person; private TextView countPill, precBtn; private ImageView sizeBtn, chooseBtn;
-    private List<String> parsed = new ArrayList<>();
+    private List<String> parsed = new ArrayList<>(); private boolean preselected;
     private final Set<String> excl = new LinkedHashSet<>(); private Map<String, Set<String>> people = new LinkedHashMap<>(); private PopupWindow sizePop; private LinearLayout home; private int chooseTaps; private long lastChoose;
     private GridView grid; private TextView title, sub, orderChip, chatChip; private LinearLayout bar, chips, head; private int searchGen; private Set<String> exact = new HashSet<>();
     private final android.os.Handler qh = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -128,7 +128,8 @@ public class AllActivity extends Ui {
     private void pickFilter() {
         LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); android.app.Dialog[] d = new android.app.Dialog[1];
         String[][] groups = {{"Tipo", "Todas", "Fotos", "Videos"}, {"IA", Jobs.F_TRASH, Jobs.F_KEEP, Jobs.F_ASK},
-            {"Contenido", Jobs.F_FACE, Jobs.F_ANIMAL, Jobs.F_CAP, Jobs.F_MEME, Jobs.F_DOC, "Lugares"}, {"Calidad", Jobs.F_DUP, Jobs.F_BLUR, Jobs.F_DARK, Jobs.F_BURN},
+            {"Contenido", Jobs.F_FACE, Jobs.F_ANIMAL, Jobs.F_CAP, Jobs.F_MEME, Jobs.F_CHAIN, Jobs.F_DOC, Jobs.F_IMPORTANT, Jobs.F_EXPIRE, Jobs.F_PRIVATE, "Lugares"},
+            {"Calidad", Jobs.F_DUP, Jobs.F_BURST, Jobs.F_BLUR, Jobs.F_EYES, Jobs.F_DARK, Jobs.F_BURN, Jobs.F_BIGVID},
             {"Tamaño y fecha", "Grandes (+2 MB)", "Último mes", "Más de un año"}};
         for (String[] g : groups) {
             if (trashMode && g[0].equals("IA")) continue;
@@ -233,7 +234,8 @@ public class AllActivity extends Ui {
             List<Media.Item> fl = l; Set<String> fe = ex; Map<String, Integer> fc = cf;
             runOnUiThread(() -> { if (gen != searchGen) return; exact = fe; conf = fc; shown = fl; parsed = fpr;
                 if (sq != null && !"Relevancia".equals(order) && Media.prefs(this).getString("order", "Recientes").equals(order)) { order = "Relevancia"; labels(); }
-                sort(); draw(); });
+                sort(); draw();
+                if (getIntent().getBooleanExtra("selectAll", false) && !preselected && !shown.isEmpty()) { preselected = true; choosing = true; chooseTaps = 2; for (Media.Item it : shown) sel.add(it.key()); redraw(); } });
         }).start();
     }
     private void sort() {
@@ -411,6 +413,8 @@ public class AllActivity extends Ui {
                 act(R.drawable.ln_selected, "Sí era «" + q0 + "»", () -> teach(q0, l, true));
                 act(R.drawable.ln_block, "No era «" + q0 + "»", () -> teach(q0, l, false)); }
             act(R.drawable.ln_share, "Enviar", () -> sendMenu(l));
+            boolean vids = false; for (Media.Item it : l) if (it.video && it.wa()) vids = true;
+            if (vids) act(R.drawable.ln_compress, "Comprimir videos", () -> compress(l));
             if (person != null) act(R.drawable.ln_person_off, "No es " + person, () -> new Thread(() -> { Faces.exclude(this, person, keys(l)); runOnUiThread(() -> { all.removeAll(l); sel.clear(); refresh(); }); }).start());
         }
     }
@@ -419,6 +423,24 @@ public class AllActivity extends Ui {
         ArrayList<Uri> u = new ArrayList<>(); boolean v = false, p = false; for (Media.Item it : l) { u.add(it.uri); if (it.video) v = true; else p = true; }
         Intent i = new Intent(Intent.ACTION_SEND_MULTIPLE).setType(v && p ? "*/*" : v ? "video/*" : "image/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try { startActivity(new Intent(i).setPackage("com.whatsapp")); } catch (Exception e) { startActivity(Intent.createChooser(i, "Compartir")); }
+    }
+    /** Heavy WhatsApp videos → 720p in the same place; the original goes to the trash (30 days). */
+    private void compress(List<Media.Item> l) {
+        if (!Bin.usable()) { Toast.makeText(this, "Hace falta el permiso de archivos (Ajustes)", Toast.LENGTH_LONG).show(); return; }
+        List<Media.Item> v = new ArrayList<>(); for (Media.Item it : l) if (it.video && it.wa()) v.add(it);
+        Toast.makeText(this, "Comprimiendo " + v.size() + (v.size() == 1 ? " video…" : " videos…"), Toast.LENGTH_SHORT).show();
+        new Thread(() -> { long saved = 0; int ok = 0;
+            for (Media.Item it : v) { java.io.File small = Compress.to720(this, it.uri); if (small == null) continue;
+                if (small.length() >= it.size * 0.9) { small.delete(); continue; }
+                java.io.File orig = new java.io.File(android.os.Environment.getExternalStorageDirectory(), it.path + it.name);
+                if (Bin.put(this, Collections.singletonList(it)).isEmpty()) { small.delete(); continue; }
+                try (java.io.InputStream in = new java.io.FileInputStream(small); java.io.OutputStream out = new java.io.FileOutputStream(orig)) { byte[] b = new byte[1 << 16]; int n; while ((n = in.read(b)) > 0) out.write(b, 0, n); }
+                catch (Exception e) { continue; } finally { small.delete(); }
+                orig.setLastModified(it.date); android.media.MediaScannerConnection.scanFile(this, new String[]{orig.getAbsolutePath()}, null, null);
+                saved += it.size - orig.length(); ok++; }
+            long s = saved; int k = ok;
+            runOnUiThread(() -> { Toast.makeText(this, k + " comprimidos · liberaste " + Media.mb(s) + " (originales en la papelera 30 días)", Toast.LENGTH_LONG).show(); sel.clear(); choosing = false; load(); });
+        }).start();
     }
     /** The search learns: these were (or weren't) what I meant. */
     private void teach(String q0, List<Media.Item> l, boolean yes) {

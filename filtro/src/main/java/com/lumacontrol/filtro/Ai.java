@@ -30,7 +30,7 @@ class Ai {
         labeler = ImageLabeling.getClient(new ImageLabelerOptions.Builder().setConfidenceThreshold(0.6f).build());
         text = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
     }
-    private static final String[] CHAIN = {"buenos dias", "buenos días", "buenas noches", "buenas tardes", "bendicion", "bendición", "feliz dia", "feliz día", "feliz lunes", "feliz martes",
+    static final String[] CHAIN = {"buenos dias", "buenos días", "buenas noches", "buenas tardes", "bendicion", "bendición", "feliz dia", "feliz día", "feliz lunes", "feliz martes",
         "feliz miercoles", "feliz miércoles", "feliz jueves", "feliz viernes", "feliz sabado", "feliz sábado", "feliz domingo", "dios te", "dios los", "amen", "amén", "comparte", "reenvia", "reenvía", "jajaja"};
     private static final Set<String> NICE = new HashSet<>(Arrays.asList("Baby", "Child", "Smile", "Selfie", "Team", "Dog", "Cat", "Pet", "Bird", "Flower", "Beach", "Mountain", "Lake",
         "Sky", "Sunset", "Food", "Cake", "Party", "Wedding", "Christmas", "Event", "Bride", "Pool", "Garden", "Snow", "Vacation", "Skyscraper", "Car"));
@@ -151,6 +151,22 @@ class Ai {
     }
     /** Step 1 for one item: ML Kit once (returns false if it could not be read). */
     static boolean analyze(Context c, Media.Item it) { if (analyzed(c, it)) return true; if (extract(c, it) != null) return true; markFail(c, it); return false; }
+    /** Faces with eyes measured («eo» = the most closed face, 0..100; -1 = no clear face). Old photos get it on the next «Analizar». */
+    static boolean needsEyes(Context c, Media.Item it) { JSONObject o = cache(c).optJSONObject(it.key()); return o != null && o.optInt("f") > 0 && !it.video && !o.has("eo"); }
+    private static com.google.mlkit.vision.face.FaceDetector eyesDet;
+    static void eyes(Context c, Media.Item it) {
+        JSONObject o = cache(c).optJSONObject(it.key()); if (o == null) return;
+        synchronized (Ai.class) { if (eyesDet == null) eyesDet = FaceDetection.getClient(new FaceDetectorOptions.Builder().setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
+            .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_ALL).setMinFaceSize(0.15f).build()); }
+        Bitmap b = Media.thumb(c, it, 640); int eo = -1;
+        if (b != null) try {
+            if (b.getConfig() == Bitmap.Config.HARDWARE) { Bitmap sw = b.copy(Bitmap.Config.ARGB_8888, false); b.recycle(); b = sw; }
+            for (com.google.mlkit.vision.face.Face f : Tasks.await(eyesDet.process(InputImage.fromBitmap(b, 0)), 8, TimeUnit.SECONDS)) {
+                Float l = f.getLeftEyeOpenProbability(), r = f.getRightEyeOpenProbability(); if (l == null || r == null) continue;
+                int v = (int) ((l + r) * 50); eo = eo < 0 ? v : Math.min(eo, v); }
+        } catch (Exception ignored) {} finally { if (b != null) b.recycle(); }
+        try { synchronized (Ai.class) { o.put("eo", eo); } } catch (Exception ignored) {}
+    }
     static int faces(Context c, Media.Item it) { JSONObject o = cache(c).optJSONObject(it.key()); return o == null ? 0 : o.optInt("f", 0); }
     /** What the AI thinks with your criteria (no rules / learning). Cached features are re-classified instantly when criteria change. */
     static Verdict raw(Context c, Media.Item it, Set<String> seenHashes) {
@@ -174,7 +190,7 @@ class Ai {
             StringBuilder raw = new StringBuilder(), sp = new StringBuilder();
             for (ImageLabel l : Tasks.await(labeler.process(img), 8, TimeUnit.SECONDS)) { raw.append(l.getText()).append('|'); sp.append(es(l.getText())).append(' '); }
             JSONObject o = new JSONObject().put("f", nFaces).put("t", txt.length() > 600 ? txt.substring(0, 600) : txt).put("L", raw.toString()).put("l", sp.toString()).put("k", ASK).put("w", "");
-            JSONObject prev = cache(c).optJSONObject(it.key()); if (prev != null) for (String k2 : new String[]{"h", "qb", "qm", "qd", "qo", "ck", "cw", "cd"}) if (prev.has(k2)) o.put(k2, prev.get(k2));
+            JSONObject prev = cache(c).optJSONObject(it.key()); if (prev != null) for (String k2 : new String[]{"h", "H", "qb", "qm", "qd", "qo", "eo", "ck", "cw", "cd"}) if (prev.has(k2)) o.put(k2, prev.get(k2));
             if (!it.video) { try { if (!o.has("qb")) measure(o, b); } catch (Exception ignored) {} Similar.from(c, it, b); }
             synchronized (Ai.class) { cache(c).put(it.key(), o); }
             return o;

@@ -113,12 +113,13 @@ class Media {
     }
 
     /** Copies to Pictures/WhatsApp guardadas (Google Photos backs that folder up once you turn it on). */
-    static boolean keep(Context c, Item it) {
+    static boolean keep(Context c, Item it) { return keep(c, it, KEEP_DIR); }
+    static boolean keep(Context c, Item it, String dir) {
         if (!it.wa()) { Learn.record(c, it, Ai.KEEP); return true; } // already in the gallery (and Google Photos): just mark it reviewed
         ContentResolver cr = c.getContentResolver();
         ContentValues v = new ContentValues();
         v.put(MediaStore.MediaColumns.DISPLAY_NAME, it.name);
-        v.put(MediaStore.MediaColumns.RELATIVE_PATH, KEEP_DIR);
+        v.put(MediaStore.MediaColumns.RELATIVE_PATH, dir);
         v.put(MediaStore.MediaColumns.DATE_TAKEN, it.date);
         v.put(MediaStore.MediaColumns.IS_PENDING, 1);
         Uri col = it.video ? MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY) : MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);

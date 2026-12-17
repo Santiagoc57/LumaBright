@@ -172,8 +172,12 @@ public class AnalyzeActivity extends Ui {
     // ---------- what it found ----------
     private static final String[][] FOUND = {{Jobs.F_DUP, "⧉", "copias exactas"}, {Jobs.F_MEME, "🗯", "memes, cadenas, saludos"}, {Jobs.F_CAP, "📱", "capturas de pantalla"},
         {Jobs.F_BLUR, "🌫", "fotos movidas o desenfocadas"}, {Jobs.F_DARK, "🌑", "casi negras"}, {Jobs.F_BURN, "☀️", "casi blancas"},
-        {Jobs.F_DOC, "📄", "recibos y papeles"}, {Jobs.F_FACE, "🙂", "fotos con gente"}};
-    private static final int[] FCOL = {0xff10a36a, 0xffe0479e, 0xffe8365d, 0xff2a7bff, 0xff3a3a46, 0xffff7a1a, 0xff5b4cf0, 0xffaf52de};
+        {Jobs.F_DOC, "📄", "recibos y papeles"}, {Jobs.F_FACE, "🙂", "fotos con gente"},
+        {Jobs.F_CHAIN, "🌸", "buenos días, flores, bendiciones"}, {Jobs.F_EXPIRE, "⌛", "códigos, boletos, pagos de hace +30 días"}, {Jobs.F_IMPORTANT, "🪪", "cédula, facturas, recibos · protegidos"},
+        {Jobs.F_EYES, "😑", "alguien con los ojos cerrados"}, {Jobs.F_BURST, "📸", "casi iguales: ya elegí la mejor"}, {Jobs.F_BIGVID, "🎬", "videos de +16 MB: se pueden comprimir"},
+        {Jobs.F_PRIVATE, "🔒", "parecen privadas: pásalas a la bóveda"}};
+    private static final int[] FCOL = {0xff10a36a, 0xffe0479e, 0xffe8365d, 0xff2a7bff, 0xff3a3a46, 0xffff7a1a, 0xff5b4cf0, 0xffaf52de,
+        0xffe0479e, 0xffff7a1a, 0xff2a7bff, 0xff5b4cf0, 0xff10a36a, 0xffff375f, 0xff3a3a46};
     private void found() { foundTiles(this, col, st, false); }
     /** «Lo que encontré» tiles (also on the home screen, with «Todas» first). */
     static void foundTiles(Ui a, LinearLayout col, Jobs.Stats st, boolean withAll) {
@@ -230,6 +234,10 @@ public class AnalyzeActivity extends Ui {
         tip(t, Jobs.F_DARK, "%d fotos casi negras (%s)", "Suelen ser tomas accidentales.");
         tip(t, Jobs.F_BURN, "%d fotos casi blancas (%s)", "Quemadas o tomadas contra la luz.");
         tip(t, Jobs.F_CAP, "%d capturas de pantalla (%s)", "Muchas ya no sirven.");
+        tip(t, Jobs.F_EXPIRE, "%d capturas que ya caducaron (%s)", "Códigos, boletos y comprobantes de hace más de un mes.");
+        tip(t, Jobs.F_BURST, "%d fotos de ráfaga sobran (%s)", "De cada grupo de casi iguales ya dejé afuera la mejor.");
+        tip(t, Jobs.F_BIGVID, "%d videos pesados (%s)", "Elígelos y toca Comprimir: quedan en 720p y el original va a la papelera.");
+        tip(t, Jobs.F_PRIVATE, "%d fotos parecen privadas (%s)", "Revísalas y pásalas a la bóveda con candado.");
         if (t.isEmpty()) return;
         t.sort((a, b) -> Long.compare((long) b[3], (long) a[3]));
         col.addView(caption("Recomendaciones"));

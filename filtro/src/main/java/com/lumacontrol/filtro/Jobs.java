@@ -30,7 +30,7 @@ class Jobs {
         if (j == MEANING) return Meaning.has(c, it);
         if (j == HQ) return Meaning.hasHQ(c, it);
         if (j == FACES) return Faces.has(c, it);
-        return Ai.analyzed(c, it) && Ai.hasHash(c, it) && (it.video || (Similar.has(c, it) && Ai.hasQuality(c, it)));
+        return Ai.analyzed(c, it) && Ai.hasHash(c, it) && (it.video || (Similar.has(c, it) && Ai.hasQuality(c, it) && !Ai.needsEyes(c, it)));
     }
     static boolean isFailed(Context c, int j, Media.Item it) { return j == BASIC ? Ai.failed(c, it) : j == MEANING && Meaning.failed(c, it); }
     /** One pass per photo: ML Kit + quality + visual fingerprint from the same picture, then the exact fingerprint. */
@@ -40,7 +40,7 @@ class Jobs {
         if (j == FACES) { if (!Ai.analyzed(c, it)) Ai.analyze(c, it); return Faces.add(c, it); }
         boolean ok = Ai.analyze(c, it);
         Ai.dupHash(c, it);
-        if (!it.video) { if (!Similar.has(c, it)) Similar.hash(c, it); if (!Ai.hasQuality(c, it)) Ai.quality(c, it); }
+        if (!it.video) { if (!Similar.has(c, it)) Similar.hash(c, it); if (!Ai.hasQuality(c, it)) Ai.quality(c, it); if (Ai.needsEyes(c, it)) Ai.eyes(c, it); }
         return ok;
     }
     private static void save(Context c, int j) { if (j != MEANING) { Ai.save(c); Similar.save(c); } }
@@ -94,7 +94,8 @@ class Jobs {
                     }
                 }
             } catch (Throwable e) { Meaning.error = NAME[j] + ": " + e.getMessage(); }
-            finally { save(c, j); if (j == MEANING) Meaning.indexing = false; running = -1; finishedAt = System.currentTimeMillis(); }
+            finally { save(c, j); if (j == MEANING) Meaning.indexing = false; running = -1; finishedAt = System.currentTimeMillis();
+                boolean last; synchronized (Jobs.class) { last = queue.isEmpty(); } if (last) try { Auto.applyRules(c, nm); } catch (Throwable ignored) {} }
         }
     }
 
@@ -105,7 +106,8 @@ class Jobs {
         void add(String k, Media.Item it) { found.computeIfAbsent(k, x -> new ArrayList<>()).add(it); bytes.merge(k, it.size, Long::sum); }
     }
     static final String F_CAP = "Capturas", F_MEME = "Memes y cadenas", F_DUP = "Duplicados", F_DOC = "Documentos", F_FACE = "Con personas", F_BLUR = "Borrosas", F_DARK = "Oscuras", F_BURN = "Quemadas";
-    static final String F_ANIMAL = "Animales";
+    static final String F_ANIMAL = "Animales", F_EYES = "Ojos cerrados", F_CHAIN = "Cadenas y saludos", F_EXPIRE = "Capturas que caducan", F_IMPORTANT = "Documentos importantes",
+        F_BURST = "Ráfagas: sobran", F_BIGVID = "Videos pesados", F_PRIVATE = "Para la bóveda";
     private static final Set<String> ANIMALS = new HashSet<>(Arrays.asList("Dog", "Cat", "Pet", "Bird", "Horse", "Bear", "Butterfly", "Insect", "Fish", "Cattle", "Duck", "Penguin", "Turtle", "Shetland sheepdog", "Bull", "Lizard", "Bee"));
     static final String F_KEEP = "IA: guardar", F_TRASH = "IA: basura", F_ASK = "IA: dudosas";
     /** Categories of one item (for «Lo que encontré» and the filters of the main view). dupExtra = copies after the first. */
@@ -118,6 +120,7 @@ class Jobs {
         if (w.startsWith("Meme") || w.startsWith("Cadena")) t.add(F_MEME);
         if (w.startsWith("Documento")) t.add(F_DOC);
         if (o.optInt("f") > 0) t.add(F_FACE);
+        Auto.tags(c, it, o, cap, t);
         for (String l : o.optString("L").split("\\|")) if (ANIMALS.contains(l)) { t.add(F_ANIMAL); break; }
         if (o.has("qb") && o.optInt("qb") >= 0 && !cap && o.optString("t").length() < 40) {
             if (o.optInt("qb") < 40 && o.optInt("qm") > 30) t.add(F_BLUR);
@@ -158,7 +161,7 @@ class Jobs {
     }
     static Stats stats(Context c) {
         Stats s = new Stats(); List<Media.Item> l = Media.pending(c, false); s.items = l.size();
-        Set<String> dup = dupExtras(c, l);
+        Set<String> dup = dupExtras(c, l); Auto.compute(c, l);
         for (Media.Item it : l) {
             for (int j = 0; j < N; j++) { if (!applies(j, it)) continue; s.all[j]++; if (isDone(c, j, it)) s.ok[j]++; else if (isFailed(c, j, it)) s.fail[j]++; else s.left[j]++; }
             for (String t : tags(c, it, dup)) s.add(t, it);
