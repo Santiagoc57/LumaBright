@@ -24,7 +24,7 @@ class Find {
     private static final String[] MONTHS = {"enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"};
     private static final Set<String> STOP = new HashSet<>(Arrays.asList("de", "del", "en", "la", "el", "los", "las", "con", "y", "a", "mis", "mi", "fotos", "foto", "que", "por", "un", "una"));
 
-    private static final Pattern NOT = Pattern.compile("(?iu)(^|[\\s,]+)(?:(?:pero\\s+|y\\s+)?(?:sin|excepto|menos)|(?:pero|y)\\s+(?:que\\s+)?no(?:\\s+(?:haya|tenga|salga|sea|con))?|,\\s*no)\\s+"), MINUS = Pattern.compile("(^|\\s)-(\\p{L}[\\p{L}\\p{N}]*)");
+    private static final Pattern NOT = Pattern.compile("(?iu)(?:(?:^|[\\s,]+)(?:(?:pero\\s+|y\\s+)?(?:sin|excepto|menos)|(?:pero|y)\\s+(?:que\\s+)?no(?:\\s+(?:haya|tenga|salga|sea|con))?)|\\s*,\\s*no)\\s+"), MINUS = Pattern.compile("(^|\\s)-(\\p{L}[\\p{L}\\p{N}]*)");
     /** «gatos sin carro y perro», «gatos pero no carro», «gatos -carro» → returns «gatos»; what you don't want goes to no. */
     static String split(String q, List<String> no) {
         Matcher m = MINUS.matcher(q); StringBuffer b = new StringBuffer(); while (m.find()) { no.add(m.group(2)); m.appendReplacement(b, " "); } m.appendTail(b); String s = b.toString().trim();
