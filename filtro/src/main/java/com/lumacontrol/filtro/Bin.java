@@ -37,6 +37,15 @@ class Bin {
         if (!scan.isEmpty()) MediaScannerConnection.scanFile(c, scan.toArray(new String[0]), null, null); // drops the gallery entries
         return ok;
     }
+    /** Same trash for documents, audios, stickers… Returns those moved. */
+    static List<File> putFiles(Context c, List<File> fs) {
+        String sd = Environment.getExternalStorageDirectory().getPath() + "/"; Map<Media.Item, File> m = new IdentityHashMap<>(); List<Media.Item> l = new ArrayList<>();
+        for (File f : fs) { if (!f.getPath().startsWith(sd)) continue; Media.Item it = new Media.Item(); it.name = f.getName(); it.path = f.getParent().substring(sd.length() - 1).substring(1) + "/"; it.id = (f.getPath().hashCode() & 0xffffffffL) | 1L << 40;
+            it.size = f.length(); it.date = f.lastModified(); it.video = FilesActivity.type(it.name).equals("Videos"); m.put(it, f); l.add(it); }
+        List<File> ok = new ArrayList<>(); for (Media.Item it : put(c, l)) ok.add(m.get(it)); return ok;
+    }
+    /** Name it had before the trash (keys are time_id_name). */
+    static String original(String key) { return key.replaceFirst("^\\d+_-?\\d+_", ""); }
     static List<Media.Item> list() {
         JSONObject idx = read(); List<Media.Item> out = new ArrayList<>(); boolean dirty = false;
         for (Iterator<String> k = idx.keys(); k.hasNext(); ) {

@@ -27,7 +27,10 @@ public class DupFilesActivity extends Ui {
 
     static List<File> everything() {
         List<File> l = new ArrayList<>(); for (String[] c : OtherActivity.CATS) l.addAll(OtherActivity.files(new File(OtherActivity.ROOT + c[0])));
-        File sd = Environment.getExternalStorageDirectory(); for (String d : new String[]{"Download", "Documents", "Music", "Audio"}) l.addAll(OtherActivity.files(new File(sd, d)));
+        l.addAll(downloads()); return l;
+    }
+    static List<File> downloads() {
+        List<File> l = new ArrayList<>(); File sd = Environment.getExternalStorageDirectory(); for (String d : new String[]{"Download", "Documents", "Music", "Audio"}) l.addAll(OtherActivity.files(new File(sd, d)));
         return l;
     }
     /** Groups of files with exactly the same content, oldest first inside each. Only reads files whose size repeats. */
@@ -87,18 +90,18 @@ public class DupFilesActivity extends Ui {
     }
     private void confirm() {
         int lost = 0; for (List<File> g : groups) if (sel.containsAll(g)) lost++;
-        new AlertDialog.Builder(this).setTitle("¿Borrar " + sel.size() + " para siempre?")
-            .setMessage("No pasan por la papelera." + (lost > 0 ? "\n\n⚠ De " + lost + (lost == 1 ? " archivo" : " archivos") + " elegiste todas las copias: no quedará ninguna." : "\nDe cada archivo queda al menos una copia."))
-            .setPositiveButton("Borrar", (d, w) -> delete()).setNegativeButton("Cancelar", null).show();
+        new AlertDialog.Builder(this).setTitle("¿Mandar " + sel.size() + " a la papelera?")
+            .setMessage("Se pueden restaurar durante 30 días." + (lost > 0 ? "\n\n⚠ De " + lost + (lost == 1 ? " archivo" : " archivos") + " elegiste todas las copias: no quedará ninguna." : "\nDe cada archivo queda al menos una copia."))
+            .setPositiveButton("A la papelera", (d, w) -> delete()).setNegativeButton("Cancelar", null).show();
     }
     private void delete() {
-        Set<File> go = new HashSet<>(sel); List<List<File>> gs = groups; groups = null; status = "Borrando…"; build();
-        new Thread(() -> { long fr = 0; int n = 0, skip = 0; List<String> gone = new ArrayList<>();
+        Set<File> go = new HashSet<>(sel); List<List<File>> gs = groups; groups = null; status = "Moviendo a la papelera…"; build();
+        new Thread(() -> { int skip = 0; List<File> move = new ArrayList<>(); Map<File, Long> size = new HashMap<>();
             for (List<File> g : gs) { boolean all = go.containsAll(g), safe = all; // the copy that stays must still be there
                 for (File f : g) if (!go.contains(f) && f.exists()) safe = true;
-                for (File f : g) { if (!go.contains(f)) continue; if (!safe) { skip++; continue; } long z = f.length(); if (f.delete()) { fr += z; n++; gone.add(f.getAbsolutePath()); } } }
-            if (!gone.isEmpty()) android.media.MediaScannerConnection.scanFile(this, gone.toArray(new String[0]), null, null);
+                for (File f : g) { if (!go.contains(f)) continue; if (!safe) { skip++; continue; } move.add(f); size.put(f, f.length()); } }
+            List<File> gone = Bin.putFiles(this, move); long fr = 0; for (File f : gone) fr += size.get(f); int n = gone.size(); skip += move.size() - n;
             android.content.SharedPreferences p = Media.prefs(this); p.edit().putLong("freed", p.getLong("freed", 0) + fr).apply(); long b = fr; int k = n, s = skip;
-            runOnUiThread(() -> { Toast.makeText(this, k + " borrados · " + Media.mb(b) + (s > 0 ? " · " + s + " sin tocar" : ""), Toast.LENGTH_LONG).show(); if (stop) return; status = "Buscando archivos repetidos…"; build(); scan(); }); }).start();
+            runOnUiThread(() -> { Toast.makeText(this, k + " a la papelera · " + Media.mb(b) + (s > 0 ? " · " + s + " sin tocar" : ""), Toast.LENGTH_LONG).show(); if (stop) return; status = "Buscando archivos repetidos…"; build(); scan(); }); }).start();
     }
 }
