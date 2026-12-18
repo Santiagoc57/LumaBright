@@ -39,7 +39,7 @@ public class AllActivity extends Ui {
         order = ids != null ? "Relevancia" : Media.prefs(this).getString("order", "Recientes");
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(BG);
         head = new LinearLayout(this); head.setOrientation(LinearLayout.VERTICAL); head.setPadding(dp(16), dp(50), dp(16), dp(8));
-        searchMode = getIntent().getBooleanExtra("search", false); if (searchMode) order = "Recientes"; like = getIntent().getStringExtra("like"); person = getIntent().getStringExtra("person");
+        searchMode = getIntent().getBooleanExtra("search", false); if (searchMode) order = "Recientes"; like = getIntent().getStringExtra("like"); if (like != null) order = "Relevancia"; person = getIntent().getStringExtra("person");
         from = getIntent().getLongExtra("from", 0); to = getIntent().getLongExtra("to", Long.MAX_VALUE);
         String t0 = trashMode ? "Papelera" : like != null ? "Parecidas" : searchMode ? "Buscar" : getIntent().hasExtra("title") ? getIntent().getStringExtra("title") : want.isEmpty() ? "Buscar" : filter;
         // Row 1: title · icon buttons
@@ -118,6 +118,7 @@ public class AllActivity extends Ui {
         if (chips == null) return; chips.removeAllViews();
         addMenu(R.drawable.ln_sort, order, false, this::pickOrder);
         addMenu(R.drawable.ln_chat, chats.isEmpty() ? "Chats" : chats.size() == 1 ? chats.iterator().next() : chats.size() + " chats", !chats.isEmpty(), this::pickChats);
+        if (like != null) addMenu(R.drawable.ln_target, Find.LEVELS[Find.precision(this)], false, this::pickPrecision);
         int k = want.size() + excl.size() + noWords.size();
         addMenu(R.drawable.ln_tune, k == 0 ? "Filtros" : "Filtros · " + k, k > 0, this::pickFilter);
         // every active filter in plain words; a tap removes it
@@ -188,7 +189,7 @@ public class AllActivity extends Ui {
         }
     }
     private void pickOrder() {
-        List<String> o = new ArrayList<>(Arrays.asList(ORDERS)); if (!searching() && ids == null) o.remove("Relevancia");
+        List<String> o = new ArrayList<>(Arrays.asList(ORDERS)); if (!searching() && ids == null && like == null) o.remove("Relevancia");
         new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Ordenar")
             .setSingleChoiceItems(o.toArray(new String[0]), o.indexOf(order), (d, w) -> { order = o.get(w); seed = System.nanoTime(); if (!"Relevancia".equals(order)) Media.prefs(this).edit().putString("order", order).apply(); labels(); d.dismiss(); refresh(); }).show();
     }
@@ -221,11 +222,17 @@ public class AllActivity extends Ui {
         if (searchMode && !searching() && like == null && "Relevancia".equals(order)) order = "Recientes"; // empty Buscar: the newest first
         if (like != null) {
             int gen = ++searchGen; List<Media.Item> b0 = base;
-            new Thread(() -> { float[] v = Meaning.vec(this, like); List<Media.Item> o = new ArrayList<>(); Map<String, Integer> cf = new HashMap<>(); narrow(every, b0, hide, only);
-                if (v != null) { Map<String, Float> m = Meaning.scores(this, b0, v); float cut = new float[]{0.86f, 0.78f, 0.70f}[Find.precision(this)];
-                    for (Media.Item it : b0) { Float x = m.get(it.key()); if (x != null && x >= cut && !it.key().equals(like)) { o.add(it); cf.put(it.key(), x >= 0.9f ? 3 : x >= 0.82f ? 2 : 1); } }
-                    o.sort((p, q) -> Float.compare(m.get(q.key()), m.get(p.key()))); }
-                runOnUiThread(() -> { if (gen != searchGen) return; conf = cf; exact = new HashSet<>(); shown = o; order = "Relevancia"; labels(); draw(); }); }).start();
+            new Thread(() -> { List<String> ex = Arrays.asList(like.split("\n")); List<float[]> vs = likeVecs(ex, every); List<Media.Item> o = new ArrayList<>(); Map<String, Integer> cf = new HashMap<>(); narrow(every, b0, hide, only);
+                if (!vs.isEmpty()) { Map<String, Float> m = new HashMap<>(); // several examples: the closest one counts
+                    for (float[] v : vs) for (Map.Entry<String, Float> e : Meaning.scores(this, b0, v).entrySet()) m.merge(e.getKey(), e.getValue(), Math::max);
+                    // measured on 23 000 real photos: two unrelated ones sit at 0.66, only 1 in 100 pairs goes over 0.785
+                    float cut = new float[]{0.86f, 0.79f, 0.75f}[Find.precision(this)];
+                    List<Media.Item> near = new ArrayList<>(); for (Media.Item it : b0) if (m.containsKey(it.key()) && !ex.contains(it.key())) near.add(it);
+                    near.sort((p, q) -> Float.compare(m.get(q.key()), m.get(p.key())));
+                    for (Media.Item it : near) { float x = m.get(it.key()); if (x < cut) break; o.add(it); cf.put(it.key(), x >= 0.9f ? 3 : x >= 0.82f ? 2 : 1); } }
+                int found = o.size(); List<Media.Item> mine = new ArrayList<>(); for (Media.Item it : every) if (ex.contains(it.key())) mine.add(it); o.addAll(0, mine); // yours first, to compare
+                String say = vs.isEmpty() ? "Todavía no entiendo esta foto: termina «Entender» en Analizar" : found == 0 ? "Ninguna parecida por revisar. Prueba la precisión «Amplia»" : n(found) + (found == 1 ? " parecida" : " parecidas") + (mine.isEmpty() || !"Relevancia".equals(order) ? " por revisar" : mine.size() > 1 ? " · las primeras " + mine.size() + " son las tuyas" : " · la primera es la tuya");
+                runOnUiThread(() -> { if (gen != searchGen) return; conf = cf; exact = new HashSet<>(); shown = o; likeSay = say; labels(); sort(); draw(); }); }).start();
             return;
         }
         String sq = yes.length() > 1 ? yes : null;
@@ -244,6 +251,15 @@ public class AllActivity extends Ui {
                 sort(); draw();
                 if (getIntent().getBooleanExtra("selectAll", false) && !preselected && !shown.isEmpty()) { preselected = true; choosing = true; chooseTaps = 2; for (Media.Item it : shown) sel.add(it.key()); redraw(); } });
         }).start();
+    }
+    private String likeSay = "";
+    /** Meaning of the example photos; the ones not read yet are read now. */
+    private List<float[]> likeVecs(List<String> keys, List<Media.Item> l) {
+        List<float[]> o = new ArrayList<>();
+        for (String k : keys) { float[] v = Meaning.vec(this, k);
+            if (v == null && Meaning.ready(this)) for (Media.Item it : l) if (it.key().equals(k)) { try { v = Meaning.image(this, it); } catch (Throwable ignored) {} break; }
+            if (v != null) o.add(v); }
+        return o;
     }
     /** Takes out of l what the words and places hide, and keeps only the places you asked for. Off the main thread. */
     private void narrow(List<Media.Item> every, List<Media.Item> l, List<String> hide, List<String> only) {
@@ -322,7 +338,7 @@ public class AllActivity extends Ui {
     private int size; private BaseAdapter adapter;
     private void draw() {
         long bytes = 0; for (Media.Item it : shown) bytes += it.size;
-        countPill.setText(n(shown.size()) + (shown.size() == 1 ? " elemento" : " elementos") + " · " + Media.mb(bytes) + (trashMode ? " · se borran solas a los 30 días" : "")
+        if (like != null) countPill.setText(likeSay); else countPill.setText(n(shown.size()) + (shown.size() == 1 ? " elemento" : " elementos") + " · " + Media.mb(bytes) + (trashMode ? " · se borran solas a los 30 días" : "")
             + (searching() && !parsed.isEmpty() ? "\nEntendí: " + String.join("  ", parsed) : ""));
         if (applyBtn != null) applyBtn.setText(shown.isEmpty() ? "No queda ninguna" : "Ver " + n(shown.size()));
         int n = cols(); size = cellSize(n, 12);
@@ -337,7 +353,7 @@ public class AllActivity extends Ui {
                 c.setOnLongClickListener(v -> { startDrag(i); return true; });
                 if (exact.contains(it.key())) exactBadge(c);
                 Integer cf = conf.get(it.key());
-                if (cf != null && searching() && !exact.contains(it.key())) { TextView t = text(cf == 3 ? "●●●" : cf == 2 ? "●●" : "●", 8, 0xffffffff, true); t.setPadding(dp(5), dp(2), dp(5), dp(2)); t.setBackground(round(0x99000000, 99));
+                if (cf != null && (searching() || like != null) && !exact.contains(it.key())) { TextView t = text(cf == 3 ? "●●●" : cf == 2 ? "●●" : "●", 8, 0xffffffff, true); t.setPadding(dp(5), dp(2), dp(5), dp(2)); t.setBackground(round(0x99000000, 99));
                     FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START); l.setMargins(dp(5), 0, 0, dp(5)); c.addView(t, l); }
                 String was = it.binKey == null ? null : Bin.original(it.binKey), ty = was == null ? "" : FilesActivity.type(was);
                 if (was != null && !ty.equals("Imágenes") && !ty.equals("Videos")) { TextView t = text(FilesActivity.glyph(was) + "\n" + was, 11, FG, true); t.setGravity(Gravity.CENTER); t.setMaxLines(4); t.setPadding(dp(8), dp(4), dp(8), dp(4)); c.addView(t, 1, new FrameLayout.LayoutParams(-1, -1)); }
@@ -417,6 +433,8 @@ public class AllActivity extends Ui {
                 runOnUiThread(() -> { Toast.makeText(this, done.size() + " cifradas en la bóveda. Ahora borra los originales de WhatsApp.", Toast.LENGTH_LONG).show();
                     purge(done, () -> { Media.markDone(this, done, true); sel.clear(); load(); }); });
             }).start()));
+            act(R.drawable.ln_similar, "Buscar parecidas", () -> similarTo(l));
+            if (l.size() == 1) act(R.drawable.ln_upto, "Elegir desde el principio hasta aquí", () -> { String last = l.get(0).key(); for (Media.Item it : shown) { sel.add(it.key()); if (it.key().equals(last)) break; } choosing = true; redraw(); });
             act(R.drawable.ln_person, "Es una persona o mascota", () -> pickPerson(l, () -> { sel.clear(); choosing = false; load(); }));
             String q0 = searching() ? Find.split(search.getText().toString().trim(), new ArrayList<>()) : ""; if (q0.length() > 1) {
                 act(R.drawable.ln_selected, "Sí era «" + q0 + "»", () -> teach(q0, l, true));

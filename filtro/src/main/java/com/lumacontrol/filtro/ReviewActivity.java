@@ -184,6 +184,14 @@ public class ReviewActivity extends Ui {
             }
         });
     }
+    /** Back from «Buscar parecidas»: what you already sent to the trash or kept there doesn't come up again. */
+    @Override protected void onRestart() {
+        super.onRestart(); if (items == null || items.isEmpty() || idx >= items.size()) return;
+        new Thread(() -> { Set<String> left = new HashSet<>(); for (Media.Item it : Media.pending(this, false)) left.add(it.key());
+            runOnUiThread(() -> { if (isFinishing() || idx >= items.size()) return; List<Media.Item> rest = new ArrayList<>(); for (Media.Item it : items.subList(idx, items.size())) if (left.contains(it.key())) rest.add(it);
+                toTrash.removeIf(it -> it.path != null && !new java.io.File(android.os.Environment.getExternalStorageDirectory(), it.path + it.name).exists());
+                if (rest.size() == items.size() - idx) return; List<Media.Item> now = new ArrayList<>(items.subList(0, idx)); now.addAll(rest); items = now; show(); }); }).start();
+    }
     private void openItem() {
         if (idx >= items.size()) return;
         Media.Item it = items.get(idx);

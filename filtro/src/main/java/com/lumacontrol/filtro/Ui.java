@@ -144,7 +144,7 @@ abstract class Ui extends Activity {
         t.setElevation(dp(14)); t.setContentDescription("Compartir en WhatsApp"); press(t, r); return t;
     }
     void openViewer(Media.Item it) {
-        startActivity(new Intent(this, ViewerActivity.class).putExtra("uri", it.uri.toString()).putExtra("video", it.video).putExtra("chat", it.chat));
+        startActivity(new Intent(this, ViewerActivity.class).putExtra("uri", it.uri.toString()).putExtra("video", it.video).putExtra("chat", it.chat).putExtra("key", it.binKey == null ? it.key() : null));
     }
 
     // ---------- thumbnails, cells, hold-to-peek ----------
@@ -201,7 +201,7 @@ abstract class Ui extends Activity {
         if (v != null) { TextView h = text("✨ " + v.why, 15, v.kind == Ai.KEEP ? GREEN : v.kind == Ai.TRASH ? RED : FG, true); h.setPadding(dp(18), 0, dp(18), dp(14)); card.addView(h); }
         if (!it.video && Meaning.vec(this, it.key()) != null) {
             TextView like = text("🔍  Buscar parecidas", 16, ACC, true); like.setGravity(Gravity.CENTER); like.setPadding(0, dp(14), 0, dp(14)); like.setBackgroundColor(ACC2);
-            like.setOnClickListener(x -> { unpeek(); startActivity(new Intent(this, SearchActivity.class).putExtra("like", it.key())); });
+            like.setOnClickListener(x -> { unpeek(); similarTo(Collections.singletonList(it)); });
             card.addView(like, new LinearLayout.LayoutParams(-1, -2));
         }
         ov.setOnClickListener(x -> unpeek()); card.setOnClickListener(x -> {});
@@ -211,6 +211,11 @@ abstract class Ui extends Activity {
         ov.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
         peekView = ov; peekSticky = false;
         POOL.execute(() -> { android.graphics.Bitmap b = Media.thumb(this, it, 1280); if (b != null) runOnUiThread(() -> iv.setImageBitmap(b)); });
+    }
+    /** «Buscar parecidas» from one photo or several (up to 20 examples). */
+    void similarTo(List<Media.Item> l) {
+        StringBuilder s = new StringBuilder(); for (int i = 0; i < Math.min(20, l.size()); i++) s.append(i == 0 ? "" : "\n").append(l.get(i).key());
+        startActivity(new Intent(this, AllActivity.class).putExtra("like", s.toString()));
     }
     @Override public void onBackPressed() { if (peekView != null) unpeek(); else super.onBackPressed(); }
     /** «Aa» badge: the words appear written in the photo / its description. */

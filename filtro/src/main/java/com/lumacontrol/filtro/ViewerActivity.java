@@ -83,6 +83,9 @@ public class ViewerActivity extends Ui {
             act(bottom, R.drawable.ln_open, "Abrir en la galería", () -> { Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(shareable(uri), video ? "video/*" : "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 try { startActivity(i); } catch (Exception e) { Toast.makeText(this, "No hay app para abrirla", Toast.LENGTH_SHORT).show(); } });
             Media.Item it0 = cur();
+            if (it0 != null && it0.binKey == null) act(bottom, R.drawable.ln_similar, "Buscar parecidas", () -> similarTo(Collections.singletonList(it0)));
+            String key0 = it0 == null && !secure ? getIntent().getStringExtra("key") : null; // opened from «Una por una»
+            if (key0 != null) act(bottom, R.drawable.ln_similar, "Buscar parecidas", () -> startActivity(new Intent(this, AllActivity.class).putExtra("like", key0)));
             act(bottom, R.drawable.ln_share, "Enviar", () -> { if (it0 != null) sendMenu(Collections.singletonList(it0)); else { Intent i = new Intent(Intent.ACTION_SEND).setType(video ? "video/*" : "image/*").putExtra(Intent.EXTRA_STREAM, shareable(uri)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); startActivity(Intent.createChooser(i, "Enviar")); } });
         }
     }
