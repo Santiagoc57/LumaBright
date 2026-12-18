@@ -29,7 +29,7 @@ public class MainActivity extends Ui {
         Daily.schedule(this); MeaningJob.schedule(this);
         Media.prefs(this).edit().remove("apiKey").remove("cloud").remove("cloudAll").remove("batches").apply(); // OpenAI removed: forget the key
     }
-    @Override protected void onResume() { super.onResume(); build(); pickChats(); Meaning.warm(this); }
+    @Override protected void onResume() { super.onResume(); build(); pickChats(); if (Media.prefs(this).getInt("rulesReady", 0) > 0 && !Jobs.busy()) Auto.confirm(this, false); Meaning.warm(this); }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); }
     /** After ExportService read your WhatsApp chat list: choose which ones to export. */
     private void pickChats() {
@@ -99,6 +99,12 @@ public class MainActivity extends Ui {
         sparkle(hero, Gravity.TOP | Gravity.END, 8, 54, 15); sparkle(hero, Gravity.BOTTOM | Gravity.START, 14, 10, 14); sparkle(hero, Gravity.BOTTOM | Gravity.END, 100, 18, 11);
         press(hero, () -> startActivity(new Intent(this, AnalyzeActivity.class)));
         col.addView(hero, lp(-1, -2, 22));
+
+        // Limpieza rápida
+        LinearLayout qc = new LinearLayout(this); qc.setGravity(Gravity.CENTER_VERTICAL); qc.setPadding(dp(16), dp(14), dp(14), dp(14)); qc.setBackground(round(CARD, 24)); qc.setElevation(dp(1));
+        qc.addView(iconBox(R.drawable.ln_similar, 0xffb06cff, 0xffff7a9c, 42, 11)); LinearLayout qt = new LinearLayout(this); qt.setOrientation(LinearLayout.VERTICAL); qt.setPadding(dp(14), 0, dp(8), 0);
+        qt.addView(display("Limpieza rápida", 17, FG, 800)); qt.addView(text("Montones ya armados: borra, guarda o mira cada uno", 12.5f, MUTED, false), lp(-2, -2, 3)); qc.addView(qt, new LinearLayout.LayoutParams(0, -2, 1)); qc.addView(text("›", 22, MUTED, false));
+        press(qc, () -> startActivity(new Intent(this, QuickActivity.class))); col.addView(qc, lp(-1, -2, 14));
 
         // Stats + album scope
         HorizontalScrollView hs = new HorizontalScrollView(this); hs.setHorizontalScrollBarEnabled(false); hs.setClipToPadding(false);

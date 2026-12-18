@@ -9,7 +9,7 @@ import java.util.*;
 
 /** «Buscar más»: candidates for one person or pet, closest first. Tap = Sí es (green), again = No es (red), again = no sé. «Listo» teaches it. */
 public class MatchActivity extends Ui {
-    private String person, pet, name; private LinearLayout col, bar; private final Map<String, Integer> mark = new HashMap<>(); // 1 sí, 2 no
+    private boolean told; private String person, pet, name; private LinearLayout col, bar; private final Map<String, Integer> mark = new HashMap<>(); // 1 sí, 2 no
     private final List<String> keys = new ArrayList<>(); private final Map<String, Faces.Face> faces = new HashMap<>(); private Map<String, Media.Item> byKey = new HashMap<>();
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -75,7 +75,7 @@ public class MatchActivity extends Ui {
         new Thread(() -> {
             if (person != null) { if (!y.isEmpty()) Faces.assign(this, person, y); if (!n.isEmpty()) Faces.exclude(this, person, n); }
             else { if (!y.isEmpty()) Find.addPet(this, pet, y); if (!n.isEmpty()) Find.teach(this, pet, n, false); }
-            runOnUiThread(() -> { Toast.makeText(this, (yes > 0 ? yes + " sumadas a " + name : "") + (yes > 0 && no > 0 ? " · " : "") + (no > 0 ? no + " descartadas" : "") + " · buscando más…", Toast.LENGTH_SHORT).show(); load(); });
+            runOnUiThread(() -> { Toast.makeText(this, (yes > 0 ? yes + " sumadas a " + name : "") + (yes > 0 && no > 0 ? " · " : "") + (no > 0 ? no + " descartadas" : "") + " · buscando más…", Toast.LENGTH_SHORT).show(); load(); if (yes > 0 && !told) { told = true; Auto.explain(this, (person != null ? "👤 " : "🐾 ") + name); } });
         }).start();
     }
 }

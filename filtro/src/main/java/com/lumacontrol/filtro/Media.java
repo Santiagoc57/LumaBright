@@ -147,7 +147,9 @@ class Media {
         if (dst == null) return false;
         File small = it.video && prefs(c).getBoolean("compress", true) && it.size > 8_000_000 ? Compress.to720(c, it.uri) : null;
         try (InputStream in = small != null ? new FileInputStream(small) : cr.openInputStream(it.uri); OutputStream out = cr.openOutputStream(dst)) {
-            byte[] b = new byte[64 * 1024]; int n; while ((n = in.read(b)) > 0) out.write(b, 0, n);
+            byte[] b = new byte[64 * 1024]; int n; long sum = 0; while ((n = in.read(b)) > 0) { out.write(b, 0, n); sum += n; }
+            long full = small != null ? small.length() : new File(Environment.getExternalStorageDirectory(), it.path + it.name).length();
+            if (sum == 0 || (full > 0 && sum != full)) throw new IOException("incomplete copy");
         } catch (Exception e) { cr.delete(dst, null, null); return false; }
         finally { if (small != null) small.delete(); }
         v.clear(); v.put(MediaStore.MediaColumns.IS_PENDING, 0); cr.update(dst, v, null, null);

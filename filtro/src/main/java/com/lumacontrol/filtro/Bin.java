@@ -20,18 +20,22 @@ class Bin {
     private static synchronized JSONObject read() {
         try (FileInputStream in = new FileInputStream(index())) { return new JSONObject(new String(in.readAllBytes(), "UTF-8")); } catch (Exception e) { return new JSONObject(); }
     }
-    private static synchronized void write(JSONObject o) { try (FileWriter w = new FileWriter(index())) { w.write(o.toString()); } catch (IOException ignored) {} }
+    /** Written aside and swapped in, so closing the app halfway never leaves a broken list. */
+    private static synchronized boolean write(JSONObject o) {
+        File t = new File(dir(), "index.tmp"); try (FileWriter w = new FileWriter(t)) { w.write(o.toString()); } catch (IOException e) { return false; }
+        return t.renameTo(index());
+    }
 
     /** Moves the originals into the bin. Returns those moved. */
-    static List<Media.Item> put(Context c, List<Media.Item> items) {
+    static synchronized List<Media.Item> put(Context c, List<Media.Item> items) {
         JSONObject idx = read(); List<Media.Item> ok = new ArrayList<>(); List<String> scan = new ArrayList<>();
-        for (Media.Item it : items) {
-            File src = new File(Environment.getExternalStorageDirectory(), it.path + it.name);
-            String key = System.currentTimeMillis() + "_" + it.id + "_" + it.name;
-            File dst = new File(dir(), key);
-            if (!src.renameTo(dst)) continue;
-            try { idx.put(key, new JSONObject().put("orig", src.getAbsolutePath()).put("t", System.currentTimeMillis()).put("video", it.video).put("date", it.date).put("size", it.size).put("chat", it.chat == null ? "" : it.chat).put("id", it.id)); } catch (JSONException ignored) {}
-            scan.add(src.getAbsolutePath()); ok.add(it);
+        for (int from = 0; from < items.size(); from += 100) { // first on the list, then moved: a file is never in the trash without being listed
+            List<Media.Item> part = items.subList(from, Math.min(items.size(), from + 100)); List<String> keys = new ArrayList<>();
+            for (Media.Item it : part) { File src = new File(Environment.getExternalStorageDirectory(), it.path + it.name); String key = System.currentTimeMillis() + "_" + it.id + "_" + it.name; keys.add(key);
+                try { idx.put(key, new JSONObject().put("orig", src.getAbsolutePath()).put("t", System.currentTimeMillis()).put("video", it.video).put("date", it.date).put("size", it.size).put("chat", it.chat == null ? "" : it.chat).put("id", it.id)); } catch (JSONException ignored) {} }
+            if (!write(idx)) break;
+            for (int i = 0; i < part.size(); i++) { Media.Item it = part.get(i); File src = new File(Environment.getExternalStorageDirectory(), it.path + it.name);
+                if (src.renameTo(new File(dir(), keys.get(i)))) { scan.add(src.getAbsolutePath()); ok.add(it); } else idx.remove(keys.get(i)); }
         }
         write(idx);
         if (!scan.isEmpty()) MediaScannerConnection.scanFile(c, scan.toArray(new String[0]), null, null); // drops the gallery entries
@@ -46,8 +50,8 @@ class Bin {
     }
     /** Name it had before the trash (keys are time_id_name). */
     static String original(String key) { return key.replaceFirst("^\\d+_-?\\d+_", ""); }
-    static List<Media.Item> list() {
-        JSONObject idx = read(); List<Media.Item> out = new ArrayList<>(); boolean dirty = false;
+    static synchronized List<Media.Item> list() {
+        JSONObject idx = read(); List<Media.Item> out = new ArrayList<>(); boolean dirty = adopt(idx);
         for (Iterator<String> k = idx.keys(); k.hasNext(); ) {
             String key = k.next(); JSONObject o = idx.optJSONObject(key); File f = new File(dir(), key);
             if (o == null || !f.exists()) { k.remove(); dirty = true; continue; }
@@ -61,16 +65,26 @@ class Bin {
         out.sort((a, b) -> Long.compare(a.expires, b.expires));
         return out;
     }
-    static int restore(Context c, List<Media.Item> items) {
+    private static final java.util.regex.Pattern KEY = java.util.regex.Pattern.compile("^\\d+_(-?\\d+)_(.+)$");
+    /** Files in the trash folder that the list forgot (the app was closed while moving them): back on the list, 30 full days from now. */
+    private static boolean adopt(JSONObject idx) {
+        String[] fs = dir().list(); if (fs == null) return false; boolean any = false; String wa = Environment.getExternalStorageDirectory() + "/Android/media/com.whatsapp/WhatsApp/Media/";
+        for (String n : fs) { if (idx.has(n)) continue; java.util.regex.Matcher m = KEY.matcher(n); if (!m.matches()) continue; File f = new File(dir(), n); String was = m.group(2), ty = FilesActivity.type(was);
+            boolean video = ty.equals("Videos"), fromWa = was.matches("(IMG|VID)-\\d{8}-WA.*");
+            String to = fromWa ? wa + (video ? "WhatsApp Video/" : "WhatsApp Images/") : Environment.getExternalStorageDirectory() + (ty.equals("Imágenes") || video ? "/Pictures/Restauradas/" : "/Download/Restaurados/");
+            try { idx.put(n, new JSONObject().put("orig", to + was).put("t", System.currentTimeMillis()).put("video", video).put("date", f.lastModified()).put("size", f.length()).put("chat", "").put("id", Long.parseLong(m.group(1)))); any = true; } catch (Exception ignored) {} }
+        return any;
+    }
+    static synchronized int restore(Context c, List<Media.Item> items) {
         JSONObject idx = read(); int n = 0; List<String> scan = new ArrayList<>();
         for (Media.Item it : items) { JSONObject o = idx.optJSONObject(it.binKey); if (o == null) continue;
-            File dst = new File(o.optString("orig")); dst.getParentFile().mkdirs();
+            File dst = new File(o.optString("orig")); dst.getParentFile().mkdirs(); if (dst.exists()) dst = new File(dst.getParentFile(), System.currentTimeMillis() + "_" + dst.getName());
             if (new File(dir(), it.binKey).renameTo(dst)) { idx.remove(it.binKey); scan.add(dst.getAbsolutePath()); n++; } }
         write(idx);
         if (!scan.isEmpty()) MediaScannerConnection.scanFile(c, scan.toArray(new String[0]), null, null);
         return n;
     }
-    static int purge(List<Media.Item> items) {
+    static synchronized int purge(List<Media.Item> items) {
         JSONObject idx = read(); int n = 0;
         for (Media.Item it : items) { if (new File(dir(), it.binKey).delete()) n++; idx.remove(it.binKey); }
         write(idx); return n;

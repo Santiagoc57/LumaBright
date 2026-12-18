@@ -236,7 +236,7 @@ public class AllActivity extends Ui {
             return;
         }
         String sq = yes.length() > 1 ? yes : null;
-        if (sq == null && hide.isEmpty() && only.isEmpty()) { searchGen++; exact = new HashSet<>(); conf = new HashMap<>(); parsed = new ArrayList<>(); shown = base; if ("Relevancia".equals(order) && ids == null) order = Media.prefs(this).getString("order", "Recientes"); labels(); sort(); draw(); return; }
+        if (sq == null && hide.isEmpty() && only.isEmpty()) { searchGen++; exact = new HashSet<>(); conf = new HashMap<>(); parsed = new ArrayList<>(); shown = base; if ("Relevancia".equals(order) && ids == null) order = Media.prefs(this).getString("order", "Recientes"); labels(); sort(); draw(); preselect(); return; }
         if (sq == null && "Relevancia".equals(order) && ids == null) { order = Media.prefs(this).getString("order", "Recientes"); labels(); }
         int gen = ++searchGen; countPill.setText("Buscando…");
         new Thread(() -> {
@@ -249,10 +249,22 @@ public class AllActivity extends Ui {
             runOnUiThread(() -> { if (gen != searchGen) return; exact = fe; conf = fc; shown = fl; parsed = fpr;
                 if (sq != null && !"Relevancia".equals(order) && Media.prefs(this).getString("order", "Recientes").equals(order)) { order = "Relevancia"; labels(); }
                 sort(); draw();
-                if (getIntent().getBooleanExtra("selectAll", false) && !preselected && !shown.isEmpty()) { preselected = true; choosing = true; chooseTaps = 2; for (Media.Item it : shown) sel.add(it.key()); redraw(); } });
+                preselect(); });
         }).start();
     }
     private String likeSay = "";
+    /** Opened to clean: everything comes chosen, you only take out what you want to keep. */
+    private void preselect() { if (getIntent().getBooleanExtra("selectAll", false) && !preselected && !shown.isEmpty()) { preselected = true; choosing = true; chooseTaps = 2; for (Media.Item it : shown) sel.add(it.key()); redraw(); } }
+    private static volatile List<Object[]> ideas; private static volatile boolean ideasBusy; private static int ideasFor = -1; private static long ideasAt;
+    /** How many photos each suggested search really brings (counted behind, the biggest first). */
+    private void countIdeas() {
+        if (ideasBusy || all.isEmpty() || !Find.smart(this) || (ideas != null && Math.abs(ideasFor - all.size() * 10 - Find.precision(this)) < 400 && ideasFor % 10 == Find.precision(this) && System.currentTimeMillis() - ideasAt < 30 * 60_000)) return;
+        ideasBusy = true; List<Media.Item> l = new ArrayList<>(all); int key = l.size() * 10 + Find.precision(this);
+        new Thread(() -> { List<Object[]> o = new ArrayList<>();
+            try { for (String[] x : SearchActivity.IDEAS) { int k = Find.run(this, l, x[1]).items.size(); if (k >= 3) o.add(new Object[]{x[0], x[1], k}); }
+                o.sort((a, b) -> (int) b[2] - (int) a[2]); ideas = o; ideasFor = key; ideasAt = System.currentTimeMillis(); } catch (Throwable ignored) {} finally { ideasBusy = false; }
+            runOnUiThread(() -> { if (!isFinishing()) searchHome(); }); }).start();
+    }
     /** Meaning of the example photos; the ones not read yet are read now. */
     private List<float[]> likeVecs(List<String> keys, List<Media.Item> l) {
         List<float[]> o = new ArrayList<>();
@@ -311,6 +323,9 @@ public class AllActivity extends Ui {
         if (!searchMode || like != null || searching()) return;
         List<String> rec = recent();
         if (!rec.isEmpty()) { home.addView(caption("Recientes")); home.addView(flow(rec.toArray(new String[0]), null, true)); }
+        countIdeas(); List<Object[]> id = ideas;
+        if (id != null && !id.isEmpty()) { home.addView(caption("Lo que tienes")); int z = Math.min(14, id.size()); String[] a = new String[z], b = new String[z];
+            for (int i = 0; i < z; i++) { a[i] = id.get(i)[0] + " · " + n((int) id.get(i)[2]); b[i] = (String) id.get(i)[1]; } home.addView(flow(a, b, false)); return; }
         home.addView(caption("Álbumes inteligentes"));
         String[] n = new String[SearchActivity.ALBUMS.length], q = new String[n.length]; for (int i = 0; i < n.length; i++) { n[i] = SearchActivity.ALBUMS[i][0]; q[i] = SearchActivity.ALBUMS[i][1]; }
         home.addView(flow(n, q, false));

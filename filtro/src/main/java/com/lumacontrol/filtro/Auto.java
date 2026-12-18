@@ -66,7 +66,7 @@ class Auto {
 
     // ---------------- rules ----------------
     static final String[] DO = {"keep", "trash", "docs"};
-    static final String[] DO_NAME = {"Guardar en Google Fotos", "Papelera (30 días para recuperar)", "Carpeta «Documentos importantes»"};
+    static final String[] DO_NAME = {"Guardar copia y sacarla de WhatsApp", "Papelera (30 días para recuperar)", "Carpeta «Documentos importantes»"};
     static JSONArray rules(Context c) {
         String s = Media.prefs(c).getString("rules", null);
         try { if (s != null) return new JSONArray(s); return new JSONArray().put(new JSONObject().put("if", Jobs.F_IMPORTANT).put("do", "docs")); } catch (Exception e) { return new JSONArray(); }
@@ -75,38 +75,91 @@ class Auto {
     static String label(JSONObject r) { int i = Arrays.asList(DO).indexOf(r.optString("do")); return r.optString("if") + "  →  " + (i < 0 ? "?" : DO_NAME[i]); }
     private static Set<String> ruled(Context c) { return new HashSet<>(Media.prefs(c).getStringSet("ruled", Collections.emptySet())); }
 
-    /** Applies your rules to what is new (once per photo). Never throws away important documents nor photos of your people or pets. */
-    static synchronized void applyRules(Context c, NotificationManager nm) {
-        JSONArray rs = rules(c); if (rs.length() == 0) return;
-        Set<String> seen = ruled(c); List<Media.Item> todo = new ArrayList<>();
-        for (Media.Item it : Media.pending(c, false)) if (!seen.contains(it.key()) && Ai.analyzed(c, it)) todo.add(it);
-        if (todo.isEmpty()) return;
-        Map<String, Set<String>> who = who(c, todo);
-        Set<String> dup = Jobs.dupExtras(c, todo), loved = new HashSet<>(); for (Set<String> s : who.values()) loved.addAll(s);
-        List<Media.Item> keep = new ArrayList<>(), trash = new ArrayList<>(), docs = new ArrayList<>();
-        for (Media.Item it : todo) {
-            Set<String> t = Jobs.tags(c, it, dup); boolean imp = t.contains(Jobs.F_IMPORTANT);
-            for (int i = 0; i < rs.length(); i++) { JSONObject r = rs.optJSONObject(i); if (r == null) continue; String cond = r.optString("if");
-                boolean hit = t.contains(cond) || (who.containsKey(cond) && who.get(cond).contains(it.key())); if (!hit) continue;
-                String d = r.optString("do");
-                if ("trash".equals(d) && (imp || loved.contains(it.key()))) continue;
-                if ("keep".equals(d)) keep.add(it); else if ("trash".equals(d)) trash.add(it); else docs.add(it);
-                break; }
-            seen.add(it.key());
-        }
-        int k = 0, dc = 0; List<Media.Item> waKept = new ArrayList<>();
-        for (Media.Item it : keep) if (Media.keep(c, it)) { k++; if (it.wa()) waKept.add(it); }
-        for (Media.Item it : docs) if (it.wa() && Media.keep(c, it, "Pictures/Documentos importantes")) dc++;
-        Media.markDone(c, keep, true);
-        List<Media.Item> gone = new ArrayList<>(); if (Bin.usable()) { List<Media.Item> all = new ArrayList<>(trash); all.addAll(waKept); gone = Bin.put(c, all); }
-        Media.prefs(c).edit().putStringSet("ruled", seen).apply();
-        int tr = 0; for (Media.Item it : gone) if (trash.contains(it)) tr++;
-        if (k + dc + tr > 0 && nm != null) nm.notify(14, new Notification.Builder(c, chan(nm)).setSmallIcon(R.drawable.ic_filtro).setAutoCancel(true)
-            .setContentTitle("Tus reglas").setContentText((k > 0 ? k + " guardadas · " : "") + (dc > 0 ? dc + " documentos a su carpeta · " : "") + (tr > 0 ? tr + " a la papelera (30 días para recuperar)" : "").replaceAll(" · $", ""))
-            .setContentIntent(PendingIntent.getActivity(c, 5, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE)).build());
+    /** What your rules want to do, before doing it. */
+    static class Plan { final List<JSONObject> rule = new ArrayList<>(); final List<List<Media.Item>> items = new ArrayList<>(); final List<Integer> yours = new ArrayList<>(); int size() { int n = 0; for (List<Media.Item> l : items) n += l.size(); return n; } }
+    static boolean ask(Context c) { return Media.prefs(c).getBoolean("rulesAsk", true); }
+    private static boolean isWho(String cond) { return cond.startsWith("👤 ") || cond.startsWith("🐾 "); }
+    private static String mark(Media.Item it, String cond) { return isWho(cond) ? it.key() + "|" + cond : it.key(); } // a person or pet can be recognized later: remembered per rule
+    /** New photos that match a rule (the first one wins). Never trashes important documents nor photos of your people or pets. */
+    static Plan plan(Context c) {
+        Plan p = new Plan(); JSONArray rs = rules(c); if (rs.length() == 0) return p;
+        Set<String> seen = ruled(c); List<Media.Item> todo = new ArrayList<>(); for (Media.Item it : Media.pending(c, false)) if (Ai.analyzed(c, it)) todo.add(it);
+        if (todo.isEmpty()) return p;
+        Map<String, Set<String>> who = who(c, todo); Set<String> dup = Jobs.dupExtras(c, todo), loved = new HashSet<>(); for (Set<String> s : who.values()) loved.addAll(s);
+        for (int i = 0; i < rs.length(); i++) { p.rule.add(rs.optJSONObject(i)); p.items.add(new ArrayList<>()); }
+        for (Media.Item it : todo) { Set<String> t = Jobs.tags(c, it, dup);
+            for (int i = 0; i < rs.length(); i++) { JSONObject r = rs.optJSONObject(i); if (r == null) continue; String cond = r.optString("if"), d = r.optString("do");
+                if (!(t.contains(cond) || (who.containsKey(cond) && who.get(cond).contains(it.key()))) || seen.contains(mark(it, cond))) continue;
+                if ("trash".equals(d) && (t.contains(Jobs.F_IMPORTANT) || loved.contains(it.key()))) continue;
+                p.items.get(i).add(it); break; } }
+        for (int i = p.items.size() - 1; i >= 0; i--) if (p.items.get(i).isEmpty()) { p.items.remove(i); p.rule.remove(i); }
+        for (int i = 0; i < p.items.size(); i++) { String cond = p.rule.get(i).optString("if"); Set<String> mine = !isWho(cond) ? Collections.emptySet() : cond.startsWith("🐾") ? Find.petExamples(c, cond.substring(3)) : Media.prefs(c).getStringSet("pk_" + cond.substring(3), Collections.emptySet());
+            int n = 0; for (Media.Item it : p.items.get(i)) if (mine.contains(it.key())) n++; p.yours.add(n); }
+        return p;
+    }
+    /** Remembers these so the rules don't bring them up again. */
+    static synchronized void skip(Context c, Plan p) { Set<String> seen = ruled(c); for (int i = 0; i < p.items.size(); i++) for (Media.Item it : p.items.get(i)) seen.add(mark(it, p.rule.get(i).optString("if"))); Media.prefs(c).edit().putStringSet("ruled", seen).putInt("rulesReady", 0).apply(); }
+    /** Does it. Returns what happened in plain words. An original only leaves WhatsApp when its copy is complete. */
+    static synchronized String run(Context c, Plan p) {
+        int copies = 0, already = 0, docs = 0, bad = 0; List<Media.Item> kept = new ArrayList<>(), move = new ArrayList<>(), trash = new ArrayList<>();
+        for (int i = 0; i < p.items.size(); i++) { String d = p.rule.get(i).optString("do"); for (Media.Item it : p.items.get(i)) {
+            if ("trash".equals(d)) { trash.add(it); continue; }
+            if ("keep".equals(d)) { if (!Media.keep(c, it)) { bad++; continue; } kept.add(it); if (it.wa()) { copies++; move.add(it); } else already++; }
+            else if (it.wa()) { if (Media.keep(c, it, "Pictures/Documentos importantes")) docs++; else bad++; } } }
+        Media.markDone(c, kept, true); int gone = 0, tr = 0;
+        if (Bin.usable()) { gone = Bin.put(c, move).size(); tr = Bin.put(c, trash).size(); }
+        skip(c, p); List<String> s = new ArrayList<>();
+        if (copies > 0) s.add(copies + (copies == 1 ? " copia guardada" : " copias guardadas") + " en «WhatsApp guardadas»"); if (gone > 0) s.add(gone + (gone == 1 ? " original" : " originales") + " a la papelera (30 días)");
+        if (already > 0) s.add(already + " ya estaban en tu galería: no se movieron"); if (docs > 0) s.add(docs + " a «Documentos importantes»"); if (tr > 0) s.add(tr + " a la papelera por regla (30 días)");
+        if (bad > 0) s.add(bad + " no se pudieron copiar: siguen donde estaban"); String out = s.isEmpty() ? "No hubo cambios" : String.join("\n", s);
+        try { JSONArray old = new JSONArray(Media.prefs(c).getString("ruleLog", "[]")), now = new JSONArray().put(new java.text.SimpleDateFormat("d MMM, h:mm a", new Locale("es")).format(new Date()) + "\n" + out); for (int i = 0; i < Math.min(14, old.length()); i++) now.put(old.get(i)); Media.prefs(c).edit().putString("ruleLog", now.toString()).apply(); } catch (Exception ignored) {}
+        return out;
+    }
+    /** After each analysis: asks first (or does it, if you turned the question off). */
+    static void applyRules(Context c, NotificationManager nm) {
+        Plan p = plan(c); int n = p.size(); if (n == 0) { Media.prefs(c).edit().putInt("rulesReady", 0).apply(); return; }
+        boolean ask = ask(c); String txt; if (ask) { Media.prefs(c).edit().putInt("rulesReady", n).apply(); txt = "Todavía no moví nada. Toca para ver cuáles son y decidir."; } else txt = run(c, p);
+        if (nm != null) nm.notify(14, new Notification.Builder(c, chan(nm)).setSmallIcon(R.drawable.ic_filtro).setAutoCancel(true).setContentTitle(ask ? "Tus reglas: " + n + (n == 1 ? " foto espera tu visto bueno" : " fotos esperan tu visto bueno") : "Tus reglas ya actuaron")
+            .setContentText(txt.replace("\n", " · ")).setStyle(new Notification.BigTextStyle().bigText(txt)).setContentIntent(PendingIntent.getActivity(c, 5, new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)).build());
+    }
+    static String what(Context c, String d) {
+        if ("trash".equals(d)) return "van a la papelera de Luma Filtro (30 días para recuperarlas)"; if ("docs".equals(d)) return "copio en «Documentos importantes»; el original no se toca";
+        return "copio en la carpeta «WhatsApp guardadas» y el original pasa a la papelera (30 días)" + (Media.prefs(c).getBoolean("compress", true) ? ". Los videos de más de 8 MB se copian en 720p" : "");
+    }
+    static final String PHOTOS = "Google Fotos sube esa carpeta solo si la activaste en Google Fotos › Ajustes › Copia de seguridad › Carpetas del dispositivo.";
+    private static boolean open;
+    /** «Tus reglas encontraron…»: what, how many, what will happen. Nothing moves until you say so. */
+    static void confirm(Ui a, boolean manual) {
+        if (open) return; open = true;
+        new Thread(() -> { Plan p; try { p = plan(a); } catch (Throwable e) { p = new Plan(); } Plan q = p; a.runOnUiThread(() -> {
+            if (a.isFinishing() || a.isDestroyed()) { open = false; return; }
+            if (q.size() == 0) { open = false; Media.prefs(a).edit().putInt("rulesReady", 0).apply(); if (manual) Toast.makeText(a, "Tus reglas no tienen nada pendiente", Toast.LENGTH_SHORT).show(); return; }
+            LinearLayout col = new LinearLayout(a); col.setOrientation(LinearLayout.VERTICAL); Dialog[] d = new Dialog[1]; boolean keep = false;
+            col.addView(a.text("Todavía no moví nada. Toca un grupo para ver las fotos.", 14, a.MUTED, false));
+            for (int i = 0; i < q.items.size(); i++) { JSONObject r = q.rule.get(i); String cond = r.optString("if"), dd = r.optString("do"); List<Media.Item> l = q.items.get(i); int y = q.yours.get(i); if ("keep".equals(dd)) keep = true;
+                col.addView(a.sheetRow(cond + (isWho(cond) ? "\n" + y + (y == 1 ? " la marcaste tú · " : " las marcaste tú · ") + (l.size() - y) + (l.size() - y == 1 ? " la reconocí yo" : " las reconocí yo") : ""), l.size() + "  ›", true, () -> { d[0].dismiss();
+                    long[] ids = new long[l.size()]; for (int j = 0; j < ids.length; j++) ids[j] = l.get(j).id; Intent in = new Intent(a, AllActivity.class).putExtra("ids", ids).putExtra("title", cond);
+                    if (cond.startsWith("🐾 ")) in.putExtra("pet", cond.substring(3)); if (cond.startsWith("👤 ")) in.putExtra("person", cond.substring(3)); a.startActivity(in); }), a.lp(-1, -2, 8));
+                col.addView(a.text("Las " + what(a, dd) + ".", 13, a.MUTED, false), a.lp(-1, -2, 4)); }
+            if (keep) col.addView(a.text(PHOTOS, 13, a.MUTED, false), a.lp(-1, -2, 10));
+            col.addView(a.sheetRow("No hacer nada con estas y no volver a preguntar", null, false, () -> { d[0].dismiss(); skip(a, q); }), a.lp(-1, -2, 8));
+            LinearLayout f = new LinearLayout(a); TextView no = a.button("Ahora no", 0xffe9e8f2, a.FG), yes = a.button("Hacerlo · " + q.size(), a.ACC, 0xffffffff); f.addView(no, new LinearLayout.LayoutParams(0, -2, 1)); LinearLayout.LayoutParams yl = new LinearLayout.LayoutParams(0, -2, 1.4f); yl.leftMargin = a.dp(8); f.addView(yes, yl);
+            no.setOnClickListener(v -> { Media.prefs(a).edit().putInt("rulesReady", 0).apply(); d[0].dismiss(); });
+            yes.setOnClickListener(v -> { Media.prefs(a).edit().putInt("rulesReady", 0).apply(); d[0].dismiss(); Toast.makeText(a, "Copiando y comprobando " + q.size() + "…", Toast.LENGTH_LONG).show();
+                Context app = a.getApplicationContext(); new Thread(() -> { String s = run(app, q); a.runOnUiThread(() -> { if (a.isFinishing() || a.isDestroyed()) Toast.makeText(app, s, Toast.LENGTH_LONG).show(); else
+                    new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Listo").setMessage(s).setPositiveButton("Entendido", null).show(); }); }).start(); });
+            d[0] = a.sheet("Tus reglas encontraron " + q.size() + (q.size() == 1 ? " foto" : " fotos"), col, f); d[0].setOnDismissListener(x -> open = false); d[0].setOnCancelListener(x -> Media.prefs(a).edit().putInt("rulesReady", 0).apply());
+        }); }).start();
+    }
+    /** Right after «es Hakuna»: says what the rule will do with those photos. */
+    static void explain(Ui a, String cond) {
+        if (Media.prefs(a).getBoolean("ruleHintOff", false) || a.isFinishing()) return; JSONArray rs = rules(a);
+        for (int i = 0; i < rs.length(); i++) { JSONObject r = rs.optJSONObject(i); if (r == null || !cond.equals(r.optString("if"))) continue; String d = r.optString("do");
+            new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Tienes una regla para " + cond).setMessage("Estas fotos, y las que reconozca parecidas, las " + what(a, d) + ".\n\n" + ("keep".equals(d) ? PHOTOS + "\n\n" : "") + (ask(a) ? "Te preguntaré antes de mover algo." : "Lo hago solo, sin preguntar, al terminar el análisis."))
+                .setPositiveButton("Entendido", null).setNeutralButton("Ver reglas", (x, w) -> edit(a)).setNegativeButton("No mostrar más", (x, w) -> Media.prefs(a).edit().putBoolean("ruleHintOff", true).apply()).show(); return; }
     }
     /** «👤 Catalina» / «🐾 Michi» → their photos among l. */
-    private static Map<String, Set<String>> who(Context c, List<Media.Item> l) {
+    static Map<String, Set<String>> who(Context c, List<Media.Item> l) {
         Map<String, Set<String>> m = new HashMap<>(); Set<String> ks = new HashSet<>(); for (Media.Item it : l) ks.add(it.key());
         try { for (Faces.Group g : Faces.groups(c, ks)) if (g.name != null) m.put("👤 " + g.name, new HashSet<>(g.photos)); } catch (Throwable ignored) {}
         try { for (String p : Find.pets(c)) m.put("🐾 " + p, Find.pet(c, p, l)); } catch (Throwable ignored) {}
@@ -116,10 +169,13 @@ class Auto {
     static void edit(Ui a) {
         JSONArray rs = rules(a); LinearLayout col = new LinearLayout(a); col.setOrientation(LinearLayout.VERTICAL); Dialog[] d = new Dialog[1];
         col.addView(a.sheetRow("＋ Nueva regla", null, false, () -> { d[0].dismiss(); newRule(a); }));
+        col.addView(a.sheetRow("Preguntarme antes de mover algo", ask(a) ? "Sí" : "No", ask(a), () -> { Media.prefs(a).edit().putBoolean("rulesAsk", !ask(a)).apply(); d[0].dismiss(); edit(a); }));
+        if (rs.length() > 0) col.addView(a.sheetRow("Ver qué harían ahora", null, false, () -> { d[0].dismiss(); confirm(a, true); }));
         if (rs.length() > 0) col.addView(a.sheetHeader("Toca una para borrarla"));
         for (int i = 0; i < rs.length(); i++) { int ix = i; JSONObject r = rs.optJSONObject(i); if (r == null) continue;
             col.addView(a.sheetRow(label(r), null, false, () -> { rs.remove(ix); saveRules(a, rs); d[0].dismiss(); edit(a); })); }
-        col.addView(a.text("Se aplican solas a lo nuevo después de cada análisis. Nunca mandan a la papelera documentos importantes ni fotos de tus personas o mascotas.", 12, a.MUTED, false));
+        col.addView(a.text("Se revisan después de cada análisis. Nunca mandan a la papelera documentos importantes ni fotos de tus personas o mascotas.", 12, a.MUTED, false));
+        try { JSONArray log = new JSONArray(Media.prefs(a).getString("ruleLog", "[]")); if (log.length() > 0) col.addView(a.sheetHeader("Lo que han hecho")); for (int i = 0; i < log.length(); i++) col.addView(a.text(log.getString(i), 13, a.MUTED, false), a.lp(-1, -2, 8)); } catch (Exception ignored) {}
         d[0] = a.sheet("Reglas automáticas", col);
     }
     private static void newRule(Ui a) {
@@ -129,7 +185,7 @@ class Auto {
             new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle(ifs.get(w) + " → …").setItems(DO_NAME, (y, h) -> {
                 try { JSONArray rs = rules(a); rs.put(new JSONObject().put("if", ifs.get(w)).put("do", DO[h])); saveRules(a, rs);
                     Media.prefs(a).edit().remove("ruled").apply(); // the new rule also looks at what is already there
-                    Toast.makeText(a, "Regla guardada · se aplica al terminar el próximo análisis", Toast.LENGTH_LONG).show(); Jobs.enqueue(a, Jobs.BASIC); } catch (Exception ignored) {}
+                    Toast.makeText(a, "Regla guardada · al terminar el análisis te muestro qué encontró", Toast.LENGTH_LONG).show(); Jobs.enqueue(a, Jobs.BASIC); } catch (Exception ignored) {}
             }).show()).show();
     }
 

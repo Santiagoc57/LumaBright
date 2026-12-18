@@ -17,6 +17,11 @@ public class SearchActivity extends Ui {
         {"🐶 Mascotas", "un perro o un gato"}, {"🏞 Paisajes", "paisaje o lugar al aire libre"}, {"👨‍👩‍👧 Personas", "foto de personas juntas"},
         {"🍽 Comida", "comida o un plato servido"}, {"🎉 Fiestas", "fiesta, cumpleaños o celebración"}, {"💬 Capturas de chat", "captura de pantalla de una conversación de chat"},
         {"😂 Memes", "un meme"}, {"🌅 Buenos días", "imagen de buenos días con flores y frase"}};
+    /** Suggested searches: shown only when you really have some. */
+    static final String[][] IDEAS = {{"🧾 Recibos", "recibo, factura o comprobante de pago"}, {"💬 Chats", "captura de pantalla de una conversación de chat"}, {"😂 Memes", "un meme"}, {"🌅 Saludos", "imagen de buenos días con flores y frase"},
+        {"🍽 Comida", "comida o un plato servido"}, {"🎉 Fiestas", "fiesta, cumpleaños o celebración"}, {"🏞 Paisajes", "paisaje o lugar al aire libre"}, {"🐶 Mascotas", "un perro o un gato"}, {"🚗 Carros y motos", "un carro o una moto"},
+        {"🛍 Productos", "foto de un producto en venta con precio"}, {"👗 Ropa", "ropa, zapatos o accesorios"}, {"📣 Publicidad", "afiche de publicidad, promoción o evento"}, {"📱 Redes sociales", "captura de pantalla de instagram, tiktok o facebook"},
+        {"🗺 Mapas", "captura de un mapa o una ubicación"}, {"⚽ Deportes", "un partido o un marcador deportivo"}, {"🖼 Frases", "imagen con una frase escrita"}, {"📄 Papeles", "una hoja de papel o documento fotografiado"}, {"🖥 Pantallas", "foto de una pantalla de computador o televisor"}, {"🤳 Selfis", "una selfi"}};
     private LinearLayout col, res; private EditText q; private TextView info; private List<Media.Item> items = new ArrayList<>();
     private volatile boolean stop; private final Handler h = new Handler(Looper.getMainLooper());
     private Map<String, Float> sem = new HashMap<>(); private String like;

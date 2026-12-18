@@ -37,6 +37,7 @@
         <activity android:name=".ImportActivity" android:exported="true" android:label="Álbum en Luma Filtro">
             <intent-filter><action android:name="android.intent.action.SEND"/><action android:name="android.intent.action.SEND_MULTIPLE"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="*/*"/></intent-filter>
         </activity>
+        <activity android:name=".QuickActivity" android:exported="false"/>
         <activity android:name=".MatchActivity" android:exported="false"/>
         <activity android:name=".ViewerActivity" android:exported="false" android:configChanges="orientation|screenSize"/>
         <service android:name=".Senders" android:exported="true" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"><intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter></service>

@@ -112,7 +112,7 @@ class Find {
         float best = -9; double sum = 0, sq = 0; for (float f : m.values()) { best = Math.max(best, f); sum += f; sq += f * f; }
         int n = Math.max(1, m.size()); return new float[]{best, (float) (sum / n), (float) Math.sqrt(Math.max(1e-6, sq / n - (sum / n) * (sum / n)))};
     }
-    private static synchronized float[] vec(Context c, String s) { float[] v = cache.get(s); if (v == null) { v = Meaning.text(c, s); cache.put(s, v); } return v; }
+    static synchronized float[] vec(Context c, String s) { float[] v = cache.get(s); if (v == null) { v = Meaning.text(c, s); cache.put(s, v); } return v; }
     /** «gato», «una foto de gato», «una imagen que muestra gato»: averaged (the model matches pictures better with full phrases). */
     private static float[] imageQuery(Context c, String s) {
         String[] ph = s.split("\\s+").length <= 4 ? new String[]{s, "una foto de " + s, "una imagen que muestra " + s} : new String[]{s};

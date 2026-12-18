@@ -383,7 +383,7 @@ abstract class Ui extends Activity {
             SharedPreferences p = Media.prefs(this);
             p.edit().putLong("freed", p.getLong("freed", 0) + freed).putInt("trashed", p.getInt("trashed", 0) + junk).apply();
             int moved = trashing.size() - junk;
-            Toast.makeText(this, (moved > 0 ? moved + " movidas a Google Fotos" + (junk > 0 ? " · " : "") : "") + (junk > 0 ? junk + " a la papelera · " + Media.mb(freed) + " liberados" : ""), Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, (moved > 0 ? moved + " con copia en «WhatsApp guardadas» (original a la papelera)" + (junk > 0 ? " · " : "") : "") + (junk > 0 ? junk + " a la papelera · " + Media.mb(freed) + " liberados" : ""), Toast.LENGTH_SHORT).show();
         }
         trashing = new ArrayList<>();
         Runnable a = afterTrash; afterTrash = null; if (a != null) a.run();
@@ -393,7 +393,7 @@ abstract class Ui extends Activity {
         LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); android.app.Dialog[] d = new android.app.Dialog[1];
         Runnable[] done = new Runnable[1];
         java.util.function.Consumer<String> put = name -> { d[0].dismiss(); new Thread(() -> { Faces.assign(this, name, keysOf(l)); runOnUiThread(() -> {
-            Toast.makeText(this, l.size() + (l.size() == 1 ? " foto" : " fotos") + " en " + name, Toast.LENGTH_SHORT).show(); if (after != null) after.run(); }); }).start(); };
+            Toast.makeText(this, l.size() + (l.size() == 1 ? " foto" : " fotos") + " en " + name, Toast.LENGTH_SHORT).show(); if (after != null) after.run(); Auto.explain(this, "👤 " + name); }); }).start(); };
         c.addView(sheetRow("＋ Nueva persona…", null, false, () -> {
             android.widget.EditText e = new android.widget.EditText(this); e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS); e.setHint("Nombre");
             FrameLayout f = new FrameLayout(this); f.setPadding(dp(20), dp(8), dp(20), 0); f.addView(e);
@@ -415,7 +415,7 @@ abstract class Ui extends Activity {
     private void putPet(String name, List<Media.Item> l, android.app.Dialog d, Runnable after) {
         d.dismiss(); Find.addPet(this, name, keysOf(l));
         Toast.makeText(this, l.size() + (l.size() == 1 ? " foto" : " fotos") + " de " + name + " · búscala escribiendo «" + name + "»", Toast.LENGTH_LONG).show();
-        if (after != null) after.run();
+        if (after != null) after.run(); Auto.explain(this, "🐾 " + name);
     }
     static Set<String> keysOf(List<Media.Item> l) { Set<String> s = new HashSet<>(); for (Media.Item it : l) s.add(it.key()); return s; }
     // ---------- «Enviar»: one list everywhere (grid and viewer) ----------
