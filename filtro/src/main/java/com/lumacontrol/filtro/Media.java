@@ -147,9 +147,7 @@ class Media {
         if (dst == null) return false;
         File small = it.video && prefs(c).getBoolean("compress", true) && it.size > 8_000_000 ? Compress.to720(c, it.uri) : null;
         try (InputStream in = small != null ? new FileInputStream(small) : cr.openInputStream(it.uri); OutputStream out = cr.openOutputStream(dst)) {
-            byte[] b = new byte[64 * 1024]; int n; long sum = 0; while ((n = in.read(b)) > 0) { out.write(b, 0, n); sum += n; }
-            long full = small != null ? small.length() : new File(Environment.getExternalStorageDirectory(), it.path + it.name).length();
-            if (sum == 0 || (full > 0 && sum != full)) throw new IOException("incomplete copy");
+            copyWhole(in, out, small != null ? small.length() : new File(Environment.getExternalStorageDirectory(), it.path + it.name).length());
         } catch (Exception e) { cr.delete(dst, null, null); return false; }
         finally { if (small != null) small.delete(); }
         v.clear(); v.put(MediaStore.MediaColumns.IS_PENDING, 0); cr.update(dst, v, null, null);
@@ -157,6 +155,10 @@ class Media {
         synchronized (MOVED) { MOVED.add(it.key()); }
         Learn.record(c, it, Ai.KEEP);
         return true;
+    }
+    /** Copies and makes sure it is all there (full = 0: size unknown). */
+    static void copyWhole(InputStream in, OutputStream out, long full) throws IOException {
+        byte[] b = new byte[64 * 1024]; int n; long sum = 0; while ((n = in.read(b)) > 0) { out.write(b, 0, n); sum += n; } if (sum == 0 || (full > 0 && sum != full)) throw new IOException("incomplete copy");
     }
     static Bitmap thumb(Context c, Item it, int px) {
         try {

@@ -36,6 +36,7 @@ public class ToolsActivity extends Ui {
         LinearLayout g1 = group(); col.addView(g1);
         row(g1, "📱", 0xff30b0c7, "Qué revisar", Media.SOURCES[Media.source(this)], () -> pickSource(this, this::build));
         row(g1, "🔒", FG, "Bóveda", "Con tu huella", () -> go(VaultActivity.class));
+        long lb = p.getLong("lastBackup", 0); row(g1, "💾", 0xff10a36a, "Copia de seguridad", lb == 0 ? "Sin hacer" : new java.text.SimpleDateFormat("d MMM", new Locale("es")).format(new Date(lb)), () -> go(BackupActivity.class));
         row(g1, "📁", 0xffaf52de, "Otros archivos", "Stickers, audios, docs", () -> go(OtherActivity.class));
 
 

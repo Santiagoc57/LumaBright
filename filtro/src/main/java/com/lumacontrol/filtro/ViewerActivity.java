@@ -106,7 +106,7 @@ public class ViewerActivity extends Ui {
         Media.Item it = cur(); if (it == null) return;
         Vault.unlock(this, "Mover a la bóveda", () -> new Thread(() -> { boolean ok = Vault.add(this, it) != null;
             runOnUiThread(() -> { if (!ok) { Toast.makeText(this, "No se pudo cifrar", Toast.LENGTH_SHORT).show(); return; }
-                purge(Collections.singletonList(it), () -> { Media.markDone(this, Collections.singletonList(it), true); removeCur("Cifrada en la bóveda 🔒"); }); }); }).start());
+                purge(Collections.singletonList(it), () -> { Media.markDone(this, Collections.singletonList(it), true); removeCur("Cifrada en la bóveda 🔒"); vaultNote(); }); }); }).start());
     }
     // ---- bars, same style as the selection bar ----
     private LinearLayout pill() { LinearLayout p = new LinearLayout(this); p.setGravity(Gravity.CENTER_VERTICAL); p.setPadding(dp(8), dp(4), dp(8), dp(4)); p.setBackground(round(CARD, 99)); p.setElevation(dp(10)); return p; }

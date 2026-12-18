@@ -9,7 +9,7 @@ import java.util.regex.Pattern;
 
 /**
  * The new findings (closed eyes, chains, captures that expire, important documents, burst leftovers, heavy videos, photos for the vault)
- * and the automations: your rules («Catalina → guardar», «cadenas → papelera») and the weekly cleanup.
+ * and the automations: your rules («Ana → guardar», «cadenas → papelera») and the weekly cleanup.
  */
 class Auto {
     // ---------------- findings ----------------
@@ -79,7 +79,14 @@ class Auto {
     static class Plan { final List<JSONObject> rule = new ArrayList<>(); final List<List<Media.Item>> items = new ArrayList<>(); final List<Integer> yours = new ArrayList<>(); int size() { int n = 0; for (List<Media.Item> l : items) n += l.size(); return n; } }
     static boolean ask(Context c) { return Media.prefs(c).getBoolean("rulesAsk", true); }
     private static boolean isWho(String cond) { return cond.startsWith("👤 ") || cond.startsWith("🐾 "); }
-    private static String mark(Media.Item it, String cond) { return isWho(cond) ? it.key() + "|" + cond : it.key(); } // a person or pet can be recognized later: remembered per rule
+    private static String mark(String key, String cond) { return isWho(cond) ? key + "|" + cond : key; } // a person or pet can be recognized later: remembered per rule
+    /** Which rule takes this photo (−1: none). t: its tags plus «👤 Ana» / «🐾 Michi» for who is in it. */
+    static int decide(JSONArray rs, String key, Set<String> t, boolean loved, Set<String> seen) {
+        for (int i = 0; i < rs.length(); i++) { JSONObject r = rs.optJSONObject(i); if (r == null) continue; String cond = r.optString("if");
+            if (!t.contains(cond) || seen.contains(mark(key, cond))) continue;
+            if ("trash".equals(r.optString("do")) && (t.contains(Jobs.F_IMPORTANT) || loved)) continue; return i; }
+        return -1;
+    }
     /** New photos that match a rule (the first one wins). Never trashes important documents nor photos of your people or pets. */
     static Plan plan(Context c) {
         Plan p = new Plan(); JSONArray rs = rules(c); if (rs.length() == 0) return p;
@@ -88,17 +95,15 @@ class Auto {
         Map<String, Set<String>> who = who(c, todo); Set<String> dup = Jobs.dupExtras(c, todo), loved = new HashSet<>(); for (Set<String> s : who.values()) loved.addAll(s);
         for (int i = 0; i < rs.length(); i++) { p.rule.add(rs.optJSONObject(i)); p.items.add(new ArrayList<>()); }
         for (Media.Item it : todo) { Set<String> t = Jobs.tags(c, it, dup);
-            for (int i = 0; i < rs.length(); i++) { JSONObject r = rs.optJSONObject(i); if (r == null) continue; String cond = r.optString("if"), d = r.optString("do");
-                if (!(t.contains(cond) || (who.containsKey(cond) && who.get(cond).contains(it.key()))) || seen.contains(mark(it, cond))) continue;
-                if ("trash".equals(d) && (t.contains(Jobs.F_IMPORTANT) || loved.contains(it.key()))) continue;
-                p.items.get(i).add(it); break; } }
+            for (Map.Entry<String, Set<String>> e : who.entrySet()) if (e.getValue().contains(it.key())) t.add(e.getKey());
+            int i = decide(rs, it.key(), t, loved.contains(it.key()), seen); if (i >= 0) p.items.get(i).add(it); }
         for (int i = p.items.size() - 1; i >= 0; i--) if (p.items.get(i).isEmpty()) { p.items.remove(i); p.rule.remove(i); }
         for (int i = 0; i < p.items.size(); i++) { String cond = p.rule.get(i).optString("if"); Set<String> mine = !isWho(cond) ? Collections.emptySet() : cond.startsWith("🐾") ? Find.petExamples(c, cond.substring(3)) : Media.prefs(c).getStringSet("pk_" + cond.substring(3), Collections.emptySet());
             int n = 0; for (Media.Item it : p.items.get(i)) if (mine.contains(it.key())) n++; p.yours.add(n); }
         return p;
     }
     /** Remembers these so the rules don't bring them up again. */
-    static synchronized void skip(Context c, Plan p) { Set<String> seen = ruled(c); for (int i = 0; i < p.items.size(); i++) for (Media.Item it : p.items.get(i)) seen.add(mark(it, p.rule.get(i).optString("if"))); Media.prefs(c).edit().putStringSet("ruled", seen).putInt("rulesReady", 0).apply(); }
+    static synchronized void skip(Context c, Plan p) { Set<String> seen = ruled(c); for (int i = 0; i < p.items.size(); i++) for (Media.Item it : p.items.get(i)) seen.add(mark(it.key(), p.rule.get(i).optString("if"))); Media.prefs(c).edit().putStringSet("ruled", seen).putInt("rulesReady", 0).apply(); }
     /** Does it. Returns what happened in plain words. An original only leaves WhatsApp when its copy is complete. */
     static synchronized String run(Context c, Plan p) {
         int copies = 0, already = 0, docs = 0, bad = 0; List<Media.Item> kept = new ArrayList<>(), move = new ArrayList<>(), trash = new ArrayList<>();
@@ -151,14 +156,14 @@ class Auto {
             d[0] = a.sheet("Tus reglas encontraron " + q.size() + (q.size() == 1 ? " foto" : " fotos"), col, f); d[0].setOnDismissListener(x -> open = false); d[0].setOnCancelListener(x -> Media.prefs(a).edit().putInt("rulesReady", 0).apply());
         }); }).start();
     }
-    /** Right after «es Hakuna»: says what the rule will do with those photos. */
+    /** Right after «es Michi»: says what the rule will do with those photos. */
     static void explain(Ui a, String cond) {
         if (Media.prefs(a).getBoolean("ruleHintOff", false) || a.isFinishing()) return; JSONArray rs = rules(a);
         for (int i = 0; i < rs.length(); i++) { JSONObject r = rs.optJSONObject(i); if (r == null || !cond.equals(r.optString("if"))) continue; String d = r.optString("do");
             new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Tienes una regla para " + cond).setMessage("Estas fotos, y las que reconozca parecidas, las " + what(a, d) + ".\n\n" + ("keep".equals(d) ? PHOTOS + "\n\n" : "") + (ask(a) ? "Te preguntaré antes de mover algo." : "Lo hago solo, sin preguntar, al terminar el análisis."))
                 .setPositiveButton("Entendido", null).setNeutralButton("Ver reglas", (x, w) -> edit(a)).setNegativeButton("No mostrar más", (x, w) -> Media.prefs(a).edit().putBoolean("ruleHintOff", true).apply()).show(); return; }
     }
-    /** «👤 Catalina» / «🐾 Michi» → their photos among l. */
+    /** «👤 Ana» / «🐾 Michi» → their photos among l. */
     static Map<String, Set<String>> who(Context c, List<Media.Item> l) {
         Map<String, Set<String>> m = new HashMap<>(); Set<String> ks = new HashSet<>(); for (Media.Item it : l) ks.add(it.key());
         try { for (Faces.Group g : Faces.groups(c, ks)) if (g.name != null) m.put("👤 " + g.name, new HashSet<>(g.photos)); } catch (Throwable ignored) {}

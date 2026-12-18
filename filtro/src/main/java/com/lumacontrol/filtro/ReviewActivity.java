@@ -123,7 +123,7 @@ public class ReviewActivity extends Ui {
             boolean ok = Vault.add(this, it) != null;
             runOnUiThread(() -> {
                 if (!ok) { Toast.makeText(this, "No se pudo cifrar", Toast.LENGTH_SHORT).show(); return; }
-                purge(Collections.singletonList(it), () -> { Media.markDone(this, Collections.singletonList(it), true); items.remove(it); show(); });
+                purge(Collections.singletonList(it), () -> { Media.markDone(this, Collections.singletonList(it), true); items.remove(it); show(); vaultNote(); });
             });
         }).start());
     }

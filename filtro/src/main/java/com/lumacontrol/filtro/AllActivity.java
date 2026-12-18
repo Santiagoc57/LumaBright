@@ -446,7 +446,7 @@ public class AllActivity extends Ui {
             act(R.drawable.ln_lock, "Bóveda", () -> Vault.unlock(this, "Mover " + l.size() + " a la bóveda", () -> new Thread(() -> {
                 List<Media.Item> done = new ArrayList<>(); for (Media.Item it : l) if (Vault.add(this, it) != null) done.add(it);
                 runOnUiThread(() -> { Toast.makeText(this, done.size() + " cifradas en la bóveda. Ahora borra los originales de WhatsApp.", Toast.LENGTH_LONG).show();
-                    purge(done, () -> { Media.markDone(this, done, true); sel.clear(); load(); }); });
+                    purge(done, () -> { Media.markDone(this, done, true); sel.clear(); load(); vaultNote(); }); });
             }).start()));
             act(R.drawable.ln_similar, "Buscar parecidas", () -> similarTo(l));
             if (l.size() == 1) act(R.drawable.ln_upto, "Elegir desde el principio hasta aquí", () -> { String last = l.get(0).key(); for (Media.Item it : shown) { sel.add(it.key()); if (it.key().equals(last)) break; } choosing = true; redraw(); });

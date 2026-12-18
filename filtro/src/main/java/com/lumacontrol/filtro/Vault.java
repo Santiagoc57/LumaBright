@@ -22,10 +22,12 @@ class Vault {
     static final int AUTH = BiometricManager.Authenticators.BIOMETRIC_STRONG | BiometricManager.Authenticators.DEVICE_CREDENTIAL;
     static File dir(Context c) { File d = new File(c.getFilesDir(), "vault"); d.mkdirs(); return d; }
 
-    static void unlock(android.app.Activity a, String why, Runnable ok) {
+    static void unlock(android.app.Activity a, String why, Runnable ok) { unlock(a, why, ok, null); }
+    static void unlock(android.app.Activity a, String why, Runnable ok, Runnable no) {
         new BiometricPrompt.Builder(a).setTitle("Bóveda").setSubtitle(why).setAllowedAuthenticators(AUTH).build()
             .authenticate(new CancellationSignal(), a.getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {
                 @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult r) { ok.run(); }
+                @Override public void onAuthenticationError(int code, CharSequence m) { if (no != null) no.run(); }
             });
     }
     private static SecretKey key() throws Exception {
@@ -39,11 +41,12 @@ class Vault {
         }
         return (SecretKey) ks.getKey(ALIAS, null);
     }
-    private static void encrypt(InputStream in, File out) throws Exception {
+    static void encrypt(InputStream in, File out) throws Exception {
         Cipher c = Cipher.getInstance("AES/GCM/NoPadding"); c.init(Cipher.ENCRYPT_MODE, key());
         try (FileOutputStream fo = new FileOutputStream(out)) {
             fo.write(c.getIV());
-            try (CipherOutputStream co = new CipherOutputStream(fo, c)) { byte[] b = new byte[65536]; int n; while ((n = in.read(b)) > 0) co.write(b, 0, n); }
+            long sum = 0; try (CipherOutputStream co = new CipherOutputStream(fo, c)) { byte[] b = new byte[65536]; int n; while ((n = in.read(b)) > 0) { co.write(b, 0, n); sum += n; } }
+            if (out.length() != 12 + sum + 16) throw new IOException("incomplete"); // the stream can swallow the error: an original is never deleted over this
         }
     }
     static byte[] decrypt(File f) throws Exception {
@@ -88,6 +91,6 @@ class Vault {
             android.net.Uri dst = c.getContentResolver().insert(col, v);
             try (OutputStream o = c.getContentResolver().openOutputStream(dst)) { o.write(data); }
             remove(c, e.id); return true;
-        } catch (Exception ex) { return false; }
+        } catch (Throwable ex) { return false; }
     }
 }

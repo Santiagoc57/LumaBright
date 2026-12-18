@@ -29,7 +29,9 @@ public class MainActivity extends Ui {
         Daily.schedule(this); MeaningJob.schedule(this);
         Media.prefs(this).edit().remove("apiKey").remove("cloud").remove("cloudAll").remove("batches").apply(); // OpenAI removed: forget the key
     }
-    @Override protected void onResume() { super.onResume(); build(); pickChats(); if (Media.prefs(this).getInt("rulesReady", 0) > 0 && !Jobs.busy()) Auto.confirm(this, false); Meaning.warm(this); }
+    @Override protected void onResume() { super.onResume(); build(); pickChats();
+        String rm = Media.prefs(this).getString("restoreMsg", ""); if (!rm.isEmpty()) { Media.prefs(this).edit().remove("restoreMsg").apply(); new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Copia recuperada ✓").setMessage(rm).setPositiveButton("Entendido", null).show(); }
+        if (Media.prefs(this).getInt("rulesReady", 0) > 0 && !Jobs.busy()) Auto.confirm(this, false); Meaning.warm(this); }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); }
     /** After ExportService read your WhatsApp chat list: choose which ones to export. */
     private void pickChats() {

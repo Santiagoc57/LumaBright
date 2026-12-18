@@ -388,6 +388,12 @@ abstract class Ui extends Activity {
         trashing = new ArrayList<>();
         Runnable a = afterTrash; afterTrash = null; if (a != null) a.run();
     }
+    /** Once, the first time something goes into the vault. */
+    void vaultNote() {
+        if (isFinishing() || Media.prefs(this).getBoolean("vaultNote", false)) return; Media.prefs(this).edit().putBoolean("vaultNote", true).apply();
+        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Ahora solo existe en la bóveda").setMessage(VaultActivity.RISK + "\n\nHaz una copia de seguridad con contraseña para no depender de este celular.")
+            .setPositiveButton("Hacer copia", (d, w) -> startActivity(new Intent(this, BackupActivity.class))).setNegativeButton("Después", null).show();
+    }
     /** «Es…»: these photos are a person (new or one of yours) or a pet. */
     void pickPerson(List<Media.Item> l, Runnable after) {
         LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); android.app.Dialog[] d = new android.app.Dialog[1];

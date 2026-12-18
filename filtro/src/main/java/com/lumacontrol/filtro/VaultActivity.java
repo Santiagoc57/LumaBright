@@ -11,6 +11,7 @@ import java.util.*;
 
 /** Opens only after fingerprint/face/PIN. Leaving the screen locks it again. */
 public class VaultActivity extends Ui {
+    static final String RISK = "Se pierden para siempre si desinstalas Luma Filtro, borras sus datos, quitas el bloqueo de pantalla o se daña el celular.";
     private LinearLayout col; private boolean open;
     private final Set<String> sel = new HashSet<>();
     @Override protected void onCreate(Bundle b) {
@@ -38,10 +39,16 @@ public class VaultActivity extends Ui {
         col.addView(h);
         List<Vault.Entry> l = Vault.list(this);
         col.addView(text(l.isEmpty() ? "Vacía. Desde «Ver todas» selecciona fotos y toca 🔒 Bóveda." : l.size() + " ocultas", 15, MUTED, false));
+        int risk = Backup.vaultAtRisk(this); if (risk > 0 && sel.isEmpty()) {
+            LinearLayout w = new LinearLayout(this); w.setOrientation(LinearLayout.VERTICAL); w.setPadding(dp(16), dp(14), dp(16), dp(14)); w.setBackground(round(RED2, 20));
+            w.addView(text(risk == 1 ? "1 elemento solo existe aquí" : risk + " elementos solo existen aquí", 15.5f, RED, true)); w.addView(text(RISK, 13.5f, FG, false), lp(-1, -2, 4));
+            TextView go = chip("Hacer copia", RED, 0xffffffff); go.setOnClickListener(v -> startActivity(new Intent(this, BackupActivity.class))); w.addView(go, lp(-2, -2, 10)); col.addView(w, lp(-1, -2, 12));
+        }
         if (!sel.isEmpty()) {
             LinearLayout acts = new LinearLayout(this);
-            TextView out = chip("Sacar " + sel.size() + " a Google Fotos", GREEN2, GREEN); out.setOnClickListener(v -> { for (Vault.Entry e : l) if (sel.contains(e.id)) Vault.export(this, e); sel.clear(); show(); });
-            TextView del = chip("Borrar " + sel.size(), RED2, RED); del.setOnClickListener(v -> { for (String id : sel) Vault.remove(this, id); sel.clear(); show(); });
+            TextView out = chip("Sacar " + sel.size() + " a la galería", GREEN2, GREEN); out.setOnClickListener(v -> { int bad = 0; for (Vault.Entry e : l) if (sel.contains(e.id) && !Vault.export(this, e)) bad++; if (bad > 0) Toast.makeText(this, bad + " no se pudieron sacar: siguen en la bóveda", Toast.LENGTH_LONG).show(); sel.clear(); show(); });
+            TextView del = chip("Borrar " + sel.size(), RED2, RED); del.setOnClickListener(v -> new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("¿Borrar " + sel.size() + " para siempre?").setMessage("Los originales ya no están en WhatsApp. Esto no se puede deshacer.")
+                .setPositiveButton("Borrar", (d, w) -> { for (String id : new ArrayList<>(sel)) Vault.remove(this, id); sel.clear(); show(); }).setNegativeButton("Cancelar", null).show());
             acts.addView(out); LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(-2, -2); dl.leftMargin = dp(8); acts.addView(del, dl);
             col.addView(acts, lp(-1, -2, 12));
         }
