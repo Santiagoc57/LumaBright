@@ -85,7 +85,7 @@ class Backup {
         if (idf.exists()) for (String l : java.nio.file.Files.readAllLines(idf.toPath())) { int i = l.indexOf('\t'); if (i > 0) was.put(l.substring(0, i), l.substring(i + 1)); }
         JSONObject p = new JSONObject(text(new File(st, "prefs.json"))); Set<String> dear = new HashSet<>(), bin = new HashSet<>();
         for (Iterator<String> i = p.keys(); i.hasNext(); ) { String k = i.next(); JSONObject e = p.getJSONObject(k); if (people(k) && "set".equals(e.optString("t"))) { JSONArray a = e.getJSONArray("v"); for (int j = 0; j < a.length(); j++) dear.add(a.getString(j)); } }
-        if (Bin.usable()) for (Media.Item it : Bin.list()) bin.add(it.key());
+        for (Media.Item it : Bin.list()) bin.add(it.key());
         Keys ks = new Keys(was, now, bin, dear); File out = new File(st, "out"), prev = new File(st, "prev"); out.mkdirs(); prev.mkdirs();
         // 1) everything rewritten aside
         for (String n : AS_IS) { File f = new File(st, n); if (f.exists()) java.nio.file.Files.copy(f.toPath(), new File(out, n).toPath()); }

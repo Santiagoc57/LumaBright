@@ -11,7 +11,7 @@ android {
         }
     }
     buildTypes { debug { if (System.getenv("LUMA_KEYSTORE_FILE")) signingConfig signingConfigs.luma } }
-    testOptions { unitTests { includeAndroidResources true } }
+    testOptions { unitTests { includeAndroidResources true; all { testLogging { exceptionFormat 'full' } } } }
     packagingOptions { jniLibs { useLegacyPackaging true } }
     androidResources { noCompress 'tflite' }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
