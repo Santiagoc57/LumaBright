@@ -431,7 +431,7 @@ public class AllActivity extends Ui {
     }
     private void shareMany(List<Media.Item> l) {
         if (l.size() == 1) { shareWhatsApp(l.get(0).uri, l.get(0).video); return; }
-        ArrayList<Uri> u = new ArrayList<>(); boolean v = false, p = false; for (Media.Item it : l) { u.add(it.uri); if (it.video) v = true; else p = true; }
+        ArrayList<Uri> u = new ArrayList<>(); boolean v = false, p = false; for (Media.Item it : l) { u.add(shareable(it.uri)); if (it.video) v = true; else p = true; }
         Intent i = new Intent(Intent.ACTION_SEND_MULTIPLE).setType(v && p ? "*/*" : v ? "video/*" : "image/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try { startActivity(new Intent(i).setPackage("com.whatsapp")); } catch (Exception e) { startActivity(Intent.createChooser(i, "Compartir")); }
     }

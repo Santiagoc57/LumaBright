@@ -126,9 +126,14 @@ abstract class Ui extends Activity {
             r0.setOnTouchListener((x, e) -> { if (e.getAction() == MotionEvent.ACTION_DOWN) x.setBackgroundColor(0xfff0eff6); else if (e.getAction() != MotionEvent.ACTION_MOVE) x.setBackground(null); return false; }); }
         g.addView(r0); return r0;
     }
+    /** Hidden chats' files come as file://, which Android forbids handing to other apps: give them a content:// instead. */
+    Uri shareable(Uri u) {
+        if (u == null || !"file".equals(u.getScheme())) return u;
+        try { return androidx.core.content.FileProvider.getUriForFile(this, getPackageName() + ".files", new java.io.File(u.getPath())); } catch (Exception e) { return u; }
+    }
     /** Opens WhatsApp's «send to…» with this photo or video (falls back to the share menu). */
     void shareWhatsApp(Uri uri, boolean video) {
-        Intent i = new Intent(Intent.ACTION_SEND).setType(video ? "video/*" : "image/*").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        Intent i = new Intent(Intent.ACTION_SEND).setType(video ? "video/*" : "image/*").putExtra(Intent.EXTRA_STREAM, shareable(uri)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try { startActivity(new Intent(i).setPackage("com.whatsapp")); }
         catch (Exception e) { startActivity(Intent.createChooser(i, "Compartir")); }
     }
@@ -434,7 +439,7 @@ abstract class Ui extends Activity {
         d[0] = sheet("Enviar " + l.size() + (l.size() == 1 ? " archivo" : " archivos"), c);
     }
     void share(List<Media.Item> l, String pkg, String activity) {
-        ArrayList<Uri> u = new ArrayList<>(); boolean v = false, p = false; for (Media.Item it : l) { u.add(it.uri); if (it.video) v = true; else p = true; }
+        ArrayList<Uri> u = new ArrayList<>(); boolean v = false, p = false; for (Media.Item it : l) { u.add(shareable(it.uri)); if (it.video) v = true; else p = true; }
         Intent i = l.size() == 1 ? new Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, u.get(0)) : new Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, u);
         i.setType(v && p ? "*/*" : v ? "video/*" : "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         if (activity != null) i.setClassName(pkg, activity); else if (pkg != null) i.setPackage(pkg);
