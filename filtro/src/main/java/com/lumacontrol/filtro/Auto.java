@@ -33,7 +33,6 @@ class Auto {
         if (in(Jobs.F_DESIGN, k) && !chain) t.add(Jobs.F_DESIGN);
     }
     private static boolean in(String tag, String k) { Set<String> s = sem.get(tag); return s != null && s.contains(k); }
-    static boolean important(Context c, Media.Item it) { JSONObject o = Ai.entry(c, it); return o != null && IMPORTANT.matcher(o.optString("t")).find(); }
 
     /** Chains and private photos by meaning (Gemma), and the leftovers of each burst. */
     static void compute(Context c, List<Media.Item> l) {

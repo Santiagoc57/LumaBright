@@ -22,10 +22,12 @@ public class AllActivity extends Ui {
     private List<Media.Item> all = new ArrayList<>(), shown = new ArrayList<>();
     private final Map<String, Set<String>> tags = new HashMap<>(); private final Map<String, Integer> verdict = new HashMap<>();
     private final Set<String> sel = new HashSet<>(); private Set<String> chats = new HashSet<>(); private Map<String, Integer> conf = new HashMap<>();
-    private String filter = "Todas", place = null, order; private EditText search; private long seed = System.nanoTime();
+    private String order; private EditText search; private long seed = System.nanoTime();
     private boolean searchMode, choosing; private String like, person; private TextView countPill, precBtn; private ImageView sizeBtn, chooseBtn;
     private List<String> parsed = new ArrayList<>(); private boolean preselected;
-    private final Set<String> excl = new LinkedHashSet<>(); private Map<String, Set<String>> people = new LinkedHashMap<>(); private PopupWindow sizePop; private LinearLayout home; private int chooseTaps; private long lastChoose;
+    /** What you want to see («Solo»), what you don't («Sin») and words for things to hide. Keys: a tag, «p:name» (person) or «l:place». */
+    private final Set<String> want = new LinkedHashSet<>(), excl = new LinkedHashSet<>(), noWords = new LinkedHashSet<>(); private final Map<String, Set<String>> hidden = new java.util.concurrent.ConcurrentHashMap<>(); private TextView applyBtn;
+    private Map<String, Set<String>> people = new LinkedHashMap<>(); private PopupWindow sizePop; private LinearLayout home; private int chooseTaps; private long lastChoose;
     private GridView grid; private TextView title, sub, orderChip, chatChip; private LinearLayout bar, chips, head; private int searchGen; private Set<String> exact = new HashSet<>();
     private final android.os.Handler qh = new android.os.Handler(android.os.Looper.getMainLooper());
 
@@ -33,13 +35,13 @@ public class AllActivity extends Ui {
         super.onCreate(b);
         trashMode = "trash".equals(getIntent().getStringExtra("mode"));
         ids = getIntent().getLongArrayExtra("ids");
-        if (getIntent().hasExtra("filter")) filter = getIntent().getStringExtra("filter");
+        String filter = getIntent().getStringExtra("filter"); if (filter != null && !"Todas".equals(filter)) want.add(filter);
         order = ids != null ? "Relevancia" : Media.prefs(this).getString("order", "Recientes");
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(BG);
         head = new LinearLayout(this); head.setOrientation(LinearLayout.VERTICAL); head.setPadding(dp(16), dp(50), dp(16), dp(8));
         searchMode = getIntent().getBooleanExtra("search", false); if (searchMode) order = "Recientes"; like = getIntent().getStringExtra("like"); person = getIntent().getStringExtra("person");
         from = getIntent().getLongExtra("from", 0); to = getIntent().getLongExtra("to", Long.MAX_VALUE);
-        String t0 = trashMode ? "Papelera" : like != null ? "Parecidas" : searchMode ? "Buscar" : getIntent().hasExtra("title") ? getIntent().getStringExtra("title") : "Todas".equals(filter) ? "Buscar" : filter;
+        String t0 = trashMode ? "Papelera" : like != null ? "Parecidas" : searchMode ? "Buscar" : getIntent().hasExtra("title") ? getIntent().getStringExtra("title") : want.isEmpty() ? "Buscar" : filter;
         // Row 1: title · icon buttons
         LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
         title = largeTitle(t0); title.setTextSize(28); title.setSingleLine(true); title.setEllipsize(android.text.TextUtils.TruncateAt.END); title.setPadding(0, 0, 0, 0);
@@ -61,7 +63,7 @@ public class AllActivity extends Ui {
         // Row 3: search with precision inside
         LinearLayout sb = new LinearLayout(this); sb.setGravity(Gravity.CENTER_VERTICAL); sb.setBackground(round(0xffe9e8f2, 99)); sb.setPadding(dp(14), 0, dp(6), 0);
         sb.addView(icon(R.drawable.ln_search, MUTED, 20));
-        search = new EditText(this); search.setHint(trashMode ? "Buscar en la papelera…" : "Buscar: gato, factura, playa…"); search.setSingleLine(true); search.setTextSize(15);
+        search = new EditText(this); search.setHint(trashMode ? "Buscar en la papelera…" : "Buscar: gatos sin carro…"); search.setSingleLine(true); search.setTextSize(15);
         search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH); search.setBackground(null);
         search.setTextColor(FG); search.setHintTextColor(MUTED); search.setPadding(dp(10), dp(11), dp(6), dp(11));
         search.addTextChangedListener(new android.text.TextWatcher() { public void beforeTextChanged(CharSequence s, int a, int b2, int c) {} public void onTextChanged(CharSequence s, int a, int b2, int c) {}
@@ -106,7 +108,7 @@ public class AllActivity extends Ui {
             for (Media.Item it : l) { tg.put(it.key(), Jobs.tags(this, it, dup)); Ai.Verdict v = Ai.cached(this, it); if (v != null) vd.put(it.key(), v.kind); }
             Map<String, Set<String>> pp = new LinkedHashMap<>();
             if (!trashMode && !Faces.named(this).isEmpty()) for (Faces.Group g : Faces.groups(this, keys(l))) if (g.name != null) pp.put(g.name, new HashSet<>(g.photos));
-            runOnUiThread(() -> { people = pp; all = l; tags.clear(); tags.putAll(tg); verdict.clear(); verdict.putAll(vd); sel.retainAll(keys(l)); buildChips(); refresh(); });
+            runOnUiThread(() -> { people = pp; all = l; hidden.clear(); tags.clear(); tags.putAll(tg); verdict.clear(); verdict.putAll(vd); sel.retainAll(keys(l)); buildChips(); refresh(); });
         }).start();
     }
     private List<Media.Item> trashAll() { List<Media.Item> l = new ArrayList<>(Bin.usable() ? Bin.list() : new ArrayList<>()); l.addAll(Media.trashed(this)); return l; }
@@ -116,53 +118,100 @@ public class AllActivity extends Ui {
         if (chips == null) return; chips.removeAllViews();
         addMenu(R.drawable.ln_sort, order, false, this::pickOrder);
         addMenu(R.drawable.ln_chat, chats.isEmpty() ? "Chats" : chats.size() == 1 ? chats.iterator().next() : chats.size() + " chats", !chats.isEmpty(), this::pickChats);
-        boolean f = !"Todas".equals(filter);
-        addMenu(R.drawable.ln_tune, f ? ("Lugares".equals(filter) && place != null ? place : filter.startsWith("p:") ? filter.substring(2) : filter) : "Filtros", f, this::pickFilter);
-        addMenu(R.drawable.ln_block, excl.isEmpty() ? "Sin…" : "Sin " + (excl.size() == 1 ? label(excl.iterator().next()).toLowerCase(new Locale("es")) : excl.size()), !excl.isEmpty(), this::pickExcl);
-        if (f || !excl.isEmpty() || !chats.isEmpty()) { ImageView x = iconButton(R.drawable.ln_close, "Quitar filtros", () -> { filter = "Todas"; place = null; excl.clear(); chats.clear(); sel.clear(); buildChips(); refresh(); });
+        int k = want.size() + excl.size() + noWords.size();
+        addMenu(R.drawable.ln_tune, k == 0 ? "Filtros" : "Filtros · " + k, k > 0, this::pickFilter);
+        // every active filter in plain words; a tap removes it
+        for (String x : new ArrayList<>(want)) active("Solo " + label(x).toLowerCase(ES), true, () -> want.remove(x));
+        for (String x : new ArrayList<>(excl)) active("Sin " + label(x).toLowerCase(ES), false, () -> excl.remove(x));
+        for (String x : new ArrayList<>(noWords)) active("Sin «" + x + "»", false, () -> noWords.remove(x));
+        if (k + chats.size() > 1) { ImageView x = iconButton(R.drawable.ln_close, "Quitar todos los filtros", () -> { clearFilters(); chats.clear(); changed(); });
             x.setColorFilter(MUTED); chips.addView(x); }
+    }
+    private static final Locale ES = new Locale("es");
+    private void clearFilters() { want.clear(); excl.clear(); noWords.clear(); }
+    private void changed() { sel.clear(); buildChips(); refresh(); }
+    private void active(String label, boolean yes, Runnable remove) {
+        TextView t = chip(label + "  ✕", yes ? ACC2 : RED2, yes ? ACC : RED); t.setTextSize(13.5f); t.setSingleLine(true); t.setContentDescription("Quitar filtro: " + label);
+        t.setOnClickListener(v -> { remove.run(); changed(); }); LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-2, -2); l.rightMargin = dp(8); chips.addView(t, l);
     }
     private void addMenu(int ic, String label, boolean on, Runnable r) {
         TextView t = menuChip(ic, label, on); t.setMaxWidth(dp(190)); t.setEllipsize(android.text.TextUtils.TruncateAt.END); t.setOnClickListener(v -> r.run());
         LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-2, -2); l.rightMargin = dp(8); chips.addView(t, l);
     }
-    private static String label(String k) { return k.startsWith("p:") ? k.substring(2) : k; }
-    /** Bottom sheet with every filter and its count (one at a time). */
+    private static String label(String k) { if (k.startsWith("p:") || k.startsWith("l:")) return k.substring(2); return Jobs.F_FACE.equals(k) ? "Personas" : k; }
+    private static final String[][] GROUPS = {{"Tipo", "Fotos", "Videos"},
+        {"Qué se ve", Jobs.F_FACE, Jobs.F_ANIMAL, Jobs.F_CAP, Jobs.F_DOC, Jobs.F_IMPORTANT, Jobs.F_MEME, Jobs.F_CHAIN, Jobs.F_EXPIRE, Jobs.F_DESIGN, Jobs.F_PRIVATE},
+        {"Calidad y copias", Jobs.F_DUP, Jobs.F_BURST, Jobs.F_BLUR, Jobs.F_EYES, Jobs.F_DARK, Jobs.F_BURN},
+        {"Tamaño y fecha", "Grandes (+2 MB)", Jobs.F_BIGVID, "Último mes", "Más de un año"}, {"Lo que opina la IA", Jobs.F_TRASH, Jobs.F_KEEP, Jobs.F_ASK}};
+    private static int groupOf(String k) { if (k.startsWith("p:")) return 100; if (k.startsWith("l:")) return 101; for (int i = 0; i < GROUPS.length; i++) if (Arrays.asList(GROUPS[i]).indexOf(k) > 0) return i; return 102; }
+    /** One sheet for everything: words to hide on top, then each thing with «Solo» and «Sin». The button always says how many are left. */
     private void pickFilter() {
         LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); android.app.Dialog[] d = new android.app.Dialog[1];
-        String[][] groups = {{"Tipo", "Todas", "Fotos", "Videos"}, {"IA", Jobs.F_TRASH, Jobs.F_KEEP, Jobs.F_ASK},
-            {"Contenido", Jobs.F_DESIGN, Jobs.F_FACE, Jobs.F_ANIMAL, Jobs.F_CAP, Jobs.F_MEME, Jobs.F_CHAIN, Jobs.F_DOC, Jobs.F_IMPORTANT, Jobs.F_EXPIRE, Jobs.F_PRIVATE, "Lugares"},
-            {"Calidad", Jobs.F_DUP, Jobs.F_BURST, Jobs.F_BLUR, Jobs.F_EYES, Jobs.F_DARK, Jobs.F_BURN, Jobs.F_BIGVID},
-            {"Tamaño y fecha", "Grandes (+2 MB)", "Último mes", "Más de un año"}};
-        for (String[] g : groups) {
-            if (trashMode && g[0].equals("IA")) continue;
-            List<View> rows = new ArrayList<>();
-            for (int i = 1; i < g.length; i++) { String fl = g[i]; int n = "Lugares".equals(fl) || "Todas".equals(fl) ? -1 : count(fl); if (n == 0 && !fl.equals(filter)) continue;
-                rows.add(sheetRow("Lugares".equals(fl) ? "Lugares…" : fl, n > 0 ? n(n) : null, fl.equals(filter), () -> { d[0].dismiss(); if ("Lugares".equals(fl)) { pickPlace(); return; } filter = fl; place = null; sel.clear(); buildChips(); refresh(); })); }
-            if (rows.isEmpty()) continue; c.addView(sheetHeader(g[0])); for (View v : rows) c.addView(v);
-        }
-        if (!people.isEmpty()) { c.addView(sheetHeader("Personas"));
-            for (Map.Entry<String, Set<String>> e : people.entrySet()) { String k = "p:" + e.getKey(); int n = count(k); if (n == 0) continue;
-                c.addView(sheetRow(e.getKey(), n(n), k.equals(filter), () -> { d[0].dismiss(); filter = k; place = null; sel.clear(); buildChips(); refresh(); })); } }
-        d[0] = sheet("Filtros", c);
+        c.addView(text("«Solo» deja únicamente eso. «Sin» lo esconde. Puedes combinar varios.", 13.5f, MUTED, false), lp(-1, -2, 2));
+        c.addView(sheetHeader("Esconder con palabras"));
+        LinearLayout wr = new LinearLayout(this); wr.setGravity(Gravity.CENTER_VERTICAL); EditText w = new EditText(this); w.setHint("Ej.: carro, comida, letrero"); w.setSingleLine(true); w.setTextSize(15); w.setTextColor(FG); w.setHintTextColor(MUTED);
+        w.setBackground(round(0xfff0eff6, 99)); w.setPadding(dp(16), dp(11), dp(16), dp(11)); w.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE); wr.addView(w, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView add = chip("Esconder", RED2, RED); LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(-2, -2); al.leftMargin = dp(8); wr.addView(add, al); c.addView(wr, lp(-1, -2, 4));
+        LinearLayout opts = new LinearLayout(this); opts.setOrientation(LinearLayout.VERTICAL); c.addView(opts);
+        Map<String, Integer> cnt = new HashMap<>(); Runnable[] fill = new Runnable[1]; Runnable upd = () -> { fill[0].run(); changed(); };
+        Runnable addWord = () -> { boolean any = false; for (String x : w.getText().toString().split(",")) if (x.trim().length() > 1) { noWords.add(x.trim().toLowerCase(ES)); any = true; } if (any) { w.setText(""); upd.run(); } };
+        add.setOnClickListener(v -> addWord.run()); w.setOnEditorActionListener((v, a, e) -> { addWord.run(); return false; });
+        fill[0] = () -> { opts.removeAllViews();
+            for (String x : new ArrayList<>(noWords)) opts.addView(sheetRow("Sin «" + x + "»", "Quitar  ✕", false, () -> { noWords.remove(x); upd.run(); }));
+            if (!Find.smart(this)) opts.addView(text("Por ahora solo mira el texto y las etiquetas de cada foto. Para reconocer lo que se ve, termina «Entender» en Analizar.", 12.5f, MUTED, false), lp(-1, -2, 6));
+            List<String> pp = new ArrayList<>(Collections.singletonList("Tus personas")); for (String p : people.keySet()) pp.add("p:" + p);
+            for (int i = 0; i < GROUPS.length; i++) { if (trashMode && i == GROUPS.length - 1) continue; section(opts, GROUPS[i], cnt, upd); if (i == 1) section(opts, pp.toArray(new String[0]), cnt, upd); }
+            String[] pl = new String[PLACES.length + 1]; pl[0] = "Lugares y escenas"; for (int i = 0; i < PLACES.length; i++) pl[i + 1] = "l:" + PLACES[i][0]; section(opts, pl, cnt, upd);
+        };
+        fill[0].run();
+        LinearLayout foot = new LinearLayout(this); TextView clr = button("Limpiar", 0xfff0eff6, FG); clr.setOnClickListener(v -> { clearFilters(); upd.run(); }); foot.addView(clr, new LinearLayout.LayoutParams(-2, -2));
+        applyBtn = button("Ver " + n(shown.size()), ACC, 0xffffffff); applyBtn.setOnClickListener(v -> { addWord.run(); d[0].dismiss(); }); LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(0, -2, 1); bl.leftMargin = dp(8); foot.addView(applyBtn, bl);
+        d[0] = sheet("Filtros", c, foot); d[0].setOnDismissListener(x -> applyBtn = null);
+        d[0].getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE | WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN);
     }
-    /** «Sin…»: hide people, animals, screenshots… (several at once). */
-    private void pickExcl() {
-        LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); android.app.Dialog[] d = new android.app.Dialog[1];
-        List<String> opts = new ArrayList<>(Arrays.asList(Jobs.F_FACE, Jobs.F_ANIMAL, Jobs.F_CAP, Jobs.F_MEME, Jobs.F_DOC, "Videos"));
-        for (String p : people.keySet()) opts.add("p:" + p);
-        Runnable[] fill = new Runnable[1];
-        fill[0] = () -> { c.removeAllViews(); c.addView(text("Oculta lo que no quieres ver. Puedes marcar varias.", 13, MUTED, false));
-            boolean ppl = false;
-            for (String o : opts) { if (o.startsWith("p:") && !ppl) { c.addView(sheetHeader("Personas")); ppl = true; }
-                int n = count(o); c.addView(sheetRow("Sin " + label(o).toLowerCase(new Locale("es")).replace("con personas", "personas"), n > 0 ? n(n) : null, excl.contains(o), () -> { if (!excl.remove(o)) excl.add(o); fill[0].run(); buildChips(); refresh(); })); } };
-        fill[0].run(); d[0] = sheet("Ocultar", c);
+    /** g[0] = header, the rest = keys. Things with no photos are left out. */
+    private void section(LinearLayout c, String[] g, Map<String, Integer> cnt, Runnable upd) {
+        boolean head = false;
+        for (int i = 1; i < g.length; i++) { String k = g[i]; boolean place = k.startsWith("l:"), yes = want.contains(k), no = excl.contains(k); int n = place ? -1 : cnt.computeIfAbsent(k, this::count); if (n == 0 && !yes && !no) continue;
+            if (!head) { c.addView(sheetHeader(g[0])); head = true; }
+            LinearLayout r = new LinearLayout(this); r.setGravity(Gravity.CENTER_VERTICAL); r.setPadding(dp(14), dp(6), 0, dp(6));
+            r.addView(text(label(k), 15.5f, yes ? ACC : no ? RED : FG, yes || no), new LinearLayout.LayoutParams(0, -2, 1));
+            if (n >= 0) { TextView t = text(n(n), 13, MUTED, false); t.setPadding(dp(6), 0, dp(10), 0); r.addView(t); }
+            r.addView(pill("Solo", yes, ACC, () -> { excl.remove(k); if (!want.remove(k)) want.add(k); upd.run(); }));
+            r.addView(pill("Sin", no, RED, () -> { want.remove(k); if (!excl.remove(k)) excl.add(k); upd.run(); })); c.addView(r); }
     }
+    private TextView pill(String s, boolean on, int color, Runnable r) {
+        TextView t = chip(s, on ? color : 0xfff0eff6, on ? 0xffffffff : FG); t.setSelected(on); t.setOnClickListener(v -> r.run());
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-2, -2); l.leftMargin = dp(6); t.setLayoutParams(l); return t;
+    }
+    /** «Solo» of the same group add up (Fotos or Videos); different groups narrow (Animales and Último mes). Places go in the background. */
+    private boolean passes(Media.Item it) {
+        if (!(chats.isEmpty() || chats.contains(it.chat))) return false;
+        for (String x : excl) if (!x.startsWith("l:") && match(x, it)) return false;
+        Map<Integer, Boolean> ok = new HashMap<>(); for (String x : want) if (!x.startsWith("l:")) ok.merge(groupOf(x), match(x, it), Boolean::logicalOr);
+        return !ok.containsValue(false);
+    }
+    /** Photos of a kind of place: labels from Analizar + meaning. Off the main thread. */
+    private Set<String> placeKeys(List<Media.Item> l, String name) {
+        Set<String> o = new HashSet<>(); for (String[] p : PLACES) { if (!p[0].equals(name)) continue;
+            Set<String> lab = new HashSet<>(Arrays.asList(p[1].split("\\|"))); Find.Result r = Find.run(this, l, p[2]); for (Media.Item it : r.items) if (r.conf.containsKey(it.key())) o.add(it.key());
+            for (Media.Item it : l) { org.json.JSONObject e = Ai.entry(this, it); if (e != null) for (String x : e.optString("L").split("\\|")) if (lab.contains(x)) { o.add(it.key()); break; } } }
+        return o;
+    }
+    /** What a «sin…» word hides. Measured against every photo, not the ones left, so «gatos sin carro» doesn't drop cats just for being the closest. */
+    private Set<String> wordKeys(List<Media.Item> l, String word) {
+        Find.Result r = Find.run(this, l, word, people); java.util.regex.Pattern whole = java.util.regex.Pattern.compile("(^|[^\\p{L}\\p{N}])" + java.util.regex.Pattern.quote(Ai.plain(word)) + "(s|es)?([^\\p{L}\\p{N}]|$)");
+        Set<String> o = new HashSet<>();
+        for (Media.Item it : r.items) { String k = it.key();
+            if (r.exact.contains(k) && r.conf.getOrDefault(k, 1) < 2) { String t = Ai.searchable(this, it); if (!whole.matcher((t == null ? "" : t) + " " + Ai.plain(String.valueOf(it.name))).find()) continue; } // «sol» inside «solo»
+            o.add(k); }
+        return o;
+    }
+    private Set<String> cachedKeys(List<Media.Item> l, String k) { String ck = Find.precision(this) + k; Set<String> s = hidden.get(ck); if (s == null) { s = k.startsWith("l:") ? placeKeys(l, k.substring(2)) : wordKeys(l, k.substring(2)); if (l == all) hidden.put(ck, s); } return s; }
     private static String n(int v) { return String.format(Locale.getDefault(), "%,d", v).replace(',', '.'); }
     private boolean match(String f, Media.Item it) {
         long now = System.currentTimeMillis(); Set<String> t = tags.get(it.key()); Integer v = verdict.get(it.key());
         switch (f) {
-            case "Todas": case "Lugares": return true;
             case "Fotos": return !it.video; case "Videos": return it.video;
             case "Grandes (+2 MB)": return it.size > 2_000_000;
             case "Último mes": return now - it.taken < 30L * 86400_000;
@@ -196,43 +245,33 @@ public class AllActivity extends Ui {
             .setPositiveButton("Listo", (d, w) -> { chats = pick; labels(); refresh(); })
             .setNeutralButton("Todos", (d, w) -> { chats.clear(); labels(); refresh(); }).show();
     }
-    private void pickPlace() {
-        String[] n = new String[PLACES.length]; for (int i = 0; i < n.length; i++) n[i] = PLACES[i][0];
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Tipo de lugar")
-            .setItems(n, (d, w) -> { filter = "Lugares"; place = PLACES[w][0]; sel.clear(); buildChips(); refresh(); }).show();
-    }
     private boolean searching() { return search != null && search.getText().toString().trim().length() > 1; }
     private void refresh() {
-        List<Media.Item> base = new ArrayList<>();
-        for (Media.Item it : all) { if (!match(filter, it) || !(chats.isEmpty() || chats.contains(it.chat))) continue;
-            boolean hide = false; for (String x : excl) if (match(x, it)) { hide = true; break; } if (!hide) base.add(it); }
+        List<Media.Item> base = new ArrayList<>(), every = all; for (Media.Item it : all) if (passes(it)) base.add(it);
+        String typed = searching() ? search.getText().toString().trim() : ""; List<String> no = new ArrayList<>(); String yes = Find.split(typed, no);
+        List<String> hide = new ArrayList<>(), only = new ArrayList<>(); for (String x : no) hide.add("w:" + x); for (String x : noWords) hide.add("w:" + x);
+        for (String x : excl) if (x.startsWith("l:")) hide.add(x); for (String x : want) if (x.startsWith("l:")) only.add(x);
+        if (applyBtn != null) applyBtn.setText("Contando…");
         searchHome();
         if (searchMode && !searching() && like == null && "Relevancia".equals(order)) order = "Recientes"; // empty Buscar: the newest first
         if (like != null) {
             int gen = ++searchGen; List<Media.Item> b0 = base;
-            new Thread(() -> { float[] v = Meaning.vec(this, like); List<Media.Item> o = new ArrayList<>(); Map<String, Integer> cf = new HashMap<>();
+            new Thread(() -> { float[] v = Meaning.vec(this, like); List<Media.Item> o = new ArrayList<>(); Map<String, Integer> cf = new HashMap<>(); narrow(every, b0, hide, only);
                 if (v != null) { Map<String, Float> m = Meaning.scores(this, b0, v); float cut = new float[]{0.86f, 0.78f, 0.70f}[Find.precision(this)];
                     for (Media.Item it : b0) { Float x = m.get(it.key()); if (x != null && x >= cut && !it.key().equals(like)) { o.add(it); cf.put(it.key(), x >= 0.9f ? 3 : x >= 0.82f ? 2 : 1); } }
                     o.sort((p, q) -> Float.compare(m.get(q.key()), m.get(p.key()))); }
                 runOnUiThread(() -> { if (gen != searchGen) return; conf = cf; exact = new HashSet<>(); shown = o; order = "Relevancia"; labels(); draw(); }); }).start();
             return;
         }
-        String sq = searching() ? search.getText().toString().trim() : null;
-        String[] pl = null; if ("Lugares".equals(filter) && place != null) for (String[] p : PLACES) if (p[0].equals(place)) pl = p;
-        if (sq == null && pl == null) { exact = new HashSet<>(); conf = new HashMap<>(); shown = base; if ("Relevancia".equals(order) && ids == null) order = Media.prefs(this).getString("order", "Recientes"); labels(); sort(); draw(); return; }
+        String sq = yes.length() > 1 ? yes : null;
+        if (sq == null && hide.isEmpty() && only.isEmpty()) { searchGen++; exact = new HashSet<>(); conf = new HashMap<>(); parsed = new ArrayList<>(); shown = base; if ("Relevancia".equals(order) && ids == null) order = Media.prefs(this).getString("order", "Recientes"); labels(); sort(); draw(); return; }
+        if (sq == null && "Relevancia".equals(order) && ids == null) { order = Media.prefs(this).getString("order", "Recientes"); labels(); }
         int gen = ++searchGen; countPill.setText("Buscando…");
-        String[] fp = pl;
         new Thread(() -> {
             List<Media.Item> l = base; Set<String> ex = new HashSet<>(); Map<String, Integer> cf = new HashMap<>();
-            if (fp != null) { // labels from Analizar + meaning (Entender)
-                Set<String> want = new HashSet<>(Arrays.asList(fp[1].split("\\|"))); Find.Result r = Find.run(this, l, fp[2]); Set<String> sem = keys(r.items);
-                List<Media.Item> o = new ArrayList<>(); for (Media.Item it : l) { org.json.JSONObject e = Ai.entry(this, it); boolean lab = false;
-                    if (e != null) for (String x : e.optString("L").split("\\|")) if (want.contains(x)) { lab = true; break; }
-                    if (lab || (sem.contains(it.key()) && r.conf.containsKey(it.key()))) o.add(it); }
-                l = o; cf.putAll(r.conf);
-            }
             List<String> pr = new ArrayList<>();
-            if (sq != null) { Find.Result r = Find.run(this, l, sq, people); l = r.items; ex = r.exact; cf = r.conf; pr = r.parsed; }
+            if (sq != null) { Find.Result r = Find.run(this, l, sq, people); l = r.items; ex = r.exact; cf = r.conf; pr = new ArrayList<>(r.parsed); if (pr.isEmpty() && !no.isEmpty()) pr.add("«" + sq + "»"); }
+            narrow(every, l, hide, only); for (String x : no) pr.add("sin «" + x + "»");
             List<String> fpr = pr;
             List<Media.Item> fl = l; Set<String> fe = ex; Map<String, Integer> fc = cf;
             runOnUiThread(() -> { if (gen != searchGen) return; exact = fe; conf = fc; shown = fl; parsed = fpr;
@@ -240,6 +279,11 @@ public class AllActivity extends Ui {
                 sort(); draw();
                 if (getIntent().getBooleanExtra("selectAll", false) && !preselected && !shown.isEmpty()) { preselected = true; choosing = true; chooseTaps = 2; for (Media.Item it : shown) sel.add(it.key()); redraw(); } });
         }).start();
+    }
+    /** Takes out of l what the words and places hide, and keeps only the places you asked for. Off the main thread. */
+    private void narrow(List<Media.Item> every, List<Media.Item> l, List<String> hide, List<String> only) {
+        for (String x : hide) { Set<String> s = cachedKeys(every, x); l.removeIf(it -> s.contains(it.key())); }
+        if (!only.isEmpty()) { Set<String> s = new HashSet<>(); for (String x : only) s.addAll(cachedKeys(every, x)); l.removeIf(it -> !s.contains(it.key())); }
     }
     private void sort() {
         switch (order) {
@@ -315,6 +359,7 @@ public class AllActivity extends Ui {
         long bytes = 0; for (Media.Item it : shown) bytes += it.size;
         countPill.setText(n(shown.size()) + (shown.size() == 1 ? " elemento" : " elementos") + " · " + Media.mb(bytes) + (trashMode ? " · se borran solas a los 30 días" : "")
             + (searching() && !parsed.isEmpty() ? "\nEntendí: " + String.join("  ", parsed) : ""));
+        if (applyBtn != null) applyBtn.setText(shown.isEmpty() ? "No queda ninguna" : "Ver " + n(shown.size()));
         int n = cols(); size = cellSize(n, 12);
         grid.setNumColumns(n); grid.setColumnWidth(size);
         adapter = new BaseAdapter() {
@@ -405,7 +450,7 @@ public class AllActivity extends Ui {
                     purge(done, () -> { Media.markDone(this, done, true); sel.clear(); load(); }); });
             }).start()));
             act(R.drawable.ln_person, "Es una persona o mascota", () -> pickPerson(l, () -> { sel.clear(); choosing = false; load(); }));
-            if (searching()) { String q0 = search.getText().toString().trim();
+            String q0 = searching() ? Find.split(search.getText().toString().trim(), new ArrayList<>()) : ""; if (q0.length() > 1) {
                 act(R.drawable.ln_selected, "Sí era «" + q0 + "»", () -> teach(q0, l, true));
                 act(R.drawable.ln_block, "No era «" + q0 + "»", () -> teach(q0, l, false)); }
             act(R.drawable.ln_share, "Enviar", () -> sendMenu(l));
@@ -442,7 +487,7 @@ public class AllActivity extends Ui {
     }
     /** The search learns: these were (or weren't) what I meant. */
     private void teach(String q0, List<Media.Item> l, boolean yes) {
-        Find.teach(this, q0, keys(l), yes);
+        Find.teach(this, q0, keys(l), yes); hidden.clear();
         Toast.makeText(this, yes ? "Anotado: así es «" + q0 + "»" : "Anotado: eso no es «" + q0 + "»", Toast.LENGTH_SHORT).show();
         sel.clear(); choosing = false; refresh();
     }

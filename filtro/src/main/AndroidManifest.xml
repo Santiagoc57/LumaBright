@@ -15,7 +15,7 @@
         <package android:name="com.google.android.apps.docs"/><package android:name="com.microsoft.skydrive"/>
         <intent><action android:name="android.intent.action.SEND"/><data android:mimeType="image/*"/></intent>
     </queries>
-    <application android:theme="@style/AppTheme" android:label="Luma Filtro" android:icon="@drawable/ic_filtro" android:allowBackup="false" android:largeHeap="true">
+    <application android:theme="@style/AppTheme" android:label="Luma Filtro" android:icon="@mipmap/ic_launcher" android:allowBackup="false" android:largeHeap="true">
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
@@ -27,6 +27,7 @@
         <activity android:name=".VaultActivity" android:exported="false"/>
         <activity android:name=".SearchActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".OtherActivity" android:exported="false"/>
+        <activity android:name=".DupFilesActivity" android:exported="false"/>
         <activity android:name=".CriteriaActivity" android:exported="false"/>
         <activity android:name=".AnalyzeActivity" android:exported="false"/>
         <activity android:name=".ToolsActivity" android:exported="false"/>

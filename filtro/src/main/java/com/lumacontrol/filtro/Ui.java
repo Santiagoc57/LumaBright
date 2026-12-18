@@ -252,18 +252,20 @@ abstract class Ui extends Activity {
         t.setPadding(dp(12), dp(8), dp(8), dp(8)); t.setBackground(round(on ? FG : CARD, 99)); if (!on) t.setElevation(dp(1)); return t;
     }
     /** Bottom sheet with rounded top. */
-    android.app.Dialog sheet(String title, View content) {
+    android.app.Dialog sheet(String title, View content) { return sheet(title, content, null); }
+    /** footer stays fixed under the scrolling content. */
+    android.app.Dialog sheet(String title, View content, View footer) {
         android.app.Dialog d = new android.app.Dialog(this);
         LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(dp(20), dp(10), dp(20), dp(24));
         GradientDrawable bg = new GradientDrawable(); bg.setColor(CARD); bg.setCornerRadii(new float[]{dp(26), dp(26), dp(26), dp(26), 0, 0, 0, 0}); box.setBackground(bg);
         View grab = new View(this); grab.setBackground(round(0xffd9d8e3, 99)); LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(dp(40), dp(5)); gl.gravity = Gravity.CENTER_HORIZONTAL; box.addView(grab, gl);
         if (title != null) box.addView(display(title, 20, FG, 800), lp(-2, -2, 14));
-        ScrollView sv = new ScrollView(this); sv.addView(content); box.addView(sv, new LinearLayout.LayoutParams(-1, -2));
+        ScrollView sv = new ScrollView(this); sv.addView(content); box.addView(sv, new LinearLayout.LayoutParams(-1, -2)); if (footer != null) box.addView(footer, lp(-1, -2, 12));
         d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE); d.setContentView(box);
         android.view.Window w = d.getWindow(); w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0)); w.setGravity(Gravity.BOTTOM);
         w.setLayout(-1, -2); w.getAttributes().windowAnimations = android.R.style.Animation_InputMethod;
         content.measure(View.MeasureSpec.makeMeasureSpec(getResources().getDisplayMetrics().widthPixels - dp(40), View.MeasureSpec.EXACTLY), 0);
-        int max = (int) (getResources().getDisplayMetrics().heightPixels * 0.72f); if (content.getMeasuredHeight() > max) sv.setLayoutParams(new LinearLayout.LayoutParams(-1, max));
+        int max = (int) (getResources().getDisplayMetrics().heightPixels * (footer != null ? 0.64f : 0.72f)); if (content.getMeasuredHeight() > max) sv.setLayoutParams(new LinearLayout.LayoutParams(-1, max));
         d.show(); return d;
     }
     /** One row of a sheet: label, count on the right, checked state. */
@@ -296,13 +298,8 @@ abstract class Ui extends Activity {
 
     private List<Media.Item> trashing = new ArrayList<>();
     private Runnable afterTrash;
-    void trash(List<Media.Item> items0, Runnable after) {
-        List<Media.Item> items = items0;
-        if (items0.size() > 1) { items = new ArrayList<>(); int kept = 0; for (Media.Item it : items0) if (Auto.important(this, it)) kept++; else items.add(it);
-            if (kept > 0) Toast.makeText(this, "Dejé " + kept + (kept == 1 ? " documento importante" : " documentos importantes") + " (bórralos de a uno si de verdad quieres)", Toast.LENGTH_LONG).show(); }
-        trashNow(items, after);
-    }
-    private void trashNow(List<Media.Item> items, Runnable after) {
+    /** Everything you chose goes, documents included: what to keep is your call. */
+    void trash(List<Media.Item> items, Runnable after) {
         if (items.isEmpty()) { if (after != null) after.run(); return; }
         if (Bin.usable()) { // own trash: no system dialog, can't be wiped by WhatsApp
             Toast.makeText(this, "Moviendo a la papelera…", Toast.LENGTH_SHORT).show();

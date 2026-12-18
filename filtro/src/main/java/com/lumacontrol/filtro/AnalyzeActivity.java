@@ -174,7 +174,7 @@ public class AnalyzeActivity extends Ui {
     private static final String[][] FOUND = {{Jobs.F_DUP, "⧉", "copias exactas"}, {Jobs.F_MEME, "🗯", "memes, cadenas, saludos"}, {Jobs.F_CAP, "📱", "capturas de pantalla"},
         {Jobs.F_BLUR, "🌫", "fotos movidas o desenfocadas"}, {Jobs.F_DARK, "🌑", "casi negras"}, {Jobs.F_BURN, "☀️", "casi blancas"},
         {Jobs.F_DOC, "📄", "recibos y papeles"}, {Jobs.F_FACE, "🙂", "fotos con gente"},
-        {Jobs.F_CHAIN, "🌸", "buenos días, flores, bendiciones"}, {Jobs.F_EXPIRE, "⌛", "códigos, boletos, pagos de hace +30 días"}, {Jobs.F_IMPORTANT, "🪪", "cédula, facturas, recibos · protegidos"},
+        {Jobs.F_CHAIN, "🌸", "buenos días, flores, bendiciones"}, {Jobs.F_EXPIRE, "⌛", "códigos, boletos, pagos de hace +30 días"}, {Jobs.F_IMPORTANT, "🪪", "cédula, facturas, recibos"},
         {Jobs.F_EYES, "😑", "alguien con los ojos cerrados"}, {Jobs.F_BURST, "📸", "casi iguales: ya elegí la mejor"}, {Jobs.F_BIGVID, "🎬", "videos de +16 MB: se pueden comprimir"},
         {Jobs.F_PRIVATE, "🔒", "parecen privadas: pásalas a la bóveda"}, {Jobs.F_DESIGN, "🎨", "páginas, apps, afiches: tus referentes"}};
     private static final int[] FCOL = {0xff10a36a, 0xffe0479e, 0xffe8365d, 0xff2a7bff, 0xff3a3a46, 0xffff7a1a, 0xff5b4cf0, 0xffaf52de,

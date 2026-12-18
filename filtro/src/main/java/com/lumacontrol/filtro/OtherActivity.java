@@ -32,6 +32,8 @@ public class OtherActivity extends Ui {
             col.addView(g, lp(-1, -2, 16)); return;
         }
         col.addView(text("Se borran directo (no van a la papelera). WhatsApp los vuelve a descargar si abres ese mensaje y aún está en el servidor.", 13, MUTED, false), lp(-1, -2, 4));
+        LinearLayout g0 = group(); col.addView(g0, lp(-1, -2, 16));
+        row(g0, "⧉", 0xff10a36a, "Archivos repetidos", "Documentos, audios, Descargas…", () -> startActivity(new Intent(this, DupFilesActivity.class)));
         LinearLayout g = group(); col.addView(g, lp(-1, -2, 16));
         TextView total = text("", 15, FG, true); col.addView(total, lp(-1, -2, 12));
         new Thread(() -> {
@@ -53,18 +55,20 @@ public class OtherActivity extends Ui {
     @Override protected void onPause() { super.onPause(); stopPlay(); }
     private void stopPlay() { if (player != null) { player.release(); player = null; } }
     private void open(String[] c, List<File> fs) {
-        cur = c; query = ""; curFiles = new ArrayList<>(fs); curFiles.sort((a, b) -> Long.compare(b.lastModified(), a.lastModified())); sel.clear(); list();
+        cur = c; query = ""; curFiles = new ArrayList<>(fs); curFiles.sort((a, b) -> Long.compare(b.lastModified(), a.lastModified())); sel.clear(); copies = new HashSet<>(); list();
+        new Thread(() -> { Set<File> x = new HashSet<>(); for (List<File> g : DupFilesActivity.find(new ArrayList<>(fs), () -> cur != c)) x.addAll(g.subList(1, g.size()));
+            runOnUiThread(() -> { if (cur == c && !x.isEmpty()) { copies = x; list(); } }); }).start();
     }
     private boolean visual() { return cur[0].contains("Stickers") || cur[0].contains("Gifs") || cur[0].contains("Video"); }
-    /** Suggested junk: duplicates (same size), installers, and old stuff by type. */
+    private Set<File> copies = new HashSet<>();
+    /** Suggested junk: exact copies (same content), installers, and old stuff by type. */
     private Map<File, String> suggest() {
-        Map<File, String> out = new LinkedHashMap<>(); Map<Long, File> bySize = new HashMap<>();
+        Map<File, String> out = new LinkedHashMap<>();
         long now = System.currentTimeMillis();
         List<File> oldestFirst = new ArrayList<>(curFiles); oldestFirst.sort((a, b) -> Long.compare(a.lastModified(), b.lastModified()));
         for (File f : oldestFirst) {
             String n = f.getName().toLowerCase(Locale.ROOT); long age = (now - f.lastModified()) / 86400_000L;
-            File twin = bySize.put(f.length(), f);
-            if (twin != null && f.length() > 20_000) out.put(twin, "Duplicado");
+            if (copies.contains(f)) out.put(f, "Duplicado");
             else if (n.endsWith(".apk") || n.endsWith(".exe") || n.endsWith(".xapk")) out.put(f, "Instalador");
             else if (cur[0].contains("Voice") && age > 90) out.put(f, "Nota de voz de hace " + age / 30 + " meses");
             else if (cur[0].contains("Stickers") && age > 60) out.put(f, "Sticker viejo");
@@ -186,7 +190,7 @@ public class OtherActivity extends Ui {
         if (n.endsWith(".pdf")) return "📕"; if (n.endsWith(".doc") || n.endsWith(".docx")) return "📘"; if (n.endsWith(".xls") || n.endsWith(".xlsx")) return "📗";
         if (n.endsWith(".apk")) return "📦"; if (n.endsWith(".opus") || n.endsWith(".mp3") || n.endsWith(".m4a") || n.endsWith(".ogg")) return "🎵"; return cur[2];
     }
-    private android.graphics.Bitmap thumbOf(File f, int px) {
+    static android.graphics.Bitmap thumbOf(File f, int px) {
         try {
             if (f.getName().endsWith(".mp4")) return android.media.ThumbnailUtils.createVideoThumbnail(f, new android.util.Size(px, px), null);
             return android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(f), (d, i, s) -> { d.setTargetSize(px, px * i.getSize().getHeight() / Math.max(1, i.getSize().getWidth())); });
