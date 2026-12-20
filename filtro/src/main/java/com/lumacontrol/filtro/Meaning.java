@@ -153,7 +153,8 @@ class Meaning {
         if (indexing || !ready(ctx)) return;
         Jobs.enqueue(ctx, Jobs.MEANING);
     }
-    /** Runs inside IndexService (keeps going with the app closed or the screen off). */
+    private static final int NOTE = 13; // not 12: that one belongs to IndexService
+    /** Runs inside MeaningJob (while charging). Its notice also expires by itself, in case Android kills the app halfway. */
     static void runIndex(Context c) {
         {
             NotificationManager nm = c.getSystemService(NotificationManager.class);
@@ -170,12 +171,12 @@ class Meaning {
                         done++;
                         if (v != null && !error.isEmpty()) error = "";
                         if (done % 5 == 0) { out.flush(); long ms = (System.currentTimeMillis() - t0) / done; speed = String.format(Locale.US, "%.1f s por foto", ms / 1000f);
-                            nm.notify(12, new Notification.Builder(c, "index").setSmallIcon(R.drawable.ic_filtro).setOngoing(true).setContentTitle("Paso 2 de 2 · entendiendo fotos").setContentIntent(PendingIntent.getActivity(c, 4, new Intent(c, AnalyzeActivity.class), PendingIntent.FLAG_IMMUTABLE))
+                            if (done < total) nm.notify(NOTE, new Notification.Builder(c, "index").setSmallIcon(R.drawable.ic_filtro).setOngoing(true).setTimeoutAfter(15 * 60_000L).setContentTitle("Entendiendo fotos nuevas").setContentIntent(PendingIntent.getActivity(c, 4, new Intent(c, AnalyzeActivity.class), PendingIntent.FLAG_IMMUTABLE))
                                 .setContentText(done + " de " + total + " · " + speed + " · faltan ≈ " + left(ms * (total - done))).setProgress(total, done, false).build()); }
                     }
                 }
             } catch (Throwable e) { error = "Modelo: " + e.getMessage(); }
-            indexing = false;
+            finally { indexing = false; nm.cancel(NOTE); } // no service behind it: nobody else would take the notice away
         }
     }
     // Zero-shot: compare each doubtful photo with descriptions of keep / junk (plus your own words from Criterios).
