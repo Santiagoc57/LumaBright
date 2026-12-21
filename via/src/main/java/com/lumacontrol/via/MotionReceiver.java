@@ -28,6 +28,8 @@ public class MotionReceiver extends BroadcastReceiver {
         if (r == null) return;
         for (ActivityTransitionEvent e : r.getTransitionEvents()) {
             if (e.getActivityType() != DetectedActivity.IN_VEHICLE) continue;
+            // After an update or a restart Android repeats the last known state, even hours old: that is not a trip starting now.
+            if (e.getTransitionType() == ActivityTransition.ACTIVITY_TRANSITION_ENTER && android.os.SystemClock.elapsedRealtimeNanos() - e.getElapsedRealTimeNanos() > 5 * 60_000_000_000L) continue;
             try {
                 if (e.getTransitionType() == ActivityTransition.ACTIVITY_TRANSITION_ENTER) { if (!DriveService.running && Cams.prefs(c).getBoolean("autoMotion", true)) DriveService.start(c, "motion"); }
                 else if ("motion".equals(DriveService.by(c))) DriveService.stop(c);

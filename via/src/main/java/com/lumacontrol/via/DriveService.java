@@ -51,6 +51,13 @@ public class DriveService extends Service implements LocationListener, TextToSpe
                 if (running) try { lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0, this, Looper.getMainLooper()); } catch (SecurityException ignored) {} });
     }
     private void unlisten() { if (lm != null) lm.removeUpdates(this); if (fused != null) fused.removeLocationUpdates(fixes); }
+    private long movedAt;
+    /** Started by itself and nothing moved for 15 minutes: it was not a trip (or it ended), so stop using the GPS. */
+    private final Runnable idle = new Runnable() { @Override public void run() {
+        if (!running) return;
+        if ("motion".equals(by(DriveService.this)) && SystemClock.elapsedRealtime() - movedAt > 15 * 60_000L) { finish(); return; }
+        h.postDelayed(this, 60_000);
+    } };
     private boolean talks() { return !hushed && p().getBoolean("voice", true); }
     private final Set<String> overWarned = new HashSet<>();
     private final Map<String, Integer> alertSector = new HashMap<>();
@@ -115,7 +122,7 @@ public class DriveService extends Service implements LocationListener, TextToSpe
         if (Build.VERSION.SDK_INT >= 29) startForeground(1, note("Buscando GPS…", null), android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
         else startForeground(1, note("Buscando GPS…", null));
         if (!running) {
-            running = true; startedAt = System.currentTimeMillis();
+            running = true; startedAt = System.currentTimeMillis(); movedAt = SystemClock.elapsedRealtime(); h.postDelayed(idle, 60_000);
             lm = getSystemService(LocationManager.class);
             try { listen(); }
             catch (SecurityException e) { notifyText("Luma Vía necesita permiso de ubicación"); finish(); return START_NOT_STICKY; }
@@ -184,6 +191,7 @@ public class DriveService extends Service implements LocationListener, TextToSpe
         float kmh = l.hasSpeed() ? l.getSpeed() * 3.6f : 0;
         if (kmh > maxKmh && kmh < 200) maxKmh = kmh;
         boolean moving = l.hasSpeed() && l.getSpeed() > 2.5f && l.hasBearing();
+        if (moving) movedAt = SystemClock.elapsedRealtime();
         float hd = l.getBearing();
         int city = p().getInt("cityM", 300), open = p().getInt("roadM", 2000); float ms = l.hasSpeed() ? l.getSpeed() : 0;
         boolean inactive = p().getBoolean("inactive", false);
