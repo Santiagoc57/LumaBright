@@ -41,12 +41,12 @@ public class PanelService extends AccessibilityService {
 
     // ---------- quick toggle catalog (shared with PanelSettingsActivity) ----------
     static final String[] TILE_IDS = {"wifi", "data", "bluetooth", "torch", "rotate", "sound", "dnd", "location", "screenshot", "settings",
-        "airplane", "hotspot", "battery", "lock", "power", "luma", "clima", "sleep", "cinema", "wallet", "dim"};
+        "airplane", "hotspot", "battery", "lock", "power", "luma", "clima", "sleep", "cinema", "wallet", "dim", "bank"};
     static final String[] TILE_NAMES = {"Wi‑Fi", "Datos", "Bluetooth", "Linterna", "Rotación", "Sonido", "No molestar", "Ubicación", "Captura", "Ajustes",
-        "Modo avión", "Punto de acceso", "Ahorro batería", "Bloquear", "Apagar", "Luma", "Luma Clima", "Dormir", "Cine", "Billetera", "Extra oscuro"};
+        "Modo avión", "Punto de acceso", "Ahorro batería", "Bloquear", "Apagar", "Luma", "Luma Clima", "Dormir", "Cine", "Billetera", "Extra oscuro", "Modo banco"};
     static final int[] TILE_ICONS = {R.drawable.qs_wifi, R.drawable.qs_data, R.drawable.qs_bluetooth, R.drawable.qs_flashlight, R.drawable.qs_rotate,
         R.drawable.qs_bell, R.drawable.qs_dnd, R.drawable.qs_location, R.drawable.qs_screenshot, R.drawable.qs_settings,
-        R.drawable.qs_airplane, R.drawable.qs_hotspot, R.drawable.qs_battery, R.drawable.qs_lock, R.drawable.ic_power, R.drawable.qs_sun, R.drawable.qs_cloud, R.drawable.qs_moon, R.drawable.qs_movie, R.drawable.qs_wallet, R.drawable.qs_dim};
+        R.drawable.qs_airplane, R.drawable.qs_hotspot, R.drawable.qs_battery, R.drawable.qs_lock, R.drawable.ic_power, R.drawable.qs_sun, R.drawable.qs_cloud, R.drawable.qs_moon, R.drawable.qs_movie, R.drawable.qs_wallet, R.drawable.qs_dim, R.drawable.qs_bank};
     static final String DEFAULT_TILES = "wifi,data,bluetooth,torch,rotate,sound,dnd,location,screenshot,settings";
     static final int[] ACCENTS = {0xffa9e7b5, 0xff8ecbff, 0xffb9a6ff, 0xffffa8c5, 0xffffc27a, 0xfff6e27f, 0xff7fe0d6, 0xffffffff};
 
@@ -115,7 +115,7 @@ public class PanelService extends AccessibilityService {
         }
     };
     @Override protected void onServiceConnected() {
-        instance = this;
+        instance = this; BankMode.ended(this);
         wm = getSystemService(WindowManager.class);
         try { Extras.start(this); } catch (Exception ignored) {}
         try {
@@ -162,6 +162,11 @@ public class PanelService extends AccessibilityService {
             String t = p.getString("tiles", DEFAULT_TILES);
             if (!(("," + t + ",").contains(",wallet,"))) t = t + ",wallet";
             p.edit().putString("tiles", t).putBoolean("addedWallet", true).apply();
+        }
+        if (!p.getBoolean("addedBank", false)) {
+            String t = p.getString("tiles", DEFAULT_TILES);
+            if (!(("," + t + ",").contains(",bank,"))) t = t + ",bank";
+            p.edit().putString("tiles", t).putBoolean("addedBank", true).apply();
         }
         islandChanged();
     }
@@ -1757,6 +1762,9 @@ public class PanelService extends AccessibilityService {
             }
             case "lock":
                 act = () -> { hide(); h.postDelayed(() -> performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN), 300); };
+                break;
+            case "bank":
+                act = () -> { hide(); h.postDelayed(() -> BankMode.on(this), 300); };
                 break;
             case "power":
                 act = () -> { ownActionAt = SystemClock.uptimeMillis(); hide(); h.postDelayed(() -> performGlobalAction(GLOBAL_ACTION_POWER_DIALOG), 300); };

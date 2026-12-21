@@ -168,6 +168,8 @@ public class PanelSettingsActivity extends Activity {
         info(o, "El panel sigue tu dedo. Para cerrarlo, desliza hacia arriba al final de la lista, toca fuera o usa atrás. También: mosaico «Luma Panel» en Ajustes rápidos y widget «Abrir Luma Panel».");
 
         Cat pr = cat("Privacidad y apps", "Ocultas, privadas, importantes", R.drawable.qs_lock);
+        sec = "Banco";
+        act(pr, "Modo banco", "Apaga Luma Panel para abrir la app de tu banco. Lo vuelves a activar desde la notificación", () -> { if (PanelService.instance != null) BankMode.on(PanelService.instance); else if (BankMode.active(this)) BankMode.off(this); else toast("Luma Panel ya está apagado"); });
         sec = "Listas";
         page(pr, "Apps importantes", "Siempre arriba y con borde de color", pg -> appsPage(pg, "importantApps", "Apps importantes"));
         page(pr, "Apps privadas", "Contenido oculto hasta tocar ⌄", pg -> appsPage(pg, "privateApps", "Apps privadas"));

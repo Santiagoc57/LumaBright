@@ -21,18 +21,32 @@ public class ExportService extends AccessibilityService {
 
     /** Reads the chat list first so you can pick. */
     static void collect(Context c) {
-        Media.prefs(c).edit().putBoolean("autoRun", true).putString("autoMode", "collect").putInt("autoMax", 80).remove("waChats").apply();
+        Media.prefs(c).edit().putBoolean("autoRun", true).putString("autoMode", "collect").putInt("autoMax", 80).putLong("autoAt", System.currentTimeMillis()).remove("waChats").apply();
         Intent i = c.getPackageManager().getLaunchIntentForPackage(WA); if (i != null) c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
     }
     static void start(Context c, int max, Set<String> only) {
-        Media.prefs(c).edit().putBoolean("autoRun", true).putString("autoMode", "export").putStringSet("autoOnly", only == null ? new HashSet<>() : only).putInt("autoMax", max).putLong("lastImport", 0).apply();
+        Media.prefs(c).edit().putBoolean("autoRun", true).putString("autoMode", "export").putStringSet("autoOnly", only == null ? new HashSet<>() : only).putInt("autoMax", max).putLong("lastImport", 0).putLong("autoAt", System.currentTimeMillis()).apply();
+        if (!enabled(c)) { ask(c); return; } // it starts as soon as you switch it on
         Intent i = c.getPackageManager().getLaunchIntentForPackage(WA); if (i != null) c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+    }
+    static void ask(Context c) {
+        android.widget.Toast.makeText(c, "Activa «Luma Filtro · exportar chats». Se apaga sola al terminar", android.widget.Toast.LENGTH_LONG).show();
+        c.startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     }
     static boolean enabled(Context c) {
         String s = android.provider.Settings.Secure.getString(c.getContentResolver(), "enabled_accessibility_services");
         return s != null && s.contains(c.getPackageName() + "/");
     }
-    @Override protected void onServiceConnected() { h.post(tick); }
+    /** Accessibility stays on only while exporting: off when done, or after 10 minutes without anything to do. */
+    private static final long IDLE = 10 * 60_000L;
+    private long idleSince;
+    @Override protected void onServiceConnected() {
+        SharedPreferences p = Media.prefs(this); idleSince = SystemClock.uptimeMillis();
+        if (p.getBoolean("autoRun", false) && System.currentTimeMillis() - p.getLong("autoAt", 0) > IDLE) p.edit().putBoolean("autoRun", false).apply(); // an old order: don't open WhatsApp by surprise
+        h.removeCallbacks(tick); h.post(tick);
+    }
+    private void off() { h.removeCallbacksAndMessages(null); getSystemService(NotificationManager.class).cancel(7); disableSelf(); }
+    @Override public void onDestroy() { h.removeCallbacksAndMessages(null); super.onDestroy(); }
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {}
     @Override public void onInterrupt() {}
     @Override public int onStartCommand(Intent i, int f, int id) { if (i != null && "STOP".equals(i.getAction())) stop("Detenido"); return START_NOT_STICKY; }
@@ -43,7 +57,8 @@ public class ExportService extends AccessibilityService {
 
     private void step() {
         SharedPreferences p = Media.prefs(this);
-        if (!p.getBoolean("autoRun", false)) { if (!step.equals("idle")) { step = "idle"; done.clear(); count = 0; } return; }
+        if (!p.getBoolean("autoRun", false)) { if (!step.equals("idle")) { step = "idle"; done.clear(); count = 0; } if (SystemClock.uptimeMillis() - idleSince > IDLE) off(); return; }
+        idleSince = SystemClock.uptimeMillis();
         if (step.equals("idle")) { max = p.getInt("autoMax", 20); done.clear(); count = 0; skipped = 0; byTime = 0; noMedia = false; scrolls = 0; go("list"); notifyProgress(); }
         AccessibilityNodeInfo r = getRootInActiveWindow(); if (r == null) return;
         String pkg = String.valueOf(r.getPackageName());
@@ -117,6 +132,7 @@ public class ExportService extends AccessibilityService {
         nm.notify(8, new Notification.Builder(this, "export").setSmallIcon(R.drawable.ic_filtro).setContentTitle("Álbumes por chat").setContentText(msg)
             .setContentIntent(PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE)).setAutoCancel(true).build());
         Intent i = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP); startActivity(i);
+        h.postDelayed(this::off, 1500);
     }
     private void notifyProgress() {
         NotificationManager nm = getSystemService(NotificationManager.class);

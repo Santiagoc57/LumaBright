@@ -75,7 +75,7 @@ public class ToolsActivity extends Ui {
             t.setPadding(dp(16), dp(7), dp(16), 0); col.addView(t); return;
         }
         row(g, "⇪", ACC, "Exportar mis chats", "Automático", () -> {
-            if (!ExportService.enabled(this)) { Toast.makeText(this, "Activa «Luma Filtro · exportar chats» en Accesibilidad", Toast.LENGTH_LONG).show(); startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)); return; }
+            if (!ExportService.enabled(this)) { ExportService.ask(this); return; }
             String[] o = {"Elegir cuáles…", "Los 10 más recientes", "Los 25 más recientes", "Los 60 más recientes", "Todos"}; int[] n = {0, 10, 25, 60, 999};
             new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Exportar chats a Luma Filtro")
                 .setItems(o, (d, w) -> { if (w == 0) { ExportService.collect(this); return; } new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Antes de empezar")
