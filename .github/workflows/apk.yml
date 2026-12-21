@@ -23,7 +23,7 @@ jobs:
           echo "$LUMA_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/luma.p12"
           echo "LUMA_KEYSTORE_FILE=$RUNNER_TEMP/luma.p12" >> "$GITHUB_ENV"
       - name: Pruebas de Luma Filtro
-        run: gradle :filtro:testDebugUnitTest
+        run: gradle :filtro:testDebugUnitTest :via:testDebugUnitTest
         env:
           LUMA_KEYSTORE_PASSWORD: ${{ secrets.LUMA_KEYSTORE_PASSWORD }}
       - run: gradle :app:assembleDebug :clima:assembleDebug :via:assembleDebug :filtro:assembleDebug

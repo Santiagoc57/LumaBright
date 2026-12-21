@@ -26,6 +26,13 @@ class Roads {
         for (String w : NAMED) if (w.length() > 2 && t.contains(w)) out.add(w);
         return out;
     }
+    private static final Pattern OPEN = Pattern.compile("\\b(ruta|pr|km|k\\d+|via|variante|troncal|tunel|palmas|doble calzada)\\b");
+    /** Open road (long warning) or city street (short one). Inside the Medellín valley only the tunnel road and Las Palmas count as open road. */
+    static boolean isRoad(Cams.Cam k) {
+        String t = norm(k.name + " " + k.place + " " + k.address).replace("tramo de via", "");
+        if (k.lat > 6.14 && k.lat < 6.345 && k.lon > -75.66 && k.lon < -75.54) return t.contains("via tunel") || t.contains("palmas") && k.lon > -75.555;
+        return k.limit >= 70 || OPEN.matcher(t).find();
+    }
     /** Limit for a camera without one: school zones 30, highways 80, else the city default. */
     static int limitFor(Cams.Cam k, int city) {
         if (k.limit > 0) return k.limit;

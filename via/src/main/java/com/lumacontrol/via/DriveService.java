@@ -10,7 +10,7 @@ import java.util.*;
 
 /**
  * Driving mode: follows the GPS, looks only at cameras ahead of you and in your direction,
- * and speaks at ~1 km and ~300 m (ducking Google Maps for a moment). Also warns if you're over the limit near one.
+ * and speaks 300 m before in the city, 2 km (and again 500 m) before on the open road (ducking Google Maps for a moment). Also warns if you're over the limit near one.
  */
 public class DriveService extends Service implements LocationListener, TextToSpeech.OnInitListener {
     static volatile boolean running;
@@ -29,7 +29,7 @@ public class DriveService extends Service implements LocationListener, TextToSpe
     }
     // Live state for the driving screen.
     static volatile float liveKmh, liveNextD, liveKm; static volatile Cams.Cam liveNext; static volatile int liveLimit, livePassed, liveOver, liveFar = 1000;
-    static final String STOP = "stop", ADD = "add", MUTE = "mute";
+    static final String STOP = "stop", ADD = "add", MUTE = "mute", HUSH = "hush";
     private static final String CH = "drive", CH_ALERT = "alert";
 
     private LocationManager lm;
@@ -37,10 +37,22 @@ public class DriveService extends Service implements LocationListener, TextToSpe
     private AudioManager am; private AudioFocusRequest focus;
     private ToneGenerator tone;
     private final Map<String, Integer> stage = new HashMap<>();   // 1 = far warning said, 2 = near warning said, 3 = passed
-    private final Map<String, Float> minDist = new HashMap<>();
+    private final Map<String, Approach> near = new HashMap<>();
+    private Cams.Cam lastCam; private boolean hushed; private final List<String> waiting = new ArrayList<>(); // said before the voice was ready
+    private com.google.android.gms.location.FusedLocationProviderClient fused;
+    private final com.google.android.gms.location.LocationCallback fixes = new com.google.android.gms.location.LocationCallback() {
+        @Override public void onLocationResult(com.google.android.gms.location.LocationResult r) { for (Location l : r.getLocations()) onLocationChanged(l); }
+    };
+    /** Google's fused position (GPS + sensors: steadier between buildings); plain GPS if it is not available. */
+    private void listen() throws SecurityException {
+        fused = com.google.android.gms.location.LocationServices.getFusedLocationProviderClient(this);
+        fused.requestLocationUpdates(new com.google.android.gms.location.LocationRequest.Builder(com.google.android.gms.location.Priority.PRIORITY_HIGH_ACCURACY, 1000)
+            .setMinUpdateIntervalMillis(500).setMaxUpdateDelayMillis(0).build(), fixes, Looper.getMainLooper()).addOnFailureListener(e -> {
+                if (running) try { lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0, this, Looper.getMainLooper()); } catch (SecurityException ignored) {} });
+    }
+    private void unlisten() { if (lm != null) lm.removeUpdates(this); if (fused != null) fused.removeLocationUpdates(fixes); }
+    private boolean talks() { return !hushed && p().getBoolean("voice", true); }
     private final Set<String> overWarned = new HashSet<>();
-    private final Map<String, Float> lastD = new HashMap<>();      // distance on the previous fix
-    private final Map<String, Integer> closing = new HashMap<>();  // consecutive fixes truly heading at the camera
     private final Map<String, Integer> alertSector = new HashMap<>();
     /** 8 compass sectors: the same camera can be wrong from one road and right from another. */
     private static int sector(float hd) { return Math.round(((hd % 360) + 360) % 360 / 45f) % 8; }
@@ -49,14 +61,14 @@ public class DriveService extends Service implements LocationListener, TextToSpe
         Set<String> m = new HashSet<>(p().getStringSet("mute", Collections.emptySet())); m.add(id + "|" + sec);
         p().edit().putStringSet("mute", m).apply();
     }
-    /** Warned but never got close: probably a parallel road. Twice from the same direction → stop warning there. */
+    /** Warned but never got close: probably a parallel road. Three times from the same direction → stop warning there. */
     private void learn(String id, boolean falseAlarm) {
         Integer sec = alertSector.remove(id); if (sec == null) return;
         String key = "false_" + id + "|" + sec;
         if (!falseAlarm) { p().edit().remove(key).apply(); return; }
         int n = p().getInt(key, 0) + 1;
         p().edit().putInt(key, n).apply();
-        if (n >= 2) mute(id, sec);
+        if (n >= 3) mute(id, sec);
     }
     private long startedAt; private int passed, overCount; private float maxKmh; private double km; private long movingMs; private Location prev;
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -75,7 +87,7 @@ public class DriveService extends Service implements LocationListener, TextToSpe
     @Override public IBinder onBind(Intent i) { return null; }
 
     @Override public void onCreate() {
-        super.onCreate();
+        super.onCreate(); voiceOnce(this);
         NotificationManager nm = getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel(CH, "Modo manejo", NotificationManager.IMPORTANCE_LOW));
         NotificationChannel a = new NotificationChannel(CH_ALERT, "Cámara cerca", NotificationManager.IMPORTANCE_HIGH);
@@ -89,6 +101,10 @@ public class DriveService extends Service implements LocationListener, TextToSpe
         String act = i == null ? null : i.getAction();
         if (STOP.equals(act)) { finish(); return START_NOT_STICKY; }
         if (ADD.equals(act)) { addHere(); return START_STICKY; }
+        if (HUSH.equals(act)) { // only this trip: the next one starts talking again
+            hushed = !hushed; if (hushed && tts != null) tts.stop();
+            lastNote = ""; getSystemService(NotificationManager.class).notify(1, note(hushed ? "Sin voz en este viaje" : "Voz encendida", null)); return START_STICKY;
+        }
         if (MUTE.equals(act)) {
             String cid = i.getStringExtra("id"); int sec = i.getIntExtra("sec", -1);
             if (cid != null && sec >= 0) { mute(cid, sec); stage.put(cid, 3); alertSector.remove(cid); }
@@ -101,7 +117,7 @@ public class DriveService extends Service implements LocationListener, TextToSpe
         if (!running) {
             running = true; startedAt = System.currentTimeMillis();
             lm = getSystemService(LocationManager.class);
-            try { lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0, this, Looper.getMainLooper()); }
+            try { listen(); }
             catch (SecurityException e) { notifyText("Luma Vía necesita permiso de ubicación"); finish(); return START_NOT_STICKY; }
             DriveTile.refresh(this);
             Bubble.show(this); ViaWidget.push(this, true);
@@ -121,10 +137,13 @@ public class DriveService extends Service implements LocationListener, TextToSpe
             @Override public void onError(String u) { release(); }
         });
         ttsReady = true;
-        if (Cams.prefs(this).getBoolean("hello", true)) say(helloText());
+        if (talks() && p().getBoolean("hello", true)) say(helloText());
+        for (String s : waiting) say(s); waiting.clear();
     }
 
     private SharedPreferences p() { return Cams.prefs(this); }
+    /** 1.1: the voice is on from the start again (to silence one trip there is now «Callar este viaje»). */
+    static void voiceOnce(Context c) { if (!Cams.prefs(c).getBoolean("voice11", false)) Cams.prefs(c).edit().putBoolean("voice11", true).putBoolean("voice", true).remove("far").apply(); }
 
     /** Your chosen voice; by default a female Spanish voice, a bit slower and softer. */
     static void applyVoice(TextToSpeech t, Context c) {
@@ -152,6 +171,8 @@ public class DriveService extends Service implements LocationListener, TextToSpe
     }
 
     @Override public void onLocationChanged(Location l) {
+        if (l.hasAccuracy() && l.getAccuracy() > 60) return; // too vague: it would invent or miss cameras
+        if (prev != null && !l.hasBearing() && prev.distanceTo(l) > 8) l.setBearing(prev.bearingTo(l));
         last = l;
         float step = prev == null ? 0 : prev.distanceTo(l);
         if (prev != null) {
@@ -164,7 +185,7 @@ public class DriveService extends Service implements LocationListener, TextToSpe
         if (kmh > maxKmh && kmh < 200) maxKmh = kmh;
         boolean moving = l.hasSpeed() && l.getSpeed() > 2.5f && l.hasBearing();
         float hd = l.getBearing();
-        int far = p().getInt("far", 1000), near = 300;
+        int city = p().getInt("cityM", 300), open = p().getInt("roadM", 2000); float ms = l.hasSpeed() ? l.getSpeed() : 0;
         boolean inactive = p().getBoolean("inactive", false);
         int defLimit = p().getInt("limit", 50);
 
@@ -174,51 +195,47 @@ public class DriveService extends Service implements LocationListener, TextToSpe
             if (!k.active && !inactive) continue;
             Location.distanceBetween(l.getLatitude(), l.getLongitude(), k.lat, k.lon, r);
             float d = r[0], toCam = r[1];
+            if (d > open + 800 && !near.containsKey(k.id)) continue;
+            boolean road = Roads.isRoad(k); int far = road ? open : city, close = road ? 500 : city;
             if (d > far + 600) {
-                if (stage.containsKey(k.id) && d > far + 800) {
-                    Float m0 = minDist.get(k.id); if (m0 != null && m0 > 150) learn(k.id, true);
-                    stage.remove(k.id); minDist.remove(k.id); overWarned.remove(k.id); lastD.remove(k.id); closing.remove(k.id);
+                Approach a0 = near.get(k.id);
+                if (a0 != null && d > far + 800) {
+                    if (stage.containsKey(k.id) && a0.min > 150) learn(k.id, true);
+                    near.remove(k.id); stage.remove(k.id); overWarned.remove(k.id);
                 }
                 continue;
             }
-            // Approach check: the distance must drop by most of what we moved (a parallel road barely closes in).
-            Float ld = lastD.put(k.id, d);
-            if (ld != null && step > 3) closing.put(k.id, (ld - d) >= 0.7f * step ? (closing.containsKey(k.id) ? closing.get(k.id) : 0) + 1 : 0);
-            int cl = closing.containsKey(k.id) ? closing.get(k.id) : 0;
-            Float md = minDist.get(k.id);
-            if (md == null || d < md) minDist.put(k.id, d);
-            int st = stage.containsKey(k.id) ? stage.get(k.id) : 0;
+            Approach a = near.computeIfAbsent(k.id, x -> new Approach());
+            boolean gone = a.passed(d); a.fix(d, step, road);
+            int cl = a.closing, st = stage.containsKey(k.id) ? stage.get(k.id) : 0;
             // Passed it: we got close and now it's falling behind.
-            if (md != null && md < 120 && d > md + 60 && st < 3) { stage.put(k.id, 3); if (st >= 1) { passed++; learn(k.id, false); } continue; }
-            if (st >= 3 || !moving) continue;
-            // Cross-track: how far to the side of our line of travel the camera sits. Other side of the river = hundreds of metres.
-            double side = d * Math.sin(Math.toRadians(angle(hd, toCam)));
-            int rt = onRoute(k);   // on the Maps route → trust it more; off the route → be stricter
-            double slack = rt == 1 ? Math.max(80, d * 0.2) : rt == 0 ? Math.max(35, d * 0.07) : Math.max(50, d * 0.12);
-            boolean ahead = d < 60 || (angle(hd, toCam) < (rt == 1 ? 60 : 50) && side < slack);
-            if (rt == 1 && cl < 4) cl = Math.max(cl, 2) + (cl >= 2 ? 2 : 0);
-            if (muted(k.id, sector(hd))) continue;
-            boolean sameWay = k.heading < 0 || angle(hd, k.heading) < 60;
-            if (!ahead || !sameWay) continue;
-            if (d < nextD) { nextD = d; next = k; }
+            if (gone && st < 3) { stage.put(k.id, 3); if (st >= 1) { passed++; learn(k.id, false); } continue; }
+            if (st >= 3 || !moving || muted(k.id, sector(hd))) continue;
+            boolean onRoute = onRoute(k) == 1;   // on the Maps route → trust it more
+            if (!Approach.ahead(d, angle(hd, toCam), k.heading < 0 ? -1 : angle(hd, k.heading), road, onRoute)) continue;
+            float soon = Approach.soon(d, ms);
+            if (d < nextD) { nextD = d; next = k; liveFar = far; }
             int limit = Roads.limitFor(k, defLimit);
-            if (st < 1 && d <= far && d > near + 150 && cl >= 4) {
-                alertSector.put(k.id, sector(hd));
-                stage.put(k.id, 1);
-                alert(k, "En " + distText(d) + ", " + kindSpoken(k) + " " + k.spoken() + ". " + limitSpoken(k, limit));
-            } else if (st < 2 && d <= near && (cl >= 2 || d < 120)) {
+            int now = soon <= close && (cl >= 2 || d < 120) ? 2 : road && soon <= far && d > close + 300 && cl >= (onRoute ? 3 : 5) ? 1 : 0;
+            if (now > st) {
                 if (!alertSector.containsKey(k.id)) alertSector.put(k.id, sector(hd));
-                stage.put(k.id, 2);
-                String s = (k.kind.equals("radar") ? "Radar" : "Cámara") + " en " + distText(d) + ".";
-                if (kmh > limit + 3) { s += " Vas a " + Math.round(kmh) + ", baja a " + limit + "."; overWarned.add(k.id); overCount++; }
-                else if (st < 1) s = "En " + distText(d) + ", " + kindSpoken(k) + " " + k.spoken() + ". " + limitSpoken(k, limit);
+                stage.put(k.id, now);
+                // Two cameras on the same pole (one per lane) are announced once.
+                boolean twin = false;
+                if (lastCam != null && !lastCam.id.equals(k.id) && stage.containsKey(lastCam.id) && stage.get(lastCam.id) >= now && stage.get(lastCam.id) < 3) { Location.distanceBetween(k.lat, k.lon, lastCam.lat, lastCam.lon, r); twin = r[0] < 100; }
+                if (twin) { overWarned.add(k.id); continue; }
+                lastCam = k;
+                boolean fast = now == 2 && kmh > limit + 3;
+                String s = st < 1 ? "En " + distText(soon) + ", " + kindSpoken(k) + " " + k.spoken() + ". " : (k.kind.equals("radar") ? "Radar" : "Cámara") + " en " + distText(soon) + ".";
+                if (fast) { s += " Vas a " + Math.round(kmh) + ", baja a " + limit + "."; overWarned.add(k.id); overCount++; }
+                else if (st < 1) s += limitSpoken(k, limit);
                 alert(k, s);
-            } else if (st == 2 && d < near && kmh > limit + 5 && !overWarned.contains(k.id)) {
+            } else if (st == 2 && d < close && kmh > limit + 5 && !overWarned.contains(k.id)) {
                 overWarned.add(k.id); overCount++;
-                beep(); say("Baja a " + limit + ".");
+                beep(); if (talks()) say("Baja a " + limit + ".");
             }
         }
-        liveKmh = kmh; liveNext = next; liveNextD = nextD; liveKm = (float) km; livePassed = passed; liveOver = overCount; liveFar = far;
+        liveKmh = kmh; liveNext = next; liveNextD = nextD; liveKm = (float) km; livePassed = passed; liveOver = overCount;
         liveLimit = next == null ? 0 : Roads.limitFor(next, defLimit);
         Bubble.update(Math.round(kmh), liveLimit, next != null && kmh > liveLimit + 3);
         ViaWidget.push(this, false);
@@ -235,16 +252,12 @@ public class DriveService extends Service implements LocationListener, TextToSpe
     private String limitSpoken(Cams.Cam k, int limit) {
         return k.kind.equals("radar") ? "Pasa a menos de " + limit + "." : "Respeta el semáforo y pasa a menos de " + limit + ".";
     }
-    static String distText(float d) {
-        if (d >= 950) return "1 kilómetro";
-        if (d >= 100) return (Math.round(d / 50f) * 50) + " metros";
-        return "unos metros";
-    }
-    private static float angle(float a, float b) { float x = Math.abs(((a - b) % 360 + 360) % 360); return x > 180 ? 360 - x : x; }
+    static String distText(float d) { return Approach.distText(d); }
+    private static float angle(float a, float b) { return Approach.angle(a, b); }
 
     private void alert(Cams.Cam k, String text) {
         if (p().getBoolean("beep", true)) beep();
-        if (p().getBoolean("voice", true)) h.postDelayed(() -> say(text), 250);
+        if (talks()) h.postDelayed(() -> say(text), 250);
         Vibrator v = getSystemService(Vibrator.class);
         if (v != null && p().getBoolean("vibrate", false)) v.vibrate(VibrationEffect.createWaveform(new long[]{0, 120, 80, 120}, -1));
         Notification.Builder nb = new Notification.Builder(this, CH_ALERT).setSmallIcon(R.drawable.ic_cam)
@@ -264,7 +277,7 @@ public class DriveService extends Service implements LocationListener, TextToSpe
     }
     private void beep() { try { if (tone != null) tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 180); } catch (Exception ignored) {} }
     private void say(String s) {
-        if (!ttsReady) return;
+        if (!ttsReady) { if (waiting.size() < 2) waiting.add(s); return; }
         if (Build.VERSION.SDK_INT >= 26) {
             focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
                 .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).build();
@@ -300,6 +313,7 @@ public class DriveService extends Service implements LocationListener, TextToSpe
         return new Notification.Builder(this, CH).setSmallIcon(R.drawable.ic_cam).setContentTitle("Luma Vía · manejando")
             .setContentText(text).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open)
             .addAction(new Notification.Action.Builder(null, "➕ Cámara aquí", add).build())
+            .addAction(new Notification.Action.Builder(null, hushed ? "Activar voz" : "Callar este viaje", PendingIntent.getService(this, 4, new Intent(this, DriveService.class).setAction(HUSH), PendingIntent.FLAG_IMMUTABLE)).build())
             .addAction(new Notification.Action.Builder(null, "Terminar", stop).build()).build();
     }
     private void notifyText(String s) {
@@ -317,7 +331,7 @@ public class DriveService extends Service implements LocationListener, TextToSpe
             Trips.add(this, startedAt, km, min, movingMs, maxKmh, passed, overCount);
             getSystemService(NotificationManager.class).notify(4, new Notification.Builder(this, CH).setSmallIcon(R.drawable.ic_cam)
                 .setContentTitle("Resumen del viaje").setContentText(s).setStyle(new Notification.BigTextStyle().bigText(s)).setAutoCancel(true).build());
-            if (p().getBoolean("voice", true) && p().getBoolean("summary", true)) {
+            if (talks() && p().getBoolean("summary", true)) {
                 String v = String.format(Locale.getDefault(), "Llegaste. Viaje de %s kilómetros", km < 10 ? String.format(Locale.getDefault(), "%.1f", km).replace('.', ',') : String.valueOf(Math.round(km)));
                 v += passed == 0 ? ", sin cámaras en el camino." : ", pasaste " + (passed == 1 ? "una cámara" : passed + " cámaras");
                 if (passed > 0) v += overCount == 0 ? " sin excesos. Muy bien." : overCount == 1 ? " y una vez por encima del límite." : " y " + overCount + " veces por encima del límite.";
@@ -326,14 +340,14 @@ public class DriveService extends Service implements LocationListener, TextToSpe
             }
         }
         running = false;
-        if (lm != null) lm.removeUpdates(this);
+        unlisten();
         DriveTile.refresh(this); Bubble.hide(this); ViaWidget.push(this, true);
         if (stopping) { h.postDelayed(() -> { stopForeground(true); stopSelf(); }, 9000); return; }
         stopForeground(true); stopSelf();
     }
     @Override public void onDestroy() {
         running = false;
-        if (lm != null) lm.removeUpdates(this);
+        unlisten();
         if (tts != null) tts.shutdown();
         if (tone != null) tone.release();
         release();

@@ -38,7 +38,7 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.POST_NOTIFICATIONS);
         if (Build.VERSION.SDK_INT >= 29 && checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.ACTIVITY_RECOGNITION);
         if (!need.isEmpty()) requestPermissions(need.toArray(new String[0]), 1);
-        MotionReceiver.register(this);
+        MotionReceiver.register(this); DriveService.voiceOnce(this);
         if (Cams.prefs(this).getLong("updated", 0) == 0) new Thread(() -> { Cams.update(this); runOnUiThread(this::build); }).start();
     }
     @Override protected void onResume() { super.onResume(); build(); h.postDelayed(tick, 1000); }
@@ -102,7 +102,8 @@ public class MainActivity extends Activity {
         toggle("Vibrar", null, "vibrate", false);
         toggle("Imagen del punto en la notificación", "Foto de la cámara o un mapa con su ubicación y sentido", "picture", true);
         toggle("Incluir cámaras inactivas", "La Alcaldía las marca inactivas, pero pueden volver a prenderse", "inactive", false);
-        choice("Primer aviso", "far", 1000, new int[]{500, 1000, 1500}, new String[]{"500 m", "1 km", "1,5 km"});
+        choice("Avisar en ciudad a", "cityM", 300, new int[]{200, 300, 500}, new String[]{"200 m", "300 m", "500 m"});
+        choice("Avisar en carretera a (y otra vez a 500 m)", "roadM", 2000, new int[]{1000, 2000, 3000}, new String[]{"1 km", "2 km", "3 km"});
         choice("Límite en ciudad si la cámara no tiene uno", "limit", 50, new int[]{30, 50, 60, 80}, new String[]{"30", "50", "60", "80"});
         toggle("Saludo al empezar", null, "hello", true);
         toggle("Resumen al llegar", "Te dice los km, cámaras y excesos del viaje", "summary", true);
