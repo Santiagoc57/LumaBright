@@ -77,7 +77,9 @@ public class WelcomeActivity extends Welcome {
                 h.post(() -> {
                     if (isDestroyed()) return;
                     say(st, l.isEmpty() ? "No encontré «" + q + "»" : "¿Cuál?", l.isEmpty() ? WRONG : SOFT);
+                    Set<String> told = new HashSet<>();  // the town and its municipality come with the same name
                     for (JSONObject g : l) {
+                        if (!told.add(g.optString("n") + g.optString("sub"))) continue;
                         TextView t = bold(g.optString("n") + " · " + g.optString("sub"), 15, FG);
                         t.setPadding(dp(14), dp(11), dp(14), dp(11));
                         chip(t, false);
