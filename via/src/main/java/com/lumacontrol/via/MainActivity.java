@@ -40,6 +40,7 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 29 && checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.ACTIVITY_RECOGNITION);
         if (!need.isEmpty() && !getIntent().getBooleanExtra("welcomed", false)) requestPermissions(need.toArray(new String[0]), 1);
         MotionReceiver.register(this); DriveService.voiceOnce(this);
+        h.postDelayed(() -> { if (!DriveService.running) Update.auto(this); }, 1500); // never over the driving screen
         if (Cams.prefs(this).getLong("updated", 0) == 0) new Thread(() -> { Cams.update(this); runOnUiThread(this::build); }).start();
     }
     @Override protected void onResume() { super.onResume(); build(); h.postDelayed(tick, 1000); }

@@ -1,0 +1,2 @@
+• Modo banco: apaga Luma Panel 10 minutos y vuelve solo
+• Te aviso cuando salga una versión nueva

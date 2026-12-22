@@ -21,7 +21,8 @@ public class HelpActivity extends Help {
                 {"📱", "Tus fotos no salen de aquí", "Todo el análisis se hace en el teléfono. No hay cuenta, ni servidor, ni anuncios."},
                 {"🗑️", "Lo que borras", "Va a la papelera del teléfono y se recupera por 30 días."},
                 {"🔒", "La bóveda", "Vive solo aquí. Si desinstalas la app o borras sus datos, se pierde."},
-                {"🌎", "Internet", "Se usa para bajar el modelo que entiende las fotos."}};
+                {"🌎", "Internet", "Se usa para bajar el modelo que entiende las fotos."},
+                {"⬆️", "Versiones nuevas", "Una vez al día la app mira en GitHub si hay versión nueva. No manda datos tuyos."}};
     }
 
     @Override String wipe() {

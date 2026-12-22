@@ -19,7 +19,8 @@ public class HelpActivity extends Help {
         return new String[][]{
                 {"📱", "Se queda en tu teléfono", "Las notificaciones, su historial y tus opciones. No hay cuenta ni servidor."},
                 {"👁️", "Accesibilidad", "Sirve para dibujar el panel y reconocer el gesto. No guarda lo que hay en tu pantalla."},
-                {"🔔", "Notificaciones", "Se leen para mostrarlas en el panel. Puedes apagar el historial en sus ajustes."}};
+                {"🔔", "Notificaciones", "Se leen para mostrarlas en el panel. Puedes apagar el historial en sus ajustes."},
+                {"⬆️", "Versiones nuevas", "Una vez al día la app mira en GitHub si hay versión nueva. No manda datos tuyos."}};
     }
 
     @Override String wipe() { return "Se borran tus opciones, el diseño del panel y el historial de notificaciones. El brillo vuelve a como lo tenía Android."; }

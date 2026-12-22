@@ -61,6 +61,7 @@ public abstract class Help extends Activity {
         LinearLayout c = section("Compartir y ayuda");
         row(c, "Invitar a alguien", "Mándale la app", this::invite);
         row(c, "Ver la bienvenida otra vez", "Permisos y tu pase", () -> startActivity(new Intent(this, WelcomeActivity.class)));
+        row(c, "Buscar versión nueva", "Tienes la " + version(this), () -> Update.now(this));
         row(c, "Contar un problema", crash().isEmpty() ? "Tú eliges a quién se lo mandas" : "Va con el último error que hubo", this::trouble);
         tips("Qué pasa con tus datos", privacy());
         LinearLayout z = section("Empezar de cero");

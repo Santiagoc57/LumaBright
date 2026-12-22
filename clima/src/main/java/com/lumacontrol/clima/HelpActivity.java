@@ -19,7 +19,8 @@ public class HelpActivity extends Help {
         return new String[][]{
                 {"📱", "Se queda en tu teléfono", "Tus lugares, alarmas y opciones. No hay cuenta ni servidor propio."},
                 {"📍", "Tu ubicación", "Se pide aproximada. Al servicio del clima le llegan coordenadas redondeadas, sin tu nombre."},
-                {"🌎", "A quién le pregunta", "Al servicio del clima, a los mapas del radar y a las listas públicas de sismos."}};
+                {"🌎", "A quién le pregunta", "Al servicio del clima, a los mapas del radar y a las listas públicas de sismos."},
+                {"⬆️", "Versiones nuevas", "Una vez al día la app mira en GitHub si hay versión nueva. No manda datos tuyos."}};
     }
 
     @Override String wipe() { return "Se borran tus lugares, tus alarmas y tus opciones. Las alarmas que tengas puestas ya no van a sonar."; }

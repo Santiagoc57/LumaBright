@@ -57,6 +57,7 @@ public class WeatherActivity extends Activity {
         frame.addView(bottomBar(), new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         setContentView(frame);
         render();
+        frame.postDelayed(() -> Update.auto(this), 1500);
         ClockWidget.schedule(this, true); ClockWidget.update(this); RainAlert.schedule(this); Reports.schedule(this);
         if (Weather.hasLocation(this)) new Thread(() -> RainAlert.check(getApplicationContext())).start();
         if (!Weather.hasPermission(this)) { if (!asked) requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, 7); }

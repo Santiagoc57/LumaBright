@@ -17,7 +17,7 @@ public class BootReceiver extends BroadcastReceiver {
         if (p.getBoolean("autostart", false) && p.getBoolean("enabled", false) && Settings.System.canWrite(c)) {
             try { c.startForegroundService(new Intent(c, BrightnessService.class)); } catch (RuntimeException ignored) {}
         }
-        if (BankMode.active(c)) BankMode.note(c); // notifications are lost on restart/update
+        BankMode.resume(c);
         if (update) rebindPanel(c, goAsync());
     }
 

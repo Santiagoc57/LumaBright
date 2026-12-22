@@ -20,7 +20,8 @@ public class HelpActivity extends Help {
                 {"📱", "Se queda en tu teléfono", "Tus viajes, velocidades y cámaras agregadas. No hay cuenta ni servidor."},
                 {"🗺️", "Notificaciones", "Solo mira si Maps, Waze o Zaxor te está guiando."},
                 {"🌎", "Internet", "Baja las listas oficiales y la imagen del punto de cada cámara."},
-                {"⚠️", "Una ayuda, no un permiso", "Las listas pueden tener errores. Manda lo que digan las señales de la vía."}};
+                {"⚠️", "Una ayuda, no un permiso", "Las listas pueden tener errores. Manda lo que digan las señales de la vía."},
+                {"⬆️", "Versiones nuevas", "Una vez al día la app mira en GitHub si hay versión nueva. No manda datos tuyos."}};
     }
 
     @Override String wipe() { return "Se borran tus viajes, las cámaras que agregaste o silenciaste y tus opciones."; }
