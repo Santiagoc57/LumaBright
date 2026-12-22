@@ -44,7 +44,7 @@ public class BankMode extends BroadcastReceiver {
     /** After a restart or an update: the clocks and the notification are gone. */
     static void resume(Context c) {
         if (!active(c)) return;
-        if (System.currentTimeMillis() >= until(c)) timeUp(c); else { wait(c); note(c); }
+        if (System.currentTimeMillis() >= until(c)) timeUp(c); else { wait(c); note(c); Context app = c.getApplicationContext(); MAIN.postDelayed(() -> { if (active(app)) note(app); }, 5000); } // again: right after an update Android sweeps the app's notifications
     }
     /** Switches the panel on again; without the adb permission it opens Android's screen instead. */
     static void off(Context c) {
