@@ -20,6 +20,7 @@
                 <category android:name="android.intent.category.DEFAULT"/>
             </intent-filter>
         </activity>
+        <activity android:name=".LoginActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <service android:name=".Watch" android:exported="false" android:foregroundServiceType="connectedDevice" />
         <service android:name=".QuickTile" android:exported="true" android:label="Aspiradora" android:icon="@drawable/ic_stat"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">

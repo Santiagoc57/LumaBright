@@ -27,6 +27,7 @@ public class Check extends BroadcastReceiver {
         new Thread(() -> {
             try {
                 Robot r = Home.robot(app);
+                if (r != null) leaving(app, r);
                 if (r != null && wifi(app) != null) {
                     Robot.Status s = r.status();
                     Home.observe(app, r, s);
@@ -35,6 +36,34 @@ public class Check extends BroadcastReceiver {
             } catch (Throwable ignored) { }
             pr.finish();
         }).start();
+    }
+
+    /**
+     * «Me voy de casa»: if a quarter of an hour ago the robot answered on the Wi-Fi and now it doesn't (or there's no Wi-Fi),
+     * we probably left. Through the cloud, if it's resting at home with enough battery, offer to clean. Once per leaving.
+     */
+    static void leaving(Context c, Robot r) {
+        SharedPreferences p = Home.prefs(c);
+        long now = System.currentTimeMillis();
+        Miio lm = r.local();
+        boolean home = false;
+        if (lm != null && wifi(c) != null) try { lm.attempts = 2; lm.call("get_prop", new org.json.JSONArray().put("run_state")); home = true; } catch (Exception ignored) { }
+        if (home) { p.edit().putLong("homeSeen", now).apply(); return; }
+        long seen = p.getLong("homeSeen", 0);
+        if (seen == 0 || now - seen > 45 * 60000 || !p.getBoolean("askOnLeave", true) || !Cloud.of(c).ready()) return;
+        p.edit().putLong("homeSeen", 0).apply(); // ask only once per leaving
+        try {
+            Robot.Status s = new Robot(Cloud.of(c)).status();
+            if (!(s.docked() || s.state == 1) || s.battery < 40) return;
+            Home.channels(c);
+            android.app.PendingIntent go = android.app.PendingIntent.getActivity(c, 21, new Intent(c, Act.class).setAction("start"), android.app.PendingIntent.FLAG_IMMUTABLE);
+            android.app.PendingIntent open = android.app.PendingIntent.getActivity(c, 22, new Intent(c, MainActivity.class), android.app.PendingIntent.FLAG_IMMUTABLE);
+            c.getSystemService(android.app.NotificationManager.class).notify(6, new android.app.Notification.Builder(c, "avisos")
+                .setSmallIcon(R.drawable.ic_stat).setColor(Ui.SAGE).setContentTitle("¿Saliste de casa?")
+                .setContentText("La aspiradora está en la base con " + s.battery + " %. ¿La pongo a limpiar?")
+                .setContentIntent(open).setAutoCancel(true)
+                .addAction(new android.app.Notification.Action.Builder(null, "Limpiar ahora", go).build()).build());
+        } catch (Exception ignored) { }
     }
 
     static Network wifi(Context c) {

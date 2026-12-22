@@ -20,7 +20,8 @@ import org.json.JSONObject;
  * Packet: 32-byte header (0x2131, length, 0, device id, stamp, MD5 checksum) + AES-128-CBC JSON.
  * key = MD5(token), iv = MD5(key + token), checksum = MD5(header[0..16] + token + payload).
  */
-public class Miio {
+public class Miio implements Robot.Link {
+    public volatile int attempts = 4;
     public static final int PORT = 54321;
     private final byte[] token, key, iv;
     private String ip;
@@ -46,9 +47,9 @@ public class Miio {
     public String ip() { return ip; }
 
     /** Sends one command and returns its "result" (usually a JSONArray). Throws on timeout or device error. */
-    public synchronized Object call(String method, Object params) throws Exception {
+    @Override public synchronized Object call(String method, Object params) throws Exception {
         Exception last = null;
-        for (int attempt = 0; attempt < 4; attempt++) {
+        for (int attempt = 0; attempt < attempts; attempt++) {
             try {
                 if (deviceId == -1 || attempt == 2) hello();
                 int id = ++msgId;

@@ -23,9 +23,11 @@ public final class Home {
     static Robot robot(Context c) {
         SharedPreferences p = prefs(c);
         String token = p.getString("token", null), ip = p.getString("ip", null);
-        if (!Miio.validToken(token) || ip == null) return null;
+        Cloud cloud = Cloud.of(c);
+        boolean local = Miio.validToken(token) && ip != null;
+        if (!local && !cloud.ready()) return null;
         if (Miio.binder == null) Miio.binder = s -> { Network n = Check.wifi(c.getApplicationContext()); if (n != null) n.bindSocket(s); };
-        return new Robot(new Miio(ip, token));
+        return new Robot(new Robot.Auto(c.getApplicationContext(), local ? new Miio(ip, token) : null, cloud));
     }
 
     // ───────────── run bookkeeping (one place, whoever is polling) ─────────────

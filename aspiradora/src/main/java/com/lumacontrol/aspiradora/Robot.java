@@ -16,8 +16,31 @@ public class Robot {
         public boolean mopAttached() { return mopType != 0; }
     }
 
-    public final Miio m;
-    public Robot(Miio m) { this.m = m; }
+    /** Something that can send one command: the Wi-Fi (Miio), the Xiaomi cloud (Cloud), or both (Auto). */
+    public interface Link { Object call(String method, Object params) throws Exception; }
+    public final Link m;
+    public Robot(Link m) { this.m = m; }
+    /** The Wi-Fi link, if there is one. */
+    public Miio local() { return m instanceof Miio ? (Miio) m : m instanceof Auto ? ((Auto) m).local : null; }
+    /** True if the last command went through the Xiaomi cloud. */
+    public boolean viaCloud() { return m instanceof Cloud || (m instanceof Auto && ((Auto) m).viaCloud); }
+
+    /** Wi-Fi first; if the robot doesn't answer there (or the phone isn't on Wi-Fi), the Xiaomi cloud. */
+    public static class Auto implements Link {
+        final Miio local; final Cloud cloud; final android.content.Context c; volatile boolean viaCloud;
+        public Auto(android.content.Context c, Miio local, Cloud cloud) { this.c = c; this.local = local; this.cloud = cloud; }
+        @Override public Object call(String method, Object params) throws Exception {
+            boolean canCloud = cloud != null && cloud.ready();
+            if (local != null && Check.wifi(c) != null) {
+                local.attempts = canCloud ? 2 : 4;
+                try { Object r = local.call(method, params); viaCloud = false; return r; }
+                catch (Miio.DeviceError e) { throw e; }
+                catch (Exception e) { if (!canCloud) throw e; }
+            }
+            if (!canCloud) throw new java.net.SocketTimeoutException("Sin Wi-Fi de la casa ni sesión de Xiaomi");
+            Object r = cloud.call(method, params); viaCloud = true; return r;
+        }
+    }
 
     public Status status() throws Exception {
         Object r = m.call("get_prop", new JSONArray(PROPS));

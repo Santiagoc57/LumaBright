@@ -1,6 +1,3 @@
-• Zonas con nombre y sus propios ajustes, a un toque en Hoy
-• Avisos: terminó, se atascó, piezas gastadas y repaso de sensores
-• Vigila la limpieza y dibuja el mapa aunque cierres la app
-• Botón en los ajustes rápidos, widget y atajos del icono
-• Paredes virtuales y zonas prohibidas en el mapa
-• Programaciones, historial de limpiezas y copia de seguridad
+• Desde cualquier lugar: entra con tu cuenta de Xiaomi y manéjala por internet cuando el Wi-Fi no llega
+• «¿Saliste de casa?»: al irte te ofrece ponerla a limpiar
+• Sin token: la cuenta de Xiaomi lo busca sola

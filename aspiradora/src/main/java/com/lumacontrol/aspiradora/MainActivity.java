@@ -35,7 +35,7 @@ public class MainActivity extends Activity {
     private DialView dial;
     private TextView title, sub, banner;
 
-    private final Runnable poll = new Runnable() { @Override public void run() { refresh(); h.postDelayed(this, offline ? 8000 : st != null && (st.cleaning() || st.returning()) ? 2000 : 3000); } };
+    private final Runnable poll = new Runnable() { @Override public void run() { refresh(); h.postDelayed(this, offline ? 8000 : robot != null && robot.viaCloud() ? 6000 : st != null && (st.cleaning() || st.returning()) ? 2000 : 3000); } };
     private Trail trail;
     private MapView mapView;
     private String job; // "zone" or "spot" while one of those is running
@@ -63,9 +63,8 @@ public class MainActivity extends Activity {
 
     private void start() {
         root.removeAllViews();
-        String token = prefs.getString("token", null), ip = prefs.getString("ip", null);
-        if (!Miio.validToken(token) || ip == null) { setup(); return; }
-        robot = new Robot(new Miio(ip, token));
+        robot = Home.robot(this);
+        if (robot == null) { setup(); return; }
         scroll = new ScrollView(this); scroll.setClipToPadding(false);
         page = new LinearLayout(this); page.setOrientation(LinearLayout.VERTICAL); page.setPadding(dp(20), dp(26), dp(20), dp(120));
         scroll.addView(page); root.addView(scroll);
@@ -138,6 +137,10 @@ public class MainActivity extends Activity {
         c.addView(find, lp(-1, dp(50), 14));
 
         TextView go = pill("Conectar", true); col.addView(go, lp(-1, dp(56), 20));
+        TextView xi = text(this, "¿Sin token? Entra con tu cuenta de Xiaomi y lo busco yo", 14, SAGE, SANS_MED);
+        xi.setGravity(Gravity.CENTER); xi.setPadding(0, dp(16), 0, dp(16));
+        xi.setOnClickListener(v -> startActivityForResult(new android.content.Intent(this, LoginActivity.class), 50));
+        col.addView(xi, lp(-1, -2, 6));
         go.setOnClickListener(v -> {
             String tk = tok.getText().toString().trim(), a = ip.getText().toString().trim();
             if (!Miio.validToken(tk)) { msg.setText("El token debe tener 32 caracteres (0-9 y a-f)."); msg.setTextColor(CLAY); return; }
@@ -198,8 +201,9 @@ public class MainActivity extends Activity {
             catch (Exception e) {
                 // The router may have given the robot a new address: look for it once.
                 List<String[]> found = Miio.discover(1500);
-                if (found.size() == 1 && !found.get(0)[0].equals(robot.m.ip())) {
-                    robot.m.setIp(found.get(0)[0]); prefs.edit().putString("ip", found.get(0)[0]).apply();
+                Miio lm = robot.local();
+                if (lm != null && found.size() == 1 && !found.get(0)[0].equals(lm.ip())) {
+                    lm.setIp(found.get(0)[0]); prefs.edit().putString("ip", found.get(0)[0]).apply();
                     try { s = robot.status(); } catch (Exception ignored) { }
                 }
             }
@@ -257,7 +261,13 @@ public class MainActivity extends Activity {
     }
 
     private void today() {
-        TextView hello = text(this, greeting(), 14, MUTED, SANS); page.addView(hello, lp(-1, -2, offline ? 14 : 0));
+        LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
+        top.addView(text(this, greeting(), 14, MUTED, SANS), new LinearLayout.LayoutParams(0, -2, 1));
+        if (!offline && robot != null && robot.viaCloud()) {
+            TextView net = text(this, "Por internet", 12, SAGE, SANS_MED); net.setBackground(round(SAGE_SOFT, 12)); net.setPadding(dp(10), dp(4), dp(10), dp(4));
+            top.addView(net);
+        }
+        page.addView(top, lp(-1, -2, offline ? 14 : 0));
         title = text(this, st == null ? "Conectando…" : Robot.stateText(st), 32, INK, SERIF);
         page.addView(title, lp(-1, -2, 2));
 
@@ -608,7 +618,23 @@ public class MainActivity extends Activity {
 
         LinearLayout s = card(this); page.addView(s, lp(-1, -2, 14));
         s.addView(eyebrow(this, "Conexión"));
-        s.addView(text(this, "IP " + prefs.getString("ip", "?") + (offline ? "  ·  sin respuesta" : "  ·  conectada"), 14, INK, SANS), lp(-1, -2, 8));
+        s.addView(text(this, "Wi-Fi: IP " + prefs.getString("ip", "?") + (offline ? "  ·  sin respuesta" : robot != null && robot.viaCloud() ? "  ·  no contesta, uso internet" : "  ·  conectada"), 14, INK, SANS), lp(-1, -2, 8));
+        Cloud cl = Cloud.of(this);
+        s.addView(divider());
+        s.addView(text(this, "Desde cualquier lugar", 16, INK, SANS_MED), lp(-1, -2, 4));
+        s.addView(text(this, cl.ready() ? "Con tu cuenta de Xiaomi (" + cl.who() + "). Si el Wi-Fi no llega, las órdenes van por internet."
+            : "Entra con tu cuenta de Xiaomi para manejarla desde la calle y para el aviso al salir de casa.", 13.5f, MUTED, SANS), lp(-1, -2, 2));
+        if (cl.ready()) {
+            s.addView(row("Preguntar al salir de casa", "Al irte, te ofrece ponerla a limpiar (se revisa cada 15 min)", prefs.getBoolean("askOnLeave", true),
+                () -> { prefs.edit().putBoolean("askOnLeave", !prefs.getBoolean("askOnLeave", true)).apply(); lastSig = ""; render(); }), lp(-1, -2, 6));
+            TextView out = text(this, "Cerrar sesión de Xiaomi", 13.5f, CLAY, SANS_MED); out.setPadding(0, dp(10), 0, dp(4));
+            out.setOnClickListener(v -> { cl.logout(); lastSig = ""; render(); });
+            s.addView(out);
+        } else {
+            TextView in = pill("Entrar con Xiaomi", true);
+            in.setOnClickListener(v -> startActivityForResult(new android.content.Intent(this, LoginActivity.class), 50));
+            s.addView(in, lp(-1, dp(50), 10));
+        }
         TextView change = pill("Cambiar token o dirección", false);
         change.setOnClickListener(v -> { h.removeCallbacks(poll); page = null; root.removeAllViews(); setup(); });
         s.addView(change, lp(-1, dp(50), 12));
@@ -735,6 +761,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int rq, int res, android.content.Intent data) {
         super.onActivityResult(rq, res, data);
+        if (rq == 50) { if (res == RESULT_OK) { mapView = null; start(); h.removeCallbacks(poll); h.post(poll); } else { lastSig = ""; render(); } return; }
         if (res != RESULT_OK || data == null || data.getData() == null) return;
         android.net.Uri u = data.getData();
         io.execute(() -> {
