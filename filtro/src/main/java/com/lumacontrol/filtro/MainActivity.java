@@ -16,6 +16,7 @@ public class MainActivity extends Ui {
     private LinearLayout col;
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        if (Welcome.fresh(this)) { startActivity(new Intent(this, WelcomeActivity.class)); finish(); return; }
         ScrollView sv = new ScrollView(this); sv.setBackgroundColor(BG);
         col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setPadding(dp(16), dp(44), dp(16), dp(48));
         sv.addView(col); col.setPadding(dp(16), dp(44), dp(16), dp(120));
@@ -25,7 +26,7 @@ public class MainActivity extends Ui {
         List<String> need = new ArrayList<>();
         for (String p : new String[]{Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.POST_NOTIFICATIONS})
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) need.add(p);
-        if (!need.isEmpty()) requestPermissions(need.toArray(new String[0]), 1);
+        if (!need.isEmpty() && !getIntent().getBooleanExtra("welcomed", false)) requestPermissions(need.toArray(new String[0]), 1);
         Daily.schedule(this); MeaningJob.schedule(this);
         Media.prefs(this).edit().remove("apiKey").remove("cloud").remove("cloudAll").remove("batches").apply(); // OpenAI removed: forget the key
     }

@@ -30,6 +30,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        if (Welcome.fresh(this)) { startActivity(new Intent(this, WelcomeActivity.class)); finish(); return; }
         ScrollView sv = new ScrollView(this); sv.setBackgroundColor(BG);
         col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setPadding(dp(18), dp(28), dp(18), dp(40));
         sv.addView(col); setContentView(sv);
@@ -37,7 +38,7 @@ public class MainActivity extends Activity {
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.ACCESS_FINE_LOCATION);
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.POST_NOTIFICATIONS);
         if (Build.VERSION.SDK_INT >= 29 && checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.ACTIVITY_RECOGNITION);
-        if (!need.isEmpty()) requestPermissions(need.toArray(new String[0]), 1);
+        if (!need.isEmpty() && !getIntent().getBooleanExtra("welcomed", false)) requestPermissions(need.toArray(new String[0]), 1);
         MotionReceiver.register(this); DriveService.voiceOnce(this);
         if (Cams.prefs(this).getLong("updated", 0) == 0) new Thread(() -> { Cams.update(this); runOnUiThread(this::build); }).start();
     }
@@ -130,6 +131,9 @@ public class MainActivity extends Activity {
         section("Lista oficial", "🔄", 0xff888780);
         TextView upd = row("Actualizar listas oficiales", "Alcaldía de Medellín y Agencia Nacional de Seguridad Vial (todo el país)");
         upd.setOnClickListener(v -> { Toast.makeText(this, "Actualizando…", Toast.LENGTH_SHORT).show(); new Thread(() -> { int n = Cams.update(this); runOnUiThread(() -> { Toast.makeText(this, n > 0 ? n + " cámaras en las listas oficiales" : "No se pudo actualizar", Toast.LENGTH_SHORT).show(); build(); }); }).start(); });
+
+        section("Luma Vía", "❔", 0xff888780);
+        row("Ayuda, privacidad e invitar", "Cómo se usa y qué pasa con tus datos").setOnClickListener(v -> startActivity(new Intent(this, HelpActivity.class)));
 
         Set<String> muted = p().getStringSet("mute", Collections.emptySet());
         if (!muted.isEmpty()) {

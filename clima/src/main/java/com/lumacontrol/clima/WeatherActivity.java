@@ -45,6 +45,8 @@ public class WeatherActivity extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        if (Welcome.fresh(this)) { startActivity(new android.content.Intent(this, WelcomeActivity.class)); finish(); return; }
+        boolean asked = getIntent().getBooleanExtra("welcomed", false); // the welcome already asked for the permissions
         ScrollView scroll = new ScrollView(this);
         root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setPadding(dp(18), dp(24), dp(18), dp(30));
         scroll.addView(root);
@@ -57,8 +59,8 @@ public class WeatherActivity extends Activity {
         render();
         ClockWidget.schedule(this, true); ClockWidget.update(this); RainAlert.schedule(this); Reports.schedule(this);
         if (Weather.hasLocation(this)) new Thread(() -> RainAlert.check(getApplicationContext())).start();
-        if (!Weather.hasPermission(this)) requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, 7);
-        else if (android.os.Build.VERSION.SDK_INT >= 33 && RainAlert.enabled(this) && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 8);
+        if (!Weather.hasPermission(this)) { if (!asked) requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, 7); }
+        else if (!asked && android.os.Build.VERSION.SDK_INT >= 33 && RainAlert.enabled(this) && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 8);
         else if (Weather.cached(this) == null || Weather.age(this) > 30 * 60_000L) refresh();
     }
 
@@ -84,9 +86,10 @@ public class WeatherActivity extends Activity {
         LinearLayout bar = new LinearLayout(this); bar.setGravity(Gravity.CENTER);
         bar.setPadding(dp(24), dp(8), dp(24), dp(14));
         GradientDrawable bg = new GradientDrawable(); bg.setColor(0xff101820); bar.setBackground(bg);
-        bar.addView(barItem(R.drawable.ic_radar, "Radar", v -> startActivity(new android.content.Intent(this, RadarActivity.class))), new LinearLayout.LayoutParams(dp(96), -2));
-        bar.addView(barItem(R.drawable.ic_refresh, "Actualizar", v -> { if (Weather.hasPermission(this)) refresh(); else requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, 7); }), new LinearLayout.LayoutParams(dp(96), -2));
-        bar.addView(barItem(R.drawable.ic_settings, "Ajustes", v -> settings()), new LinearLayout.LayoutParams(dp(96), -2));
+        bar.addView(barItem(R.drawable.ic_radar, "Radar", v -> startActivity(new android.content.Intent(this, RadarActivity.class))), new LinearLayout.LayoutParams(0, -2, 1));
+        bar.addView(barItem(R.drawable.ic_refresh, "Actualizar", v -> { if (Weather.hasPermission(this)) refresh(); else requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, 7); }), new LinearLayout.LayoutParams(0, -2, 1));
+        bar.addView(barItem(R.drawable.ic_settings, "Ajustes", v -> settings()), new LinearLayout.LayoutParams(0, -2, 1));
+        bar.addView(barItem(R.drawable.ic_help, "Ayuda", v -> startActivity(new android.content.Intent(this, HelpActivity.class))), new LinearLayout.LayoutParams(0, -2, 1));
         return bar;
     }
     private View barItem(int icon, String label, View.OnClickListener l) {

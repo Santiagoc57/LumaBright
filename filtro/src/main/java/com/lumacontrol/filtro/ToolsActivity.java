@@ -62,6 +62,9 @@ public class ToolsActivity extends Ui {
         row(g4, "☁", 0xff0a84ff, "Abrir Google Fotos", null, () -> { Intent i = getPackageManager().getLaunchIntentForPackage("com.google.android.apps.photos"); if (i != null) startActivity(i); });
         TextView f3 = text("Una sola vez: Biblioteca › Fotos del dispositivo › «WhatsApp guardadas» › activa Copia de seguridad. Deja apagada la de «WhatsApp Images». Lo que mandas a la papelera se recupera durante 30 días.", 13, MUTED, false);
         f3.setPadding(dp(16), dp(7), dp(16), 0); col.addView(f3);
+        col.addView(caption("Luma Filtro"));
+        LinearLayout g5 = group(); col.addView(g5);
+        row(g5, "?", ACC, "Ayuda, privacidad e invitar", null, () -> go(HelpActivity.class));
         if (Meaning.downloading || Jobs.busy()) col.postDelayed(() -> { if (!isFinishing()) build(); }, 3000);
     }
     /** Albums by chat: pick today's (your girlfriend, a friend, a group…); the cleanup and review only show those. */

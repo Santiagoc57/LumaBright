@@ -13,7 +13,7 @@
     <!-- Only apps signed with the Luma key (Luma Control) may hand over the alarm. -->
     <permission android:name="com.lumacontrol.clima.permission.IMPORT_ALARM" android:protectionLevel="signature" />
     <queries><package android:name="com.lumacontrol.android"/></queries>
-    <application android:theme="@style/AppTheme" android:label="Luma Clima" android:icon="@drawable/ic_cloud" android:allowBackup="false" android:supportsRtl="true">
+    <application android:name=".App" android:theme="@style/AppTheme" android:label="Luma Clima" android:icon="@drawable/ic_cloud" android:allowBackup="false" android:supportsRtl="true">
         <activity android:name=".WeatherActivity" android:exported="true" android:label="Luma Clima">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
@@ -42,5 +42,8 @@
         </receiver>
         <receiver android:name=".Reports" android:exported="false"/>
         <provider android:name=".WeatherProvider" android:authorities="com.lumacontrol.clima.weather" android:exported="true"/>
+        <activity android:name=".WelcomeActivity" android:exported="false" android:launchMode="singleTop" android:screenOrientation="portrait" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden" android:windowSoftInputMode="adjustResize|stateHidden"/>
+        <activity android:name=".HelpActivity" android:exported="false" android:label="Ayuda"/>
+        <provider android:name=".ShareProvider" android:authorities="${applicationId}.share" android:exported="false" android:grantUriPermissions="true"/>
     </application>
 </manifest>
