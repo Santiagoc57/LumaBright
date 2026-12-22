@@ -1,2 +1,1 @@
-• Modo banco: apaga Luma Panel 10 minutos y vuelve solo
-• Te aviso cuando salga una versión nueva
+• Modo banco: la cuenta regresiva y sus botones salen arriba al activarlo
