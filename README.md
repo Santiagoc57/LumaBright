@@ -1,15 +1,12 @@
-<div align="center">
-  <img src="docs/assets/banner.svg" alt="Luma" width="880">
-  <p><sub><strong>🇺🇸 English</strong> · <a href="docs/README.es.md">🇪🇸 Español</a></sub></p>
-  <p>
-    <a href="https://github.com/Santiagoc57/LumaBright/actions/workflows/apk.yml"><img src="https://github.com/Santiagoc57/LumaBright/actions/workflows/apk.yml/badge.svg" alt="Build"></a>
-    <img src="https://img.shields.io/badge/Android-8.0%2B-3ddc84?logo=android&logoColor=white" alt="Android 8.0+">
-    <img src="https://img.shields.io/badge/target-Android%2014-3ddc84" alt="Target Android 14">
-    <img src="https://img.shields.io/badge/Java-17-f89820?logo=openjdk&logoColor=white" alt="Java 17">
-    <img src="https://img.shields.io/badge/no%20root-no%20ads-5b4cf0" alt="No root, no ads">
-  </p>
-  <p><strong>Four small, native Android apps that make a phone feel like yours: brightness, notifications, weather, driving and photos.</strong></p>
-</div>
+# Luma
+
+Pick a tool for brightness, weather, driving or photos.
+
+**[Get started](#getting-started)** · [Español](docs/README.es.md) · [Contact](https://github.com/Santiagoc57/LumaBright/issues/new?title=Contact%20%7C%20Luma) · [![CI](https://github.com/Santiagoc57/LumaBright/actions/workflows/apk.yml/badge.svg)](https://github.com/Santiagoc57/LumaBright/actions/workflows/apk.yml)
+
+**Try it.** Choose one module from the table. For a weather-only trial, build `:clima:assembleDebug` with Gradle and install the debug APK on a test phone.
+
+<img src="docs/assets/social-preview.png" width="480" alt="Luma · Android · Four apps">
 
 Luma is a family of Android apps written by hand in plain Java, with the whole interface built in code: no
 frameworks, no ads, no accounts, no trackers. Each app does one job and tries to do it better than the phone's
@@ -25,8 +22,6 @@ built-in version. They are built and signed in GitHub Actions on every push and 
 > [!NOTE]
 > These apps are made for one phone (a Motorola edge+ 2022 on Android 14) and the Spanish language. They work on
 > other phones, but some features lean on that setup. The interface is in Spanish.
-
----
 
 ## ☀️ Luma Control
 
@@ -148,3 +143,11 @@ filtro/   Luma Filtro (on-device AI photo review)
   [Chronotif](https://github.com/nagarete/chronotif) by nagarete (GPL-3.0). No code was copied.
 - Weather: [Open-Meteo](https://open-meteo.com) · Radar: [RainViewer](https://www.rainviewer.com) · Earthquakes:
   [USGS](https://earthquake.usgs.gov) · Cameras: Medellín's public photo-detection map (SIMM).
+
+## Contact and contributions
+
+Interested in Luma or a collaboration? [Feel free to contact me on GitHub](https://github.com/Santiagoc57/LumaBright/issues/new?title=Contact%20%7C%20Luma).
+
+[Report a bug](https://github.com/Santiagoc57/LumaBright/issues/new?template=bug.md) or [suggest a feature](https://github.com/Santiagoc57/LumaBright/issues/new?template=feature.md). For a first contribution, try the setup guide and send a correction for any step that was unclear.
+
+Issues are public. Leave out personal data and credentials. If this helped, consider a star or [explore my other projects](https://github.com/Santiagoc57?tab=repositories).

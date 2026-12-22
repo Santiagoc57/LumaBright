@@ -1,15 +1,12 @@
-<div align="center">
-  <img src="assets/banner.svg" alt="Luma" width="880">
-  <p><sub><a href="../README.md">🇺🇸 English</a> · <strong>🇪🇸 Español</strong></sub></p>
-  <p>
-    <a href="https://github.com/Santiagoc57/LumaBright/actions/workflows/apk.yml"><img src="https://github.com/Santiagoc57/LumaBright/actions/workflows/apk.yml/badge.svg" alt="Compilación"></a>
-    <img src="https://img.shields.io/badge/Android-8.0%2B-3ddc84?logo=android&logoColor=white" alt="Android 8.0+">
-    <img src="https://img.shields.io/badge/objetivo-Android%2014-3ddc84" alt="Objetivo Android 14">
-    <img src="https://img.shields.io/badge/Java-17-f89820?logo=openjdk&logoColor=white" alt="Java 17">
-    <img src="https://img.shields.io/badge/sin%20root-sin%20anuncios-5b4cf0" alt="Sin root, sin anuncios">
-  </p>
-  <p><strong>Cuatro apps Android pequeñas y nativas para que el teléfono se sienta tuyo: brillo, notificaciones, clima, manejo y fotos.</strong></p>
-</div>
+# Luma
+
+Elige una herramienta de brillo, clima, conducción o fotos.
+
+**[Cómo empezar](#empezar)** · [English](../README.md) · [Contacto](https://github.com/Santiagoc57/LumaBright/issues/new?title=Contacto%20%7C%20Luma) · [![CI](https://github.com/Santiagoc57/LumaBright/actions/workflows/apk.yml/badge.svg)](https://github.com/Santiagoc57/LumaBright/actions/workflows/apk.yml)
+
+**Primera prueba.** Elige un módulo de la tabla. Para probar solo el clima, compila `:clima:assembleDebug` con Gradle e instala el APK de depuración en un teléfono de prueba.
+
+<img src="assets/social-preview.png" width="480" alt="Luma · Android · Four apps">
 
 Luma es una familia de apps Android escritas a mano en Java, con toda la interfaz hecha en código: sin frameworks,
 sin anuncios, sin cuentas y sin rastreadores. Cada app hace una sola cosa e intenta hacerla mejor que la que trae el
@@ -25,8 +22,6 @@ teléfono. Se compilan y firman en GitHub Actions con cada cambio y se instalan 
 > [!NOTE]
 > Estas apps están hechas para un teléfono (Motorola edge+ 2022 con Android 14) y en español. Funcionan en otros
 > teléfonos, pero algunas funciones dependen de esa configuración.
-
----
 
 ## ☀️ Luma Control
 
@@ -152,3 +147,11 @@ filtro/   Luma Filtro (revisión de fotos con IA en el teléfono)
   [Chronotif](https://github.com/nagarete/chronotif) de nagarete (GPL-3.0). No se copió código.
 - Clima: [Open-Meteo](https://open-meteo.com) · Radar: [RainViewer](https://www.rainviewer.com) · Sismos:
   [USGS](https://earthquake.usgs.gov) · Cámaras: mapa público de fotodetección de Medellín (SIMM).
+
+## Contacto y colaboración
+
+¿Te interesa Luma o quieres colaborar? [No dudes en contactarme por GitHub](https://github.com/Santiagoc57/LumaBright/issues/new?title=Contacto%20%7C%20Luma).
+
+[Reporta un error](https://github.com/Santiagoc57/LumaBright/issues/new?template=bug.md) o [propón una mejora](https://github.com/Santiagoc57/LumaBright/issues/new?template=feature.md). Para empezar, prueba la guía y envía una corrección con el paso que te generó dudas.
+
+Los reportes son públicos. Omite datos personales y credenciales. Si te resultó útil, puedes dejar una estrella o [ver mis otros proyectos](https://github.com/Santiagoc57?tab=repositories).
