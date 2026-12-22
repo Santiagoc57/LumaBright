@@ -454,7 +454,7 @@ public class AllActivity extends Ui {
         if (trashMode) {
             act(R.drawable.ln_restore, "Restaurar", () -> restore(l, () -> { sel.clear(); keepPlace = true; load(); }));
             act(R.drawable.ln_delete_forever, "Borrar para siempre", () -> { int alone = 0; for (Media.Item it : l) if (!copied.contains(it.key()) && !sentOut.contains(it.key())) alone++;
-                new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("¿Borrar " + n(l.size()) + " para siempre?").setMessage((alone == 0 ? "Todas tienen copia guardada o las enviaste a Google Fotos." : alone == l.size() ? "Ninguna tiene copia guardada que yo conozca." : n(alone) + " no tienen copia guardada que yo conozca.") + " Esto no se puede deshacer.")
+                new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("¿Borrar " + n(l.size()) + " para siempre?").setMessage((alone == 0 ? "Tienes copia guardada o ya pasó por Google Fotos." : alone == l.size() ? "No conozco ninguna copia guardada." : n(alone) + " sin copia guardada que yo conozca.") + " Esto no se puede deshacer.")
                     .setPositiveButton("Borrar", (d, w) -> { keepPlace = true; purge(l, () -> { sel.clear(); load(); }); }).setNegativeButton("Cancelar", null).show(); });
         } else {
             act(R.drawable.ln_trash, "Papelera", () -> trash(l, () -> { sel.clear(); keepPlace = true; load(); }));
