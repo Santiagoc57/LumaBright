@@ -168,6 +168,7 @@ public abstract class Help extends Activity {
             else if (v instanceof Float) e.putFloat(k, (Float) v); else if (v instanceof String) e.putString(k, (String) v); else if (v instanceof java.util.Set) e.putStringSet(k, (java.util.Set<String>) v);
         }
         if (!e.commit()) { tell("No se recuperó", "El teléfono no dejó guardar. ¿Tiene espacio?", null); return; }
+        Welcome.once(this).edit().putBoolean("back", true).apply();
         String more = restored();
         tell("Listo ✓", "Tu copia ya está aquí." + (more.isEmpty() ? "" : "\n\n" + more) + "\n\nLos permisos no viajan en la copia: si es un teléfono nuevo, la app te los pide otra vez.", () -> startActivity(Intent.makeRestartActivityTask(new android.content.ComponentName(this, home()))));
     }

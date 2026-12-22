@@ -36,7 +36,8 @@ public class WelcomeActivity extends Welcome {
     View hello() {
         next("Empezar", true, () -> show(GPS));
         LinearLayout in = (LinearLayout) cover("Luma Vía", new String[][]{{"📷", "Te avisa de cámaras y radares con voz"}, {"🗺️", "Habla por encima de Maps o Waze"}, {"🚗", "Se enciende sola cuando manejas"}}, "Son 3 pasos. Hazlos con el carro parado.");
-        if (firstTime()) link(in, "¿La usabas en otro teléfono? Recupera tu copia", () -> startActivity(new android.content.Intent(this, HelpActivity.class).putExtra("copy", Help.OPEN)));
+        if (firstTime() && once(this).getBoolean("back", false)) in.addView(bold("✓ Tu copia ya está aquí. Faltan los permisos.", 15, accent()));
+        else if (firstTime()) link(in, "¿La usabas en otro teléfono? Recupera tu copia", () -> startActivity(new android.content.Intent(this, HelpActivity.class).putExtra("copy", Help.OPEN)));
         return in;
     }
 
