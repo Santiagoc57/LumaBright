@@ -288,21 +288,13 @@ public class MainActivity extends Activity {
         TextView main = pill(on ? "Pausar" : paused ? "Seguir" : "Limpiar", true);
         main.setTextSize(17);
         if (on) main.setBackground(round(CLAY, 30));
-        main.setOnClickListener(v -> {
-            if (st == null) return;
-            int edge = st.edge;
-            if (st.cleaning() && "spot".equals(job)) { st.state = 1; job = null; send("parar", Robot::stopSpot); }
-            else if (st.cleaning() && "zone".equals(job)) { st.state = 2; send("pausar", Robot::pauseZone); }
-            else if (st.paused() && "zone".equals(job)) { st.state = 3; send("seguir", r -> r.m.call("set_mode", new org.json.JSONArray().put(3).put(1))); }
-            else if (st.cleaning()) { st.state = 2; send("pausar", r -> r.pause(edge)); }
-            else { st.state = st.mopMode == 0 ? 3 : st.mopMode == 2 ? 7 : 6; Watch.start(this); send("empezar", r -> { Home.beforeStart(this, r); r.start(edge); }); }
-        });
+        main.setOnClickListener(v -> mainAction());
         row.addView(main, new LinearLayout.LayoutParams(0, dp(62), 1));
-        TextView home = roundBtn("⌂", "Base");
+        View home = iconRound(R.drawable.i_home, "Base");
         home.setOnClickListener(v -> { if (st == null) return; st.state = 4; send("volver a la base", Robot::home); });
         LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(dp(62), dp(62)); hl.leftMargin = dp(10); row.addView(home, hl);
         if (on || paused) {
-            TextView stop = roundBtn("■", "Parar");
+            View stop = iconRound(R.drawable.i_stop, "Parar");
             stop.setOnClickListener(v -> {
                 int edge = st.edge; String j = job; job = null; st.state = 1;
                 send("parar", r -> { if ("zone".equals(j)) r.stopZone(); else if ("spot".equals(j)) r.stopSpot(); else r.stop(edge); });
@@ -339,14 +331,17 @@ public class MainActivity extends Activity {
         // what it will do
         LinearLayout c = card(this); page.addView(c, lp(-1, -2, 18));
         c.addView(eyebrow(this, "Qué hace"));
-        c.addView(segmented(this, Robot.MOP, st.mopMode, i -> { st.mopMode = i; send("cambiar el modo", r -> r.mopMode(i)); }), lp(-1, -2, 10));
+        c.addView(iconChoice(new String[]{"Aspirar", "Aspirar y trapear", "Trapear"}, new int[]{R.drawable.i_fan3, R.drawable.i_vacmop, R.drawable.i_drop3}, st.mopMode,
+            i -> { st.mopMode = i; send("cambiar el modo", r -> r.mopMode(i)); lastSig = ""; render(); }), lp(-1, -2, 14));
         if (st.mopMode != 0 && !st.mopAttached())
             c.addView(note("Para trapear, pon el tanque de agua con la mopa."), lp(-1, -2, 10));
         c.addView(eyebrow(this, "Potencia"), lp(-1, -2, 16));
-        c.addView(segmented(this, Robot.SUCTION, clamp(st.suction, 0, 3), i -> { st.suction = i; send("cambiar la potencia", r -> r.suction(i)); }), lp(-1, -2, 10));
+        c.addView(iconChoice(Robot.SUCTION, new int[]{R.drawable.i_moon, R.drawable.i_fan1, R.drawable.i_fan2, R.drawable.i_fan3}, clamp(st.suction, 0, 3),
+            i -> { st.suction = i; send("cambiar la potencia", r -> r.suction(i)); lastSig = ""; render(); }), lp(-1, -2, 14));
         if (st.mopMode != 0) {
             c.addView(eyebrow(this, "Agua"), lp(-1, -2, 16));
-            c.addView(segmented(this, Robot.WATER, clamp(st.water - 11, 0, 2), i -> { st.water = 11 + i; send("cambiar el agua", r -> r.water(11 + i)); }), lp(-1, -2, 10));
+            c.addView(iconChoice(Robot.WATER, new int[]{R.drawable.i_drop1, R.drawable.i_drop2, R.drawable.i_drop3}, clamp(st.water - 11, 0, 2),
+                i -> { st.water = 11 + i; send("cambiar el agua", r -> r.water(11 + i)); lastSig = ""; render(); }), lp(-1, -2, 14));
         }
 
         TextView find = pill("Hacer sonar la aspiradora", false);
@@ -354,11 +349,125 @@ public class MainActivity extends Activity {
         page.addView(find, lp(-1, dp(52), 14));
     }
 
+    /** Start, pause or carry on, whatever fits now. */
+    private void mainAction() {
+        if (st == null) return;
+        int edge = st.edge;
+        if (st.cleaning() && "spot".equals(job)) { st.state = 1; job = null; send("parar", Robot::stopSpot); }
+        else if (st.cleaning() && "zone".equals(job)) { st.state = 2; send("pausar", Robot::pauseZone); }
+        else if (st.paused() && "zone".equals(job)) { st.state = 3; send("seguir", r -> r.m.call("set_mode", new org.json.JSONArray().put(3).put(1))); }
+        else if (st.cleaning()) { st.state = 2; send("pausar", r -> r.pause(edge)); }
+        else { st.state = st.mopMode == 0 ? 3 : st.mopMode == 2 ? 7 : 6; Watch.start(this); send("empezar", r -> { Home.beforeStart(this, r); r.start(edge); }); }
+        lastSig = ""; render();
+    }
+
+    // ───────────── icons ─────────────
+
+    private ImageView ic(int res, int color, int sizeDp) {
+        ImageView v = new ImageView(this); v.setImageResource(res); v.setColorFilter(color);
+        v.setLayoutParams(new LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))); return v;
+    }
+    /** A round floating button with an icon (the map's side tools). */
+    private View fab(int res, boolean on, String label, View.OnClickListener l) {
+        FrameLayout f = new FrameLayout(this);
+        f.setBackground(on ? round(SAGE, 22) : round(SURFACE, 22)); f.setElevation(dp(on ? 4 : 3));
+        ImageView i = ic(res, on ? SURFACE : INK, 22);
+        f.addView(i, new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
+        f.setContentDescription(label); f.setOnClickListener(l);
+        f.setOnLongClickListener(v -> { Toast.makeText(this, label, Toast.LENGTH_SHORT).show(); return true; });
+        return f;
+    }
+    /** Xiaomi-style choice: round icons with a label under each; the chosen one filled. */
+    private View iconChoice(String[] labels, int[] icons, int sel, Ui.Pick pick) {
+        LinearLayout row = new LinearLayout(this);
+        for (int i = 0; i < labels.length; i++) {
+            final int k = i; boolean on = i == sel;
+            LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setGravity(Gravity.CENTER_HORIZONTAL);
+            FrameLayout circle = new FrameLayout(this);
+            circle.setBackground(on ? round(SAGE, 29) : outline(SURFACE, LINE, 29)); if (on) circle.setElevation(dp(3));
+            circle.addView(ic(icons[i], on ? SURFACE : MUTED, 26), new FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER));
+            col.addView(circle, new LinearLayout.LayoutParams(dp(58), dp(58)));
+            TextView t = text(this, labels[i], 12.5f, on ? SAGE : MUTED, on ? SANS_MED : SANS); t.setGravity(Gravity.CENTER); t.setMaxLines(2);
+            col.addView(t, lp(-1, -2, 6));
+            col.setOnClickListener(v -> { if (k != sel) pick.on(k); });
+            row.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        return row;
+    }
+    /** Area · time · battery, each with its icon. */
+    private View statStrip() {
+        LinearLayout s = new LinearLayout(this); s.setBackground(round(SURFACE, 22)); s.setElevation(dp(1)); s.setPadding(dp(8), dp(12), dp(8), dp(12));
+        String[][] cells = {{st == null ? "–" : String.valueOf(st.area), "m²", "Área"}, {st == null ? "–" : String.valueOf(st.minutes), "min", "Tiempo"}, {st == null ? "–" : String.valueOf(st.battery), "%", "Batería"}};
+        int[] icons = {R.drawable.i_area, R.drawable.i_timer, st != null && st.docked() && st.battery < 100 ? R.drawable.i_bolt : R.drawable.i_battery};
+        for (int i = 0; i < 3; i++) {
+            LinearLayout c = new LinearLayout(this); c.setGravity(Gravity.CENTER); c.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL | Gravity.CENTER_HORIZONTAL);
+            top.addView(ic(icons[i], i == 2 && st != null && st.battery <= 20 ? CLAY : SAGE, 16));
+            TextView v = text(this, " " + cells[i][0], 21, INK, SERIF); top.addView(v);
+            top.addView(text(this, " " + cells[i][1], 12, MUTED, SANS));
+            c.addView(top); c.addView(text(this, cells[i][2], 12, MUTED, SANS));
+            s.addView(c, new LinearLayout.LayoutParams(0, -2, 1));
+            if (i < 2) { View dv = new View(this); dv.setBackgroundColor(LINE); s.addView(dv, new LinearLayout.LayoutParams(dp(1), -1)); }
+        }
+        return s;
+    }
+    /** Two big cards under the map: what it's doing (tap → base), and start / pause. */
+    private View actionCards() {
+        LinearLayout row = new LinearLayout(this);
+        boolean on = st != null && st.cleaning(), paused = st != null && st.paused(), home = st != null && st.returning(), dock = st != null && st.docked();
+        int sIcon = dock ? R.drawable.i_bolt : home ? R.drawable.i_home : on ? R.drawable.i_fan3 : R.drawable.i_home;
+        int sColor = dock ? 0xff3fae6a : home ? 0xff3fae6a : on ? SAGE : INK;
+        String sText = st == null ? "Conectando" : dock ? (st.battery < 100 ? "Cargando" : "En la base") : home ? "Volviendo" : on ? "Limpiando" : "A la base";
+        row.addView(bigCard(sIcon, sColor, sText, v -> { if (st == null || st.docked()) return; st.state = 4; send("volver a la base", Robot::home); lastSig = ""; render(); }), new LinearLayout.LayoutParams(0, dp(78), 1));
+        View gap = new View(this); row.addView(gap, new LinearLayout.LayoutParams(dp(10), 1));
+        row.addView(bigCard(on ? R.drawable.i_pause : R.drawable.i_play, on ? CLAY : SAGE, on ? "Pausar" : paused ? "Seguir" : "Limpiar", v -> mainAction()), new LinearLayout.LayoutParams(0, dp(78), 1));
+        return row;
+    }
+    private View bigCard(int res, int color, String label, View.OnClickListener l) {
+        LinearLayout c = new LinearLayout(this); c.setGravity(Gravity.CENTER_VERTICAL); c.setPadding(dp(16), 0, dp(12), 0);
+        c.setBackground(round(SURFACE, 22)); c.setElevation(dp(1));
+        FrameLayout circle = new FrameLayout(this); circle.setBackground(round(color, 22));
+        circle.addView(ic(res, SURFACE, 22), new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
+        c.addView(circle, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        TextView t = text(this, label, 17, INK, SANS_MED); t.setPadding(dp(12), 0, 0, 0); c.addView(t);
+        c.setOnClickListener(l); return c;
+    }
+
     private int histShown = -1;
     private boolean planBusy; private String planMsg;
     private android.app.Dialog full;
 
     /** The map on the whole screen, with the same gestures. */
+    /** The column of round tools on the map's right edge. */
+    private View mapTools(boolean small) {
+        LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setPadding(dp(10), dp(10), dp(10), dp(10));
+        Runnable re = () -> { lastSig = ""; if (full != null) { openFullRefresh(); } else render(); };
+        Object[][] t = {
+            {R.drawable.i_pin, mapView.mode == 0, "Limpiar un punto o una zona", (View.OnClickListener) v -> { mapView.mode = 0; mapView.clearSelection(); re.run(); }},
+            {R.drawable.i_block, mapView.mode == 1, "Zona prohibida: arrastra un rectángulo", (View.OnClickListener) v -> { mapView.mode = 1; mapView.clearSelection(); re.run(); }},
+            {R.drawable.i_wall, mapView.mode == 2, "Pared virtual: arrastra una línea", (View.OnClickListener) v -> { mapView.mode = 2; mapView.clearSelection(); re.run(); }},
+            {R.drawable.i_fire, mapView.heat, "Por dónde pasa más", (View.OnClickListener) v -> { mapView.heat = !mapView.heat; re.run(); }},
+            {R.drawable.i_target, false, "Ver toda la casa", (View.OnClickListener) v -> mapView.resetView()},
+        };
+        for (Object[] o : t) {
+            LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(dp(44), dp(44)); l.bottomMargin = dp(10);
+            col.addView(fab((int) o[0], (boolean) o[1], (String) o[2], (View.OnClickListener) o[3]), l);
+        }
+        if (small) {
+            LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(dp(44), dp(44)); l.bottomMargin = dp(10);
+            col.addView(fab(R.drawable.i_full, false, "Pantalla completa", v -> openFull()), l);
+            if (Cloud.of(this).ready()) col.addView(fab(R.drawable.i_cloud, planBusy, planBusy ? "Bajando plano…" : "Bajar el plano de Xiaomi", v -> fetchPlan()), new LinearLayout.LayoutParams(dp(44), dp(44)));
+        }
+        return col;
+    }
+    private FrameLayout fullRoot;
+    private void openFullRefresh() {
+        if (fullRoot == null) return;
+        View old = fullRoot.findViewWithTag("tools"); if (old != null) fullRoot.removeView(old);
+        View tl = mapTools(false); tl.setTag("tools");
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(-2, -2, Gravity.END | Gravity.CENTER_VERTICAL); fullRoot.addView(tl, p);
+    }
+
     private void openFull() {
         if (mapView == null) return;
         full = new android.app.Dialog(this, android.R.style.Theme_Material_Light_NoActionBar_Fullscreen);
@@ -373,8 +482,14 @@ public class MainActivity extends Activity {
         fit.setPadding(dp(18), 0, dp(18), 0); fit.setOnClickListener(v -> mapView.resetView());
         FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(-2, dp(44), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL); fp.bottomMargin = dp(36);
         root.addView(fit, fp);
+        fullRoot = root; openFullRefresh();
+        if (st != null) {
+            View cards = actionCards(); cards.setTag("cards");
+            FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM); cp.leftMargin = dp(14); cp.rightMargin = dp(14); cp.bottomMargin = dp(92);
+            root.addView(cards, cp);
+        }
         full.setContentView(root);
-        full.setOnDismissListener(d -> { full = null; lastSig = ""; render(); });
+        full.setOnDismissListener(d -> { full = null; fullRoot = null; lastSig = ""; render(); });
         full.show();
     }
     private void closeFull() { if (full != null) { android.app.Dialog f = full; full = null; f.dismiss(); } }
@@ -427,23 +542,8 @@ public class MainActivity extends Activity {
         java.util.List<double[]> hot = Home.hotspots(stuckRaw); spots.addAll(hot);
         mapView.stuck(spots);
         mapView.overlays(Home.zones(this), Home.walls(this));
-        page.addView(segmented(this, new String[]{"Limpiar", "Prohibir", "Pared"}, mapView.mode, i -> { mapView.mode = i; mapView.clearSelection(); lastSig = ""; render(); }), lp(-1, -2, 14));
-        LinearLayout tools = new LinearLayout(this);
-        TextView heatB = text(this, mapView.heat ? "Ver normal" : "Por dónde pasa más", 13, mapView.heat ? SURFACE : INK, SANS_MED);
-        heatB.setBackground(mapView.heat ? round(SAGE, 16) : outline(SURFACE, LINE, 16)); heatB.setPadding(dp(14), dp(8), dp(14), dp(8));
-        heatB.setOnClickListener(v -> { mapView.heat = !mapView.heat; lastSig = ""; render(); });
-        tools.addView(heatB);
-        TextView fullB = text(this, "⤢  Grande", 13, INK, SANS_MED);
-        fullB.setBackground(outline(SURFACE, LINE, 16)); fullB.setPadding(dp(14), dp(8), dp(14), dp(8));
-        fullB.setOnClickListener(v -> openFull());
-        LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(-2, -2); fl.leftMargin = dp(8); tools.addView(fullB, fl);
-        if (Cloud.of(this).ready()) {
-            TextView planB = text(this, planBusy ? "Bajando plano…" : mapView.plan == null ? "Bajar plano de Xiaomi" : "Actualizar plano", 13, INK, SANS_MED);
-            planB.setBackground(outline(SURFACE, LINE, 16)); planB.setPadding(dp(14), dp(8), dp(14), dp(8));
-            planB.setOnClickListener(v -> fetchPlan());
-            LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-2, -2); pl.leftMargin = dp(8); tools.addView(planB, pl);
-        }
-        page.addView(tools, lp(-1, -2, 10));
+        mapView.state(st == null ? 0 : st.cleaning() ? 1 : st.returning() ? 2 : st.docked() ? 3 : 0);
+        page.addView(statStrip(), lp(-1, -2, 14));
         if (mapView.heat) page.addView(text(this, "Beige: casi nunca pasa · verde oscuro: pasa siempre. Lo beige son rincones que se le olvidan.", 12.5f, MUTED, SANS), lp(-1, -2, 6));
         if (planMsg != null) page.addView(text(this, planMsg, 12.5f, planMsg.startsWith("Plano actualizado") ? SAGE : CLAY, SANS), lp(-1, -2, 6));
         FrameLayout box = new FrameLayout(this); box.setBackground(round(SURFACE, 26)); box.setElevation(dp(1));
@@ -454,13 +554,15 @@ public class MainActivity extends Activity {
             e.setGravity(Gravity.CENTER); e.setPadding(dp(24), 0, dp(24), 0);
             box.addView(e, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
         }
+        box.addView(mapTools(true), new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END));
         if (histShown >= 0) {
             TextView back = text(this, "  Ver la limpieza de hoy  ", 13, SURFACE, SANS_MED); back.setBackground(round(SAGE, 16)); back.setPadding(dp(10), dp(6), dp(10), dp(6));
             back.setOnClickListener(v -> { histShown = -1; mapView.showPath(null); lastSig = ""; render(); });
             FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL); bl.topMargin = dp(10); box.addView(back, bl);
         }
-        page.addView(box, lp(-1, dp(400), 12));
-        page.addView(text(this, "Pellizca para acercar o alejar, arrastra para moverte y toca dos veces para volver a ver toda la casa.", 12.5f, MUTED, SANS), lp(-1, -2, 8));
+        page.addView(box, lp(-1, dp(460), 12));
+        page.addView(text(this, "Pellizca para acercar, arrastra para moverte, toca dos veces para ver toda la casa. Mantén pulsado un botón para ver qué hace.", 12.5f, MUTED, SANS), lp(-1, -2, 8));
+        page.addView(actionCards(), lp(-1, -2, 12));
 
         if (mapView.mode == 0 && (mapView.spot != null || mapView.zone != null)) {
             LinearLayout c = card(this); page.addView(c, lp(-1, -2, 14));
@@ -1058,6 +1160,12 @@ public class MainActivity extends Activity {
         TextView t = text(this, s, 13.5f, CLAY, SANS_MED); t.setBackground(round(CLAY_SOFT, 14)); t.setPadding(dp(12), dp(9), dp(12), dp(9)); return t;
     }
 
+    private View iconRound(int res, String label) {
+        LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); l.setGravity(Gravity.CENTER);
+        l.setBackground(outline(SURFACE, LINE, 31));
+        l.addView(ic(res, INK, 22)); TextView t = text(this, label, 11.5f, INK, SANS_MED); t.setGravity(Gravity.CENTER); l.addView(t);
+        l.setContentDescription(label); return l;
+    }
     private TextView roundBtn(String icon, String label) { Context c = this;
         TextView t = text(c, icon + "\n" + label, 12, INK, SANS_MED); t.setGravity(Gravity.CENTER);
         t.setBackground(outline(SURFACE, LINE, 31)); t.setLineSpacing(0, 0.9f);

@@ -92,6 +92,9 @@ public class MapView extends View {
 
     // ── zoom & pan ──
     private Runnable pendingSpot;
+    /** 0 idle, 1 cleaning, 2 going home, 3 charging. */
+    public int state;
+    public void state(int s) { if (s != state) { state = s; invalidate(); } }
     private float zoom = 1, tx, ty, lastDist, lastMx, lastMy, lastX, lastY; private boolean gesture, panning; private long lastTap;
     public boolean zoomed() { return zoom != 1 || tx != 0 || ty != 0; }
     public void resetView() { zoom = 1; tx = 0; ty = 0; invalidate(); }
@@ -172,16 +175,30 @@ public class MapView extends View {
             if (s.length > 2 && s[2] >= 2) { p.setColor(Color.WHITE); p.setTextSize(9 * d); p.setTextAlign(Paint.Align.CENTER); c.drawText(String.valueOf((int) s[2]), sx(s[0]), sy(s[1]) + 3 * d, p); }
         }
 
-        // dock
-        p.setStyle(Paint.Style.FILL); p.setColor(Ui.INK);
-        c.drawRoundRect(new RectF(sx(0) - 9 * d, sy(0) - 5 * d, sx(0) + 9 * d, sy(0) + 5 * d), 3 * d, 3 * d, p);
+        // dock: a green tile with a bolt, like the charger seen from above
+        boolean docked = state == 3 || state == 0 && trail.robot == null;
+        float dx = sx(0), dy = sy(0) + (docked ? 15 * d : 0);
+        p.setStyle(Paint.Style.FILL); p.setColor(0xff3fae6a); p.setShadowLayer(4 * d, 0, 1.5f * d, 0x33000000);
+        c.drawRoundRect(new RectF(dx - 11 * d, dy - 8 * d, dx + 11 * d, dy + 8 * d), 5 * d, 5 * d, p); p.clearShadowLayer();
+        Path bolt = new Path(); bolt.moveTo(dx + 1.5f * d, dy - 5.5f * d); bolt.lineTo(dx - 3.5f * d, dy + 0.8f * d); bolt.lineTo(dx - 0.2f * d, dy + 0.8f * d);
+        bolt.lineTo(dx - 1.5f * d, dy + 5.5f * d); bolt.lineTo(dx + 3.5f * d, dy - 0.8f * d); bolt.lineTo(dx + 0.2f * d, dy - 0.8f * d); bolt.close();
+        p.setColor(Color.WHITE); c.drawPath(bolt, p);
 
-        // robot
-        if (trail.robot != null) {
-            float rx = sx(trail.robot[0]), ry = sy(trail.robot[1]);
-            p.setColor(Color.WHITE); p.setShadowLayer(6 * d, 0, 2 * d, 0x33000000); c.drawCircle(rx, ry, 10 * d, p); p.clearShadowLayer();
-            p.setColor(Ui.SAGE); c.drawCircle(rx, ry, 6 * d, p);
+        // the robot: always visible (at the dock when we don't know where it is)
+        double[] rp = trail.robot != null && !docked ? trail.robot : plan != null && plan.robot != null && !docked ? new double[]{plan.robot[0] - offX, plan.robot[1] - offY, plan.robot[2]} : new double[]{0, 0, 90};
+        float rx = sx(rp[0]), ry = sy(rp[1]) - (docked ? 4 * d : 0), R = 12 * d;
+        if (state == 1 || state == 2) { // pulse while it works
+            float ph = (System.currentTimeMillis() % 1600) / 1600f;
+            p.setColor(state == 1 ? Ui.SAGE : 0xff3fae6a); p.setAlpha((int) (90 * (1 - ph))); c.drawCircle(rx, ry, R + 18 * d * ph, p); p.setAlpha(255);
+            postInvalidateDelayed(40);
         }
+        p.setColor(Color.WHITE); p.setShadowLayer(7 * d, 0, 2.5f * d, 0x40000000); c.drawCircle(rx, ry, R, p); p.clearShadowLayer();
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.4f * d); p.setColor(0xffd9d4ca); c.drawCircle(rx, ry, R - 1.2f * d, p);
+        double hd = Math.toRadians(rp.length > 2 ? rp[2] : 90);
+        float hx = (float) Math.cos(hd), hy = (float) -Math.sin(hd);
+        p.setStyle(Paint.Style.FILL); p.setColor(Ui.INK); c.drawCircle(rx - hx * 2.5f * d, ry - hy * 2.5f * d, 4.6f * d, p); // lidar turret
+        p.setColor(state == 1 ? Ui.SAGE : state == 2 ? 0xff3fae6a : 0xff9aa39e);
+        c.drawCircle(rx + hx * 7.5f * d, ry + hy * 7.5f * d, 1.8f * d, p);                                             // front light
 
         // selection
         if (spot != null) {

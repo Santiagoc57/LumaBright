@@ -1,7 +1,3 @@
-• Plano real de tu casa desde Xiaomi: toca un cuarto para limpiarlo
-• Dónde se atasca, y un botón para prohibir ese sitio
-• Mapa de calor: por dónde pasa más y qué rincones olvida
-• Depósito y tanque: aviso para vaciar y rellenar
-• Batería baja: vuelve a la base y sigue cuando carga
-• Modo noche, aviso al llegar a casa y botón «Después de comer»
-• Mapa en vivo en la notificación y en el widget, y estadísticas
+• Mapa con estilo nuevo: robotina y base siempre visibles, cifras arriba y botones con iconos
+• Botones grandes de Limpiar y Base bajo el mapa, también en pantalla completa
+• Modo, potencia y agua con iconos
