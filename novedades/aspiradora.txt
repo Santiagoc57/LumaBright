@@ -1,3 +1,6 @@
-• Mapa de la casa: se dibuja con el recorrido; toca un punto o marca una zona para limpiar solo ahí
-• Batería: ciclos de carga, salud estimada, gasto por m² y tiempo de carga
-• Piezas: botón «Nueva» para reiniciar el contador al cambiarlas
+• Zonas con nombre y sus propios ajustes, a un toque en Hoy
+• Avisos: terminó, se atascó, piezas gastadas y repaso de sensores
+• Vigila la limpieza y dibuja el mapa aunque cierres la app
+• Botón en los ajustes rápidos, widget y atajos del icono
+• Paredes virtuales y zonas prohibidas en el mapa
+• Programaciones, historial de limpiezas y copia de seguridad

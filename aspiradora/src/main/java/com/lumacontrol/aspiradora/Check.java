@@ -26,12 +26,11 @@ public class Check extends BroadcastReceiver {
         Context app = c.getApplicationContext();
         new Thread(() -> {
             try {
-                SharedPreferences p = app.getSharedPreferences("robot", Context.MODE_PRIVATE);
-                String token = p.getString("token", null), ip = p.getString("ip", null);
-                Network wifi = wifi(app);
-                if (Miio.validToken(token) && ip != null && wifi != null) {
-                    if (Miio.binder == null) Miio.binder = s -> wifi.bindSocket(s);
-                    note(app, new Robot(new Miio(ip, token)).status());
+                Robot r = Home.robot(app);
+                if (r != null && wifi(app) != null) {
+                    Robot.Status s = r.status();
+                    Home.observe(app, r, s);
+                    if (s.cleaning() || s.returning()) Watch.start(app);
                 }
             } catch (Throwable ignored) { }
             pr.finish();
@@ -54,6 +53,25 @@ public class Check extends BroadcastReceiver {
             String old = p.getString("t", null);
             JSONObject o = Tracker.observe(old == null ? null : new JSONObject(old), System.currentTimeMillis(), s.battery, s.state, s.area, s.minutes);
             p.edit().putString("t", o.toString()).apply();
+        } catch (Exception ignored) { }
+    }
+
+    /** After each cleaning: worn parts (once per part) and, every 20 h of cleaning, the sensors and wheels. */
+    static void maintenance(Context c, Robot r, Robot.Status s) {
+        SharedPreferences p = Home.prefs(c);
+        int mins = p.getInt("sensorMin", 0) + Math.max(0, s.minutes);
+        if (mins >= 20 * 60) { Home.notify(c, 4, "Toca un repaso", "Limpia con un paño seco los sensores de abajo, las ruedas y los contactos de carga.", false); mins = 0; }
+        p.edit().putInt("sensorMin", mins).apply();
+        try {
+            int[] used = r.consumables();
+            java.util.Set<String> told = new java.util.HashSet<>(p.getStringSet("partsTold", new java.util.HashSet<>()));
+            for (int i = 0; i < 4; i++) {
+                int left = Robot.LIFE[i] - used[i];
+                if (left < Robot.LIFE[i] / 10 && told.add(String.valueOf(i)))
+                    Home.notify(c, 10 + i, "Hay que cambiar: " + Robot.PARTS[i].toLowerCase(), "Le quedan unas " + Math.max(0, left) + " h. Cuando la cambies, toca «Nueva» en Cuidado.", false);
+                if (left >= Robot.LIFE[i] / 2) told.remove(String.valueOf(i));
+            }
+            p.edit().putStringSet("partsTold", told).apply();
         } catch (Exception ignored) { }
     }
 

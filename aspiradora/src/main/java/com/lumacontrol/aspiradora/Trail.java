@@ -17,23 +17,34 @@ import org.json.JSONObject;
  */
 public class Trail {
     static final double CELL = 0.15;
-    public final Set<Integer> cells = new HashSet<>();
-    public final List<double[]> path = new ArrayList<>();
+    public final Set<Integer> cells = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    public final List<double[]> path = new java.util.concurrent.CopyOnWriteArrayList<>();
     public double[] robot; // last x, y, heading
     private double[] last;
     private final File file;
 
     public Trail(File file) { this.file = file; load(); }
-    public static Trail of(Context c) { return new Trail(new File(c.getFilesDir(), "mapa.json")); }
+    private static Trail one;
+    /** One shared map for the screen and the watcher. */
+    public static synchronized Trail of(Context c) { if (one == null) one = new Trail(new File(c.getApplicationContext().getFilesDir(), "mapa.json")); return one; }
+    public static synchronized void reload(Context c) { one = null; }
+    private boolean running;
+    private final java.util.LinkedHashSet<String> recent = new java.util.LinkedHashSet<>();
+    public synchronized boolean running() { return running; }
+    public synchronized void endRun() { running = false; recent.clear(); save(); }
 
     static int key(int cx, int cy) { return ((cx + 32768) << 16) | ((cy + 32768) & 0xffff); }
     static int cx(int k) { return (k >>> 16) - 32768; }
     static int cy(int k) { return (k & 0xffff) - 32768; }
 
     /** Adds new positions; marks a robot-wide band (about 45 cm) along the way. Returns true if anything changed. */
-    public boolean add(List<double[]> pts) {
+    public synchronized boolean add(List<double[]> pts) {
         boolean changed = false;
         for (double[] p : pts) {
+            // get_curpos repeats its buffer for ~10 s: skip points we already took
+            String k = Math.round(p[0] * 1000) + "," + Math.round(p[1] * 1000) + "," + Math.round(p[2]);
+            if (!recent.add(k)) continue;
+            if (recent.size() > 400) { java.util.Iterator<String> it = recent.iterator(); it.next(); it.remove(); }
             if (last != null && Math.hypot(p[0] - last[0], p[1] - last[1]) < 0.02) { robot = p; continue; }
             if (last != null) {
                 double d = Math.hypot(p[0] - last[0], p[1] - last[1]);
@@ -50,10 +61,10 @@ public class Trail {
     }
 
     /** A new cleaning starts: keep the house, forget the old path. */
-    public void newRun() { path.clear(); last = null; }
-    public void clear() { cells.clear(); path.clear(); last = null; robot = null; save(); }
+    public synchronized void newRun() { path.clear(); last = null; running = true; }
+    public synchronized void clear() { cells.clear(); path.clear(); last = null; robot = null; save(); }
 
-    public void save() {
+    public synchronized void save() {
         try {
             JSONArray c = new JSONArray(); for (int k : cells) c.put(k);
             JSONArray p = new JSONArray(); for (double[] q : path) p.put(Math.round(q[0] * 1000)).put(Math.round(q[1] * 1000));

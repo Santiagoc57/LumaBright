@@ -1,0 +1,11 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="clean" android:enabled="true" android:icon="@drawable/ic_robot" android:shortcutShortLabel="@string/s_clean">
+        <intent android:action="start" android:targetPackage="com.lumacontrol.aspiradora" android:targetClass="com.lumacontrol.aspiradora.Act" />
+    </shortcut>
+    <shortcut android:shortcutId="home" android:enabled="true" android:icon="@drawable/ic_robot" android:shortcutShortLabel="@string/s_home">
+        <intent android:action="home" android:targetPackage="com.lumacontrol.aspiradora" android:targetClass="com.lumacontrol.aspiradora.Act" />
+    </shortcut>
+    <shortcut android:shortcutId="find" android:enabled="true" android:icon="@drawable/ic_robot" android:shortcutShortLabel="@string/s_find">
+        <intent android:action="find" android:targetPackage="com.lumacontrol.aspiradora" android:targetClass="com.lumacontrol.aspiradora.Act" />
+    </shortcut>
+</shortcuts>

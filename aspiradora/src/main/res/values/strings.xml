@@ -1,0 +1,6 @@
+<resources>
+    <string name="w_desc">Batería, estado y botones de la aspiradora</string>
+    <string name="s_clean">Limpiar</string>
+    <string name="s_home">A la base</string>
+    <string name="s_find">Hacerla sonar</string>
+</resources>

@@ -39,8 +39,6 @@ public class MainActivity extends Activity {
     private Trail trail;
     private MapView mapView;
     private String job; // "zone" or "spot" while one of those is running
-    private int prevState = -1;
-    private long savedAt;
     private int zoneTimes = 1;
 
     @Override protected void onCreate(Bundle b) {
@@ -57,7 +55,9 @@ public class MainActivity extends Activity {
         root = new FrameLayout(this); root.setBackgroundColor(BG); setContentView(root);
         pinWifi();
         trail = Trail.of(this);
-        Check.schedule(this);
+        Check.schedule(this); Sched.arm(this);
+        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 1);
         start();
     }
 
@@ -205,14 +205,9 @@ public class MainActivity extends Activity {
             }
             boolean moved = false;
             if (s != null) {
-                Check.note(this, s);
-                boolean run = s.cleaning() || s.returning() || s.paused();
-                boolean wasRun = prevState == 3 || prevState == 6 || prevState == 7 || prevState == 4 || prevState == 2;
-                if ((s.cleaning()) && !wasRun) trail.newRun();
-                if (run) try { moved = trail.add(robot.positions()); } catch (Exception ignored) { }
-                if ((moved && System.currentTimeMillis() - savedAt > 30000) || (wasRun && !run)) { trail.save(); savedAt = System.currentTimeMillis(); }
-                if (!run) job = null;
-                prevState = s.state;
+                moved = Home.observe(this, robot, s);
+                if (!(s.cleaning() || s.returning() || s.paused())) job = null;
+                if (s.cleaning() || s.returning()) h.post(() -> Watch.start(this));
             }
             Robot.Status fs = s; boolean fm = moved;
             h.post(() -> { busy = false; offline = fs == null; if (fs != null) st = fs; render(); if (fm && mapView != null) mapView.invalidate(); });
@@ -290,7 +285,7 @@ public class MainActivity extends Activity {
             else if (st.cleaning() && "zone".equals(job)) { st.state = 2; send("pausar", Robot::pauseZone); }
             else if (st.paused() && "zone".equals(job)) { st.state = 3; send("seguir", r -> r.m.call("set_mode", new org.json.JSONArray().put(3).put(1))); }
             else if (st.cleaning()) { st.state = 2; send("pausar", r -> r.pause(edge)); }
-            else { st.state = st.mopMode == 0 ? 3 : st.mopMode == 2 ? 7 : 6; send("empezar", r -> r.start(edge)); }
+            else { st.state = st.mopMode == 0 ? 3 : st.mopMode == 2 ? 7 : 6; Watch.start(this); send("empezar", r -> r.start(edge)); }
         });
         row.addView(main, new LinearLayout.LayoutParams(0, dp(62), 1));
         TextView home = roundBtn("⌂", "Base");
@@ -305,6 +300,23 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(dp(62), dp(62)); sl.leftMargin = dp(10); row.addView(stop, sl);
         }
         page.addView(row, lp(-1, -2, 22));
+
+        org.json.JSONArray zs = Home.zones(this);
+        if (zs.length() > 0) {
+            page.addView(eyebrow(this, "Tus zonas"), lp(-1, -2, 20));
+            HorizontalScrollView hs = new HorizontalScrollView(this); hs.setHorizontalScrollBarEnabled(false); hs.setClipToPadding(false);
+            LinearLayout chips = new LinearLayout(this); hs.addView(chips);
+            for (int i = 0; i < zs.length(); i++) {
+                org.json.JSONObject z = zs.optJSONObject(i);
+                String extra = z.optInt("suction", -1) == 3 ? " · turbo" : z.optInt("mop", -1) == 2 ? " · trapear" : z.optInt("times", 1) > 1 ? " · ×2" : "";
+                TextView ch = text(this, z.optString("name") + extra, 14.5f, INK, SANS_MED);
+                ch.setBackground(outline(SURFACE, LINE, 22)); ch.setPadding(dp(18), dp(12), dp(18), dp(12));
+                ch.setOnClickListener(v -> { if (st == null) return; job = "zone"; st.state = 3; Watch.start(this); send("limpiar " + z.optString("name"), r -> Home.cleanZone(r, z)); });
+                ch.setOnLongClickListener(v -> { editZone(z, null); return true; });
+                LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-2, -2); cl.rightMargin = dp(8); chips.addView(ch, cl);
+            }
+            page.addView(hs, lp(-1, -2, 8));
+        }
 
         if (st == null) return;
         // what it will do
@@ -325,27 +337,43 @@ public class MainActivity extends Activity {
         page.addView(find, lp(-1, dp(52), 14));
     }
 
+    private int histShown = -1;
+
     private void map() {
         page.addView(text(this, "Mapa", 32, INK, SERIF), lp(-1, -2, offline ? 14 : 0));
-        page.addView(text(this, "Se dibuja solo mientras limpia con la app abierta. Toca un punto para limpiar ahí, o mantén pulsado y arrastra para marcar una zona.", 14, MUTED, SANS), lp(-1, -2, 4));
-        FrameLayout box = new FrameLayout(this); box.setBackground(round(SURFACE, 26)); box.setElevation(dp(1));
+        String[] help = {"Toca un punto para limpiar ahí, o mantén pulsado y arrastra para marcar una zona.",
+            "Arrastra para marcar un rectángulo donde no debe entrar (cables, el plato del perro…).",
+            "Arrastra para trazar una pared que no debe cruzar."};
+        page.addView(text(this, "Se dibuja con cada limpieza. " + help[mapView == null ? 0 : mapView.mode], 14, MUTED, SANS), lp(-1, -2, 4));
         if (mapView == null) {
             mapView = new MapView(this);
             mapView.set(trail, new MapView.Listener() {
                 public void spot(double x, double y) { lastSig = ""; render(); }
-                public void zone(double a, double b, double c, double d) { lastSig = ""; render(); }
+                public void zone(double a, double b, double c, double d) {
+                    if (mapView.mode == 1) { mapView.clearSelection(); addWall(new org.json.JSONObject(), 3, a, b, c, d); }
+                    else { lastSig = ""; render(); }
+                }
+                public void wall(double x1, double y1, double x2, double y2) { addWall(new org.json.JSONObject(), 2, x1, y1, x2, y2); }
             });
         }
+        mapView.overlays(Home.zones(this), Home.walls(this));
+        page.addView(segmented(this, new String[]{"Limpiar", "Prohibir", "Pared"}, mapView.mode, i -> { mapView.mode = i; mapView.clearSelection(); lastSig = ""; render(); }), lp(-1, -2, 14));
+        FrameLayout box = new FrameLayout(this); box.setBackground(round(SURFACE, 26)); box.setElevation(dp(1));
         if (mapView.getParent() != null) ((ViewGroup) mapView.getParent()).removeView(mapView);
         box.addView(mapView, new FrameLayout.LayoutParams(-1, -1));
         if (trail.cells.isEmpty()) {
-            TextView e = text(this, "Todavía no hay mapa.\nPon a limpiar la aspiradora con esta pantalla abierta y verás su recorrido.", 14, MUTED, SANS);
+            TextView e = text(this, "Todavía no hay mapa.\nPon a limpiar la aspiradora y verás su recorrido, aunque cierres la app.", 14, MUTED, SANS);
             e.setGravity(Gravity.CENTER); e.setPadding(dp(24), 0, dp(24), 0);
             box.addView(e, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
         }
-        page.addView(box, lp(-1, dp(400), 16));
+        if (histShown >= 0) {
+            TextView back = text(this, "  Ver la limpieza de hoy  ", 13, SURFACE, SANS_MED); back.setBackground(round(SAGE, 16)); back.setPadding(dp(10), dp(6), dp(10), dp(6));
+            back.setOnClickListener(v -> { histShown = -1; mapView.showPath(null); lastSig = ""; render(); });
+            FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL); bl.topMargin = dp(10); box.addView(back, bl);
+        }
+        page.addView(box, lp(-1, dp(400), 12));
 
-        if (mapView.spot != null || mapView.zone != null) {
+        if (mapView.mode == 0 && (mapView.spot != null || mapView.zone != null)) {
             LinearLayout c = card(this); page.addView(c, lp(-1, -2, 14));
             boolean isZone = mapView.zone != null;
             if (isZone) {
@@ -359,23 +387,136 @@ public class MainActivity extends Activity {
                 if (st == null) return;
                 if (isZone) { double[] z = mapView.zone.clone(); int n = zoneTimes; job = "zone"; send("limpiar la zona", r -> r.zone(z[0], z[1], z[2], z[3], n)); }
                 else { double[] p = mapView.spot.clone(); job = "spot"; send("limpiar el punto", r -> r.spot(p[0], p[1])); }
+                Watch.start(this);
                 st.state = 3; mapView.clearSelection(); tab = 0; paintBar(); lastSig = ""; render();
             });
             row.addView(go, new LinearLayout.LayoutParams(0, dp(54), 1));
             TextView no = pill("Cancelar", false);
             no.setOnClickListener(v -> { mapView.clearSelection(); lastSig = ""; render(); });
-            LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(dp(120), dp(54)); nl.leftMargin = dp(10); row.addView(no, nl);
+            LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(dp(110), dp(54)); nl.leftMargin = dp(10); row.addView(no, nl);
             c.addView(row, lp(-1, -2, 12));
+            if (isZone) {
+                TextView save = pill("Guardar como zona con nombre", false);
+                save.setOnClickListener(v -> editZone(null, mapView.zone.clone()));
+                c.addView(save, lp(-1, dp(50), 10));
+            }
+        }
+
+        org.json.JSONArray walls = Home.walls(this);
+        if (walls.length() > 0 || mapView.mode != 0) {
+            LinearLayout w = card(this); page.addView(w, lp(-1, -2, 14));
+            w.addView(eyebrow(this, "Límites"));
+            w.addView(text(this, walls.length() == 0 ? "Aún no hay paredes ni zonas prohibidas. Se guardan en la aspiradora y reemplazan las que pusiste en Mi Home."
+                : walls.length() + (walls.length() == 1 ? " límite guardado en la aspiradora." : " límites guardados en la aspiradora."), 14, MUTED, SANS), lp(-1, -2, 6));
+            if (walls.length() > 0) {
+                TextView undo = pill("Quitar el último", false);
+                undo.setOnClickListener(v -> { org.json.JSONArray a = Home.walls(this); a.remove(a.length() - 1); pushWalls(a); });
+                w.addView(undo, lp(-1, dp(48), 10));
+                TextView all = text(this, "Quitar todos", 13.5f, CLAY, SANS_MED); all.setGravity(Gravity.CENTER); all.setPadding(0, dp(10), 0, 0);
+                all.setOnClickListener(v -> pushWalls(new org.json.JSONArray()));
+                w.addView(all);
+            }
+        }
+
+        // history
+        org.json.JSONArray hist = Home.history(this);
+        if (hist.length() > 0) {
+            LinearLayout hc = card(this); page.addView(hc, lp(-1, -2, 14));
+            hc.addView(eyebrow(this, "Historial"));
+            long weekAgo = System.currentTimeMillis() - 7L * 86400000; int wArea = 0, wMin = 0, wN = 0;
+            for (int i = 0; i < hist.length(); i++) { org.json.JSONObject r = hist.optJSONObject(i); if (r.optLong("t") > weekAgo) { wArea += r.optInt("area"); wMin += r.optInt("min"); wN++; } }
+            hc.addView(text(this, "Esta semana: " + wN + (wN == 1 ? " limpieza, " : " limpiezas, ") + wArea + " m² en " + (wMin / 60 > 0 ? wMin / 60 + " h " : "") + wMin % 60 + " min", 15, INK, SANS_MED), lp(-1, -2, 8));
+            java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("EEE d MMM · HH:mm", new java.util.Locale("es"));
+            for (int i = hist.length() - 1; i >= Math.max(0, hist.length() - 12); i--) {
+                org.json.JSONObject r = hist.optJSONObject(i); final int idx = i;
+                LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(0, dp(10), 0, dp(10));
+                row.addView(text(this, f.format(new java.util.Date(r.optLong("t"))), 14, i == histShown ? SAGE : INK, SANS), new LinearLayout.LayoutParams(0, -2, 1));
+                row.addView(text(this, r.optInt("area") + " m² · " + r.optInt("min") + " min", 14, MUTED, SANS));
+                row.setOnClickListener(v -> {
+                    java.util.List<double[]> pts = new java.util.ArrayList<>(); org.json.JSONArray p = r.optJSONArray("path");
+                    for (int k = 0; p != null && k + 1 < p.length(); k += 2) pts.add(new double[]{p.optInt(k) / 100.0, p.optInt(k + 1) / 100.0, 0});
+                    histShown = idx; mapView.showPath(pts); lastSig = ""; render(); scroll.smoothScrollTo(0, 0);
+                });
+                hc.addView(row);
+            }
         }
 
         if (!trail.cells.isEmpty()) {
-            TextView clear = text(this, "Borrar el mapa y empezar de nuevo", 13.5f, MUTED, SANS_MED);
+            TextView clear = text(this, "Borrar el dibujo del mapa y empezar de nuevo", 13.5f, MUTED, SANS_MED);
             clear.setGravity(Gravity.CENTER); clear.setPadding(0, dp(14), 0, dp(14));
             clear.setOnClickListener(v -> new android.app.AlertDialog.Builder(this).setMessage("¿Borrar el mapa dibujado? La aspiradora no pierde nada; solo se borra el dibujo de esta app.")
                 .setPositiveButton("Borrar", (dd, w) -> { trail.clear(); mapView.clearSelection(); lastSig = ""; render(); })
                 .setNegativeButton("No", null).show());
             page.addView(clear, lp(-1, -2, 8));
         }
+    }
+
+    private void addWall(org.json.JSONObject o, int kind, double a, double b, double c, double d) {
+        try {
+            if (kind == 2) o.put("kind", 2).put("x1", a).put("y1", b).put("x2", c).put("y2", d);
+            else o.put("kind", 3).put("a", a).put("b", b).put("c", c).put("d", d);
+            org.json.JSONArray w = Home.walls(this); w.put(o); pushWalls(w);
+        } catch (Exception ignored) { }
+    }
+    private void pushWalls(org.json.JSONArray w) {
+        io.execute(() -> {
+            try { Home.sendWalls(this, robot, w); h.post(() -> { lastSig = ""; render(); }); }
+            catch (Exception e) { h.post(() -> { Toast.makeText(this, "La aspiradora no aceptó los límites", Toast.LENGTH_SHORT).show(); lastSig = ""; render(); }); }
+        });
+    }
+
+    /** New zone (rect given) or edit (z given): name, what it does, power. */
+    private void editZone(org.json.JSONObject z, double[] rect) {
+        LinearLayout f = new LinearLayout(this); f.setOrientation(LinearLayout.VERTICAL); f.setPadding(dp(22), dp(10), dp(22), 0);
+        EditText name = new EditText(this); name.setHint("Nombre (p. ej. Comedor)"); name.setText(z == null ? "" : z.optString("name")); name.setSingleLine(true);
+        f.addView(name);
+        int[] mop = {z == null ? -1 : z.optInt("mop", -1)}, suc = {z == null ? -1 : z.optInt("suction", -1)}, times = {z == null ? zoneTimes : z.optInt("times", 1)};
+        LinearLayout opts = new LinearLayout(this); opts.setOrientation(LinearLayout.VERTICAL); f.addView(opts);
+        Runnable[] paint = new Runnable[1];
+        paint[0] = () -> {
+            opts.removeAllViews();
+            opts.addView(eyebrow(this, "Qué hace"), lp(-1, -2, 14));
+            opts.addView(segmented(this, new String[]{"Igual", "Aspirar", "Asp.+trap.", "Trapear"}, mop[0] + 1, i -> { mop[0] = i - 1; paint[0].run(); }), lp(-1, -2, 6));
+            opts.addView(eyebrow(this, "Potencia"), lp(-1, -2, 14));
+            opts.addView(segmented(this, new String[]{"Igual", "Silencio", "Normal", "Media", "Turbo"}, suc[0] + 1, i -> { suc[0] = i - 1; paint[0].run(); }), lp(-1, -2, 6));
+            opts.addView(eyebrow(this, "Pasadas"), lp(-1, -2, 14));
+            opts.addView(segmented(this, new String[]{"Una", "Dos"}, times[0] - 1, i -> { times[0] = i + 1; paint[0].run(); }), lp(-1, -2, 6));
+        };
+        paint[0].run();
+        android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this).setTitle(z == null ? "Guardar zona" : "Editar zona").setView(f)
+            .setPositiveButton("Guardar", (d, w) -> {
+                try {
+                    org.json.JSONArray all = Home.zones(this);
+                    org.json.JSONObject o = z;
+                    if (o == null) { o = new org.json.JSONObject().put("id", System.currentTimeMillis()).put("a", rect[0]).put("b", rect[1]).put("c", rect[2]).put("d", rect[3]); all.put(o); }
+                    else for (int i = 0; i < all.length(); i++) if (all.optJSONObject(i).optLong("id") == z.optLong("id")) { o = all.optJSONObject(i); }
+                    String nm = name.getText().toString().trim();
+                    o.put("name", nm.isEmpty() ? "Zona " + all.length() : nm).put("mop", mop[0]).put("suction", suc[0]).put("times", times[0]);
+                    Home.saveZones(this, all); shortcuts(); mapView.clearSelection(); lastSig = ""; render();
+                } catch (Exception ignored) { }
+            }).setNegativeButton("Cancelar", null);
+        if (z != null) b.setNeutralButton("Borrar", (d, w) -> {
+            org.json.JSONArray all = Home.zones(this), out = new org.json.JSONArray();
+            for (int i = 0; i < all.length(); i++) if (all.optJSONObject(i).optLong("id") != z.optLong("id")) out.put(all.optJSONObject(i));
+            Home.saveZones(this, out); shortcuts(); lastSig = ""; render();
+        });
+        b.show();
+    }
+
+    /** Saved zones also show up when you long-press the app icon. */
+    private void shortcuts() {
+        try {
+            android.content.pm.ShortcutManager sm = getSystemService(android.content.pm.ShortcutManager.class);
+            java.util.List<android.content.pm.ShortcutInfo> l = new java.util.ArrayList<>();
+            org.json.JSONArray z = Home.zones(this);
+            for (int i = 0; i < z.length() && l.size() < 2; i++) {
+                org.json.JSONObject o = z.optJSONObject(i);
+                l.add(new android.content.pm.ShortcutInfo.Builder(this, "zona" + o.optLong("id")).setShortLabel(o.optString("name"))
+                    .setIcon(android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_robot))
+                    .setIntent(new android.content.Intent(this, Act.class).setAction("zone").putExtra("zone", o.optLong("id"))).build());
+            }
+            sm.setDynamicShortcuts(l);
+        } catch (Exception ignored) { }
     }
 
     private void cleaning() {
@@ -450,6 +591,21 @@ public class MainActivity extends Activity {
             }
         }
 
+        page.addView(schedules(), lp(-1, -2, 14));
+
+        LinearLayout bk = card(this); page.addView(bk, lp(-1, -2, 14));
+        bk.addView(eyebrow(this, "Copia de seguridad"));
+        bk.addView(text(this, "Zonas, límites, programaciones, historial, batería, el dibujo del mapa y la clave de tu aspiradora, en un archivo. Guárdalo en un lugar privado.", 13.5f, MUTED, SANS), lp(-1, -2, 6));
+        LinearLayout br = new LinearLayout(this);
+        TextView save = pill("Guardar copia", false);
+        save.setOnClickListener(v -> startActivityForResult(new android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT).addCategory(android.content.Intent.CATEGORY_OPENABLE)
+            .setType("application/json").putExtra(android.content.Intent.EXTRA_TITLE, "Luma Aspiradora " + new java.text.SimpleDateFormat("yyyy-MM-dd").format(new java.util.Date()) + ".json"), 41));
+        br.addView(save, new LinearLayout.LayoutParams(0, dp(50), 1));
+        TextView load = pill("Recuperar", false);
+        load.setOnClickListener(v -> startActivityForResult(new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).addCategory(android.content.Intent.CATEGORY_OPENABLE).setType("*/*"), 42));
+        LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(0, dp(50), 1); ll.leftMargin = dp(10); br.addView(load, ll);
+        bk.addView(br, lp(-1, -2, 12));
+
         LinearLayout s = card(this); page.addView(s, lp(-1, -2, 14));
         s.addView(eyebrow(this, "Conexión"));
         s.addView(text(this, "IP " + prefs.getString("ip", "?") + (offline ? "  ·  sin respuesta" : "  ·  conectada"), 14, INK, SANS), lp(-1, -2, 8));
@@ -505,6 +661,97 @@ public class MainActivity extends Activity {
                 c.drawRoundRect(x, getHeight() - Math.max(bh, dp(3)), x + w - gap, getHeight(), dp(3), dp(3), p);
             }
         }
+    }
+
+    private View schedules() {
+        LinearLayout c = card(this);
+        c.addView(eyebrow(this, "Programaciones"));
+        c.addView(text(this, "Las lanza el teléfono, así que solo funcionan si estás en el Wi-Fi de la casa a esa hora.", 13.5f, MUTED, SANS), lp(-1, -2, 6));
+        org.json.JSONArray a = Sched.all(this);
+        for (int i = 0; i < a.length(); i++) {
+            org.json.JSONObject o = a.optJSONObject(i); final int idx = i;
+            org.json.JSONObject z = o.optLong("zone") == 0 ? null : Home.zone(this, o.optLong("zone"));
+            String what = o.optLong("zone") == 0 ? "Toda la casa" : z == null ? "Zona borrada" : z.optString("name");
+            View r = row(String.format(java.util.Locale.US, "%02d:%02d  ·  %s", o.optInt("h"), o.optInt("m"), what), Sched.label(o) + "  ·  mantén pulsado para cambiar", o.optBoolean("on", true), () -> {
+                try { org.json.JSONArray all = Sched.all(this); all.getJSONObject(idx).put("on", !all.getJSONObject(idx).optBoolean("on", true)); Sched.save(this, all); lastSig = ""; render(); } catch (Exception ignored) { }
+            });
+            r.setOnLongClickListener(v -> { editSched(idx); return true; });
+            c.addView(r, lp(-1, -2, 8));
+        }
+        TextView add = pill("Nueva programación", false);
+        add.setOnClickListener(v -> editSched(-1));
+        c.addView(add, lp(-1, dp(50), 12));
+        return c;
+    }
+
+    private void editSched(int idx) {
+        org.json.JSONArray all = Sched.all(this);
+        org.json.JSONObject o = idx >= 0 ? all.optJSONObject(idx) : null;
+        int[] days = {o == null ? 0x1f : o.optInt("days")}, hm = {o == null ? 10 : o.optInt("h"), o == null ? 0 : o.optInt("m")};
+        long[] zone = {o == null ? 0 : o.optLong("zone")};
+        int[] suc = {o == null ? -1 : o.optInt("suction", -1)};
+        org.json.JSONArray zs = Home.zones(this);
+        LinearLayout f = new LinearLayout(this); f.setOrientation(LinearLayout.VERTICAL); f.setPadding(dp(22), dp(10), dp(22), 0);
+        Runnable[] paint = new Runnable[1];
+        paint[0] = () -> {
+            f.removeAllViews();
+            TextView time = text(this, String.format(java.util.Locale.US, "%02d:%02d", hm[0], hm[1]), 34, INK, SERIF); time.setGravity(Gravity.CENTER);
+            time.setOnClickListener(v -> new TimePickerDialog(this, (tp, hh, mm) -> { hm[0] = hh; hm[1] = mm; paint[0].run(); }, hm[0], hm[1], true).show());
+            f.addView(time);
+            LinearLayout dr = new LinearLayout(this);
+            for (int i = 0; i < 7; i++) {
+                final int bit = 1 << i; boolean on = (days[0] & bit) != 0;
+                TextView d = text(this, Sched.DAYS[i], 14, on ? SURFACE : INK, SANS_MED); d.setGravity(Gravity.CENTER);
+                d.setBackground(on ? round(SAGE, 18) : outline(SURFACE, LINE, 18));
+                d.setOnClickListener(v -> { days[0] ^= bit; paint[0].run(); });
+                LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, dp(38), 1); l.setMargins(dp(2), 0, dp(2), 0); dr.addView(d, l);
+            }
+            f.addView(dr, lp(-1, -2, 12));
+            String[] zn = new String[zs.length() + 1]; zn[0] = "Toda la casa"; int sel = 0;
+            for (int i = 0; i < zs.length(); i++) { zn[i + 1] = zs.optJSONObject(i).optString("name"); if (zs.optJSONObject(i).optLong("id") == zone[0]) sel = i + 1; }
+            f.addView(eyebrow(this, "Qué limpia"), lp(-1, -2, 14));
+            f.addView(segmented(this, zn, sel, i -> { zone[0] = i == 0 ? 0 : zs.optJSONObject(i - 1).optLong("id"); paint[0].run(); }), lp(-1, -2, 6));
+            if (zone[0] == 0) {
+                f.addView(eyebrow(this, "Potencia"), lp(-1, -2, 14));
+                f.addView(segmented(this, new String[]{"Igual", "Silencio", "Normal", "Media", "Turbo"}, suc[0] + 1, i -> { suc[0] = i - 1; paint[0].run(); }), lp(-1, -2, 6));
+            }
+        };
+        paint[0].run();
+        android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this).setTitle(o == null ? "Nueva programación" : "Programación").setView(f)
+            .setPositiveButton("Guardar", (d, w) -> {
+                try {
+                    org.json.JSONObject n = new org.json.JSONObject().put("id", o == null ? System.currentTimeMillis() : o.optLong("id")).put("days", days[0])
+                        .put("h", hm[0]).put("m", hm[1]).put("zone", zone[0]).put("suction", suc[0]).put("on", true);
+                    if (idx >= 0) all.put(idx, n); else all.put(n);
+                    Sched.save(this, all); lastSig = ""; render();
+                    android.app.AlarmManager am = getSystemService(android.app.AlarmManager.class);
+                    if (android.os.Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms())
+                        Toast.makeText(this, "Puede empezar unos minutos tarde: Android no dio permiso de alarmas exactas", Toast.LENGTH_LONG).show();
+                } catch (Exception ignored) { }
+            }).setNegativeButton("Cancelar", null);
+        if (o != null) b.setNeutralButton("Borrar", (d, w) -> { all.remove(idx); Sched.save(this, all); lastSig = ""; render(); });
+        b.show();
+    }
+
+    @Override protected void onActivityResult(int rq, int res, android.content.Intent data) {
+        super.onActivityResult(rq, res, data);
+        if (res != RESULT_OK || data == null || data.getData() == null) return;
+        android.net.Uri u = data.getData();
+        io.execute(() -> {
+            String msg;
+            try {
+                if (rq == 41) {
+                    try (java.io.OutputStream out = getContentResolver().openOutputStream(u, "wt")) { out.write(Backup.write(this).getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
+                    msg = "Copia guardada";
+                } else {
+                    java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+                    try (java.io.InputStream in = getContentResolver().openInputStream(u)) { byte[] k = new byte[8192]; for (int n; (n = in.read(k)) > 0; ) { b.write(k, 0, n); if (b.size() > 8 << 20) throw new Exception("Ese archivo es demasiado grande"); } }
+                    msg = "Recuperado: " + Backup.read(this, b.toString("UTF-8"));
+                    h.post(() -> { trail = Trail.of(this); if (mapView != null) mapView.set(trail, null); mapView = null; start(); h.removeCallbacks(poll); h.post(poll); });
+                }
+            } catch (Exception e) { msg = e.getMessage() != null ? e.getMessage() : "No se pudo"; }
+            String m = msg; h.post(() -> Toast.makeText(this, m, Toast.LENGTH_LONG).show());
+        });
     }
 
     // ───────────────────────── pieces ─────────────────────────
