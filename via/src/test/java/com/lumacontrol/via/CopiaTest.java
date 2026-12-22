@@ -36,13 +36,13 @@ public class CopiaTest {
         assertEquals(-10, c.values.get("bias")); assertEquals(true, c.values.get("night")); assertEquals(0, c.made);
         assertNotNull(bad(old));
     }
-    @Test public void tripsAddUpWithoutRepeating() {
+    @Test public void tripsAddUpWithoutRepeating() throws Exception {
         String now = "[{\"t\":1,\"km\":1},{\"t\":3,\"km\":3}]", then = "[{\"t\":1,\"km\":1},{\"t\":2,\"km\":2}]";
         assertEquals("[1, 2, 3]", ids(Copia.union(now, then, "t")).toString());
         assertEquals("[1, 3]", ids(Copia.union(now, null, "t")).toString());
         assertEquals("[1, 2]", ids(Copia.union("broken", then, "t")).toString());
     }
-    static List<Long> ids(String s) { List<Long> l = new ArrayList<>(); org.json.JSONArray a = new org.json.JSONArray(s); for (int i = 0; i < a.length(); i++) l.add(a.getJSONObject(i).getLong("t")); return l; }
+    static List<Long> ids(String s) throws Exception { List<Long> l = new ArrayList<>(); org.json.JSONArray a = new org.json.JSONArray(s); for (int i = 0; i < a.length(); i++) l.add(a.getJSONObject(i).getLong("t")); return l; }
     @Test public void saysWhatItHas() {
         List<String> l = new ArrayList<>(); assertEquals("", Copia.join(l));
         Copia.say(l, 40, "viaje", "viajes"); Copia.say(l, 0, "nota", "notas"); Copia.say(l, 1, "cámara", "cámaras");
