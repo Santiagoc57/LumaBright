@@ -185,9 +185,9 @@ public class MainActivity extends Ui {
         t[7] = mini(r3, R.drawable.ln_download, "Descargas", 0xff8e8e9a, 0xff4a4a55, () -> files(FilesActivity.DOWNLOADS, false));
         col.addView(r1, lp(-1, -2, 0)); col.addView(r2, lp(-1, -2, 10)); col.addView(r3, lp(-1, -2, 10));
         String[] was = Media.prefs(this).getString("othersSay", "").split("\n"); if (was.length == t.length) for (int i = 0; i < t.length; i++) t[i].setText(was[i]);
-        new Thread(() -> { String[] s = new String[t.length]; int[] cats = {-1, -1, 3, 2, 1, 0, 4, -1};
-            for (int i = 2; i < s.length; i++) { List<java.io.File> l = i == 7 ? DupFilesActivity.downloads() : OtherActivity.files(new java.io.File(OtherActivity.ROOT + OtherActivity.CATS[cats[i]][0])); long z = 0; for (java.io.File f : l) z += f.length(); s[i] = l.isEmpty() ? "vacío" : n(l.size()) + " · " + FilesActivity.size(z); }
-            s[0] = n(DupFilesActivity.everything().size()) + " archivos"; s[1] = "borra o conserva"; Media.prefs(this).edit().putString("othersSay", String.join("\n", s)).apply();
+        new Thread(() -> { String[] s = new String[t.length]; int[] cats = {-1, -1, 3, 2, 1, 0, 4, -1}; int sum = OtherActivity.files(new java.io.File(OtherActivity.ROOT + OtherActivity.CATS[5][0])).size();
+            for (int i = 2; i < s.length; i++) { List<java.io.File> l = i == 7 ? DupFilesActivity.downloads() : OtherActivity.files(new java.io.File(OtherActivity.ROOT + OtherActivity.CATS[cats[i]][0])); long z = 0; for (java.io.File f : l) z += f.length(); sum += l.size(); s[i] = l.isEmpty() ? "vacío" : n(l.size()) + " · " + FilesActivity.size(z); }
+            s[0] = n(sum) + " archivos"; s[1] = "borra o conserva"; Media.prefs(this).edit().putString("othersSay", String.join("\n", s)).apply();
             runOnUiThread(() -> { if (!isFinishing()) for (int i = 0; i < t.length; i++) t[i].setText(s[i]); }); }).start();
     }
     private void files(int cat, boolean one) { startActivity(new Intent(this, FilesActivity.class).putExtra("cat", cat).putExtra("one", one)); }

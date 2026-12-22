@@ -60,7 +60,7 @@ public class AllActivity extends Ui {
         if (!trashMode) { top.addView(iconButton(R.drawable.ln_cards, "Una por una", this::oneByOne)); top.addView(iconButton(R.drawable.ln_share, "Enviar", this::sendTap)); }
         head.addView(top);
         // Row 2: count
-        countPill = text("", 13.5f, MUTED, false); head.addView(countPill, lp(-2, -2, 2));
+        countPill = text("Cargando…", 13.5f, MUTED, false); head.addView(countPill, lp(-2, -2, 2));
         sub = countPill;
         // Row 3: search with precision inside
         LinearLayout sb = new LinearLayout(this); sb.setGravity(Gravity.CENTER_VERTICAL); sb.setBackground(round(0xffe9e8f2, 99)); sb.setPadding(dp(14), 0, dp(6), 0);
