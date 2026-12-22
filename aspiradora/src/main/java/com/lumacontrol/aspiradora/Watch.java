@@ -34,7 +34,7 @@ public class Watch extends Service {
     }
 
     private void loop() {
-        int fails = 0, homeCount = 0;
+        int fails = 0, homeCount = 0, n = 0; android.graphics.Bitmap pic = null;
         long started = System.currentTimeMillis();
         while (!stop) {
             Robot r = Home.robot(this);
@@ -46,7 +46,10 @@ public class Watch extends Service {
                 homeCount = run ? 0 : homeCount + 1;
                 if (homeCount >= 3 && System.currentTimeMillis() - started > 20000) break;
                 String t = Robot.stateText(s) + (s.area > 0 ? " · " + s.area + " m²" : "") + " · " + s.battery + " %";
-                getSystemService(android.app.NotificationManager.class).notify(1, card(t));
+                if (n++ % 5 == 0) { pic = MapView.snapshot(this, 720, 400); Widget.paint(this); }
+                Notification.Builder b = builder(t);
+                if (pic != null) b.setLargeIcon(pic).setStyle(new Notification.BigPictureStyle().bigPicture(pic).bigLargeIcon((android.graphics.drawable.Icon) null));
+                getSystemService(android.app.NotificationManager.class).notify(1, b.build());
             } catch (Exception e) { if (++fails >= 20) break; }
             try { Thread.sleep(3000); } catch (InterruptedException e) { break; }
         }
@@ -54,12 +57,13 @@ public class Watch extends Service {
         stopForeground(STOP_FOREGROUND_REMOVE); stopSelf();
     }
 
-    private Notification card(String text) {
+    private Notification card(String text) { return builder(text).build(); }
+    private Notification.Builder builder(String text) {
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         PendingIntent home = PendingIntent.getActivity(this, 5, new Intent(this, Act.class).setAction("home"), PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this, "vigila").setSmallIcon(R.drawable.ic_stat).setContentTitle("Luma Aspiradora").setContentText(text)
             .setColor(Ui.SAGE).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open)
-            .addAction(new Notification.Action.Builder(null, "A la base", home).build()).build();
+            .addAction(new Notification.Action.Builder(null, "A la base", home).build());
     }
 
     @Override public void onDestroy() { stop = true; running = false; super.onDestroy(); }

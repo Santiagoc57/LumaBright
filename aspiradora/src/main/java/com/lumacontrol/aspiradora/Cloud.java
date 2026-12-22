@@ -29,7 +29,7 @@ import org.json.JSONObject;
 public class Cloud implements Robot.Link {
     static final String[] SERVERS = {"us", "de", "sg", "cn", "i2", "ru", "tw"};
     private final Context c;
-    private String userId, passToken, deviceId, ssecurity, serviceToken, server, did;
+    private String userId, passToken, deviceId, ssecurity, serviceToken, server, did, uid;
 
     private Cloud(Context c) { this.c = c.getApplicationContext(); load(); }
     private static Cloud one;
@@ -39,11 +39,11 @@ public class Cloud implements Robot.Link {
     private void load() {
         SharedPreferences p = p();
         userId = p.getString("userId", null); passToken = p.getString("passToken", null); deviceId = p.getString("deviceId", null);
-        ssecurity = p.getString("ssecurity", null); serviceToken = p.getString("serviceToken", null); server = p.getString("server", null); did = p.getString("did", null);
+        ssecurity = p.getString("ssecurity", null); serviceToken = p.getString("serviceToken", null); server = p.getString("server", null); did = p.getString("did", null); uid = p.getString("uid", null);
     }
     private void store() {
         p().edit().putString("userId", userId).putString("passToken", passToken).putString("deviceId", deviceId).putString("ssecurity", ssecurity)
-            .putString("serviceToken", serviceToken).putString("server", server).putString("did", did).apply();
+            .putString("serviceToken", serviceToken).putString("server", server).putString("did", did).putString("uid", uid).apply();
     }
     public boolean ready() { return passToken != null && did != null; }
     public String who() { return userId; }
@@ -89,7 +89,7 @@ public class Cloud implements Robot.Link {
                 for (int i = 0; list != null && i < list.length(); i++) {
                     JSONObject d = list.getJSONObject(i);
                     if ((want != null && want.equals(d.optString("did"))) || (want == null && d.optString("model").startsWith("viomi.vacuum"))) {
-                        did = d.optString("did");
+                        did = d.optString("did"); uid = d.optString("uid", userId);
                         // bonus: the cloud also knows the token and the address on the Wi-Fi
                         SharedPreferences.Editor e = Home.prefs(c).edit().putString("did", did);
                         if (Miio.validToken(d.optString("token")) && !Miio.validToken(Home.prefs(c).getString("token", null))) e.putString("token", d.optString("token"));
@@ -119,6 +119,26 @@ public class Cloud implements Robot.Link {
     }
 
     static class Expired extends Exception { }
+
+    /** The floor plan file the robot uploaded (zlib), as Mi Home downloads it. */
+    public synchronized byte[] mapFile() throws Exception {
+        if (!ready()) throw new Exception("Entra con tu cuenta de Xiaomi para ver el plano");
+        if (uid == null) { uid = userId; }
+        Exception last = null;
+        for (String name : new String[]{"0", "1"}) {
+            JSONObject data = new JSONObject().put("obj_name", uid + "/" + did + "/" + name);
+            JSONObject r;
+            try { r = api("/v2/home/get_interim_file_url", data); }
+            catch (Expired e) { session(); store(); r = api("/v2/home/get_interim_file_url", data); }
+            JSONObject res = r.optJSONObject("result");
+            String url = res == null ? null : res.optString("url", null);
+            if (url == null || url.isEmpty()) { last = new Exception("Xiaomi no tiene plano guardado (" + r.optString("message", "sin url") + ")"); continue; }
+            Http h = Http.get(url, null, true);
+            if (h.code == 200 && h.raw.length > 0) return h.raw;
+            last = new Exception("No pude bajar el plano (" + h.code + ")");
+        }
+        throw last;
+    }
 
     JSONObject api(String path, JSONObject data) throws Exception {
         if (serviceToken == null) { session(); store(); }
@@ -195,7 +215,7 @@ public class Cloud implements Robot.Link {
 
     /** Minimal HTTP with the cookies and headers Xiaomi expects. */
     static class Http {
-        int code; String body = "", location, pragma; final List<String> setCookies = new ArrayList<>();
+        int code; String body = ""; byte[] raw = new byte[0]; String location, pragma; final List<String> setCookies = new ArrayList<>();
         static final String UA = "Android-13-7.4.200-Luma-" + randomId() + " APP/xiaomi.smarthome APPV/62830";
 
         static Http get(String url, String cookie, boolean follow) throws Exception { return go(url, cookie, null, follow); }
@@ -217,7 +237,7 @@ public class Cloud implements Robot.Link {
             r.location = h.getHeaderField("Location"); r.pragma = h.getHeaderField("extension-pragma");
             List<String> sc = h.getHeaderFields().get("Set-Cookie"); if (sc != null) r.setCookies.addAll(sc);
             InputStream in = r.code >= 400 ? h.getErrorStream() : h.getInputStream();
-            if (in != null) { ByteArrayOutputStream b = new ByteArrayOutputStream(); byte[] k = new byte[8192]; for (int n; (n = in.read(k)) > 0; ) b.write(k, 0, n); r.body = b.toString("UTF-8"); in.close(); }
+            if (in != null) { ByteArrayOutputStream b = new ByteArrayOutputStream(); byte[] k = new byte[8192]; for (int n; (n = in.read(k)) > 0; ) b.write(k, 0, n); r.raw = b.toByteArray(); r.body = b.toString("UTF-8"); in.close(); }
             return r;
         }
         String cookie(String name) {

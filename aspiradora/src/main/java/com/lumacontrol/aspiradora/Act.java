@@ -43,7 +43,7 @@ public class Act extends Activity {
             case "home": r.home(); return "Vuelve a la base";
             case "find": r.find(); return "Haciéndola sonar";
             case "pause": if (s.cleaning()) { r.pause(s.edge); return "En pausa"; } return Robot.stateText(s);
-            case "start": r.start(s.edge); return "Empieza a limpiar";
+            case "start": Home.beforeStart(app, r); r.start(s.edge); return "Empieza a limpiar";
             case "zone": {
                 JSONObject z = Home.zone(app, zone);
                 if (z == null) return "Esa zona ya no existe";
@@ -51,6 +51,7 @@ public class Act extends Activity {
             }
             default: // toggle
                 if (s.cleaning()) { r.pause(s.edge); return "En pausa"; }
+                if (!s.paused()) Home.beforeStart(app, r);
                 r.start(s.edge); return s.paused() ? "Sigue limpiando" : "Empieza a limpiar";
         }
     }

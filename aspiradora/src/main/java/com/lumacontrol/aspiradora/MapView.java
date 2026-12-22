@@ -17,6 +17,34 @@ public class MapView extends View {
     private java.util.List<double[]> other; // a past cleaning to show instead of today's path
     public void overlays(org.json.JSONArray zones, org.json.JSONArray walls) { this.zones = zones; this.walls = walls; invalidate(); }
     public void showPath(java.util.List<double[]> p) { other = p; invalidate(); }
+
+    // ── real floor plan from the cloud, heat map, stuck spots ──
+    public Plan plan; private Bitmap planBmp; public double offX, offY; // plan frame = our frame + off
+    private int pMinX, pMinY, pMaxX, pMaxY; public int selRoom = -1;
+    public boolean heat; private java.util.List<double[]> stuck = new java.util.ArrayList<>();
+    public void stuck(java.util.List<double[]> pts) { stuck = pts; invalidate(); }
+    static final int[] ROOM_COLORS = {0xffe3ece6, 0xfff3e6d8, 0xffe6e3f0, 0xffe0ecf0, 0xfff0e2e6, 0xffeef0dc, 0xffe8e0d4, 0xffdde9e1};
+    public void plan(Plan p, double ox, double oy) {
+        plan = p; offX = ox; offY = oy; planBmp = null;
+        if (p != null && p.pixels != null) {
+            int w = p.width, h = p.height; int[] px = new int[w * h];
+            pMinX = w; pMinY = h; pMaxX = 0; pMaxY = 0;
+            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+                int v = p.pixels[y * w + x] & 0xff, col;
+                if (v == 0) col = 0;
+                else if (v == Plan.WALL) col = 0xff57534b;
+                else if (Plan.room(v)) { int id = Plan.roomId(v); col = id == selRoom ? 0xffcfe0d6 : ROOM_COLORS[id % ROOM_COLORS.length]; }
+                else col = 0xffefebe3;
+                px[(h - 1 - y) * w + x] = col; // flip: row 0 of the file is the lowest y
+                if (v != 0) { pMinX = Math.min(pMinX, x); pMaxX = Math.max(pMaxX, x); pMinY = Math.min(pMinY, y); pMaxY = Math.max(pMaxY, y); }
+            }
+            planBmp = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888);
+        }
+        invalidate();
+    }
+    public void selectRoom(int id) { selRoom = id; plan(plan, offX, offY); }
+    /** Room under a point of our frame. */
+    public int roomAt(double x, double y) { return plan == null ? -1 : plan.roomAt(x + offX, y + offY); }
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final float d;
     private Trail trail;
@@ -25,6 +53,20 @@ public class MapView extends View {
     public double[] spot, zone; // selection in metres
     private float downX, downY; private boolean drawing; private long downAt;
     private final Runnable longPress = () -> { drawing = true; double[] w = world(downX, downY); zone = new double[]{w[0], w[1], w[0], w[1]}; spot = null; performHapticFeedback(HAPTIC_FEEDBACK_ENABLED); invalidate(); };
+
+    /** The map as a picture (for the notification and the widget). Null if there's nothing drawn yet. */
+    public static Bitmap snapshot(Context c, int w, int h) {
+        Trail t = Trail.of(c);
+        if (t.cells.isEmpty() && t.path.isEmpty()) return null;
+        MapView v = new MapView(c); v.set(t, null);
+        Plan p = Plan.cached(c);
+        if (p != null) v.plan(p, Home.prefs(c).getFloat("planOffX", 0), Home.prefs(c).getFloat("planOffY", 0));
+        v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+        v.layout(0, 0, w, h);
+        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(b); cv.drawColor(Ui.BG); v.draw(cv);
+        return b;
+    }
 
     public MapView(Context c) { super(c); d = c.getResources().getDisplayMetrics().density; }
     public void set(Trail t, Listener l) { trail = t; listener = l; invalidate(); }
@@ -37,6 +79,10 @@ public class MapView extends View {
             minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x + Trail.CELL); maxY = Math.max(maxY, y + Trail.CELL);
         }
         for (double[] q : trail.path) { minX = Math.min(minX, q[0]); maxX = Math.max(maxX, q[0]); minY = Math.min(minY, q[1]); maxY = Math.max(maxY, q[1]); }
+        if (planBmp != null && pMaxX > pMinX) {
+            minX = Math.min(minX, Plan.toM(pMinX) - offX); maxX = Math.max(maxX, Plan.toM(pMaxX + 1) - offX);
+            minY = Math.min(minY, Plan.toM(pMinY) - offY); maxY = Math.max(maxY, Plan.toM(pMaxY + 1) - offY);
+        }
         float pad = 18 * d, w = getWidth() - 2 * pad, h = getHeight() - 2 * pad;
         scale = Math.min(w / (maxX - minX), h / (maxY - minY));
         ox = pad + (float) ((w - (maxX - minX) * scale) / 2); oy = pad + (float) ((h - (maxY - minY) * scale) / 2);
@@ -48,9 +94,32 @@ public class MapView extends View {
     @Override protected void onDraw(Canvas c) {
         if (trail == null) return;
         if (!drawing) fit();
+        if (planBmp != null) {
+            RectF dst = new RectF(sx(Plan.toM(0) - offX), sy(Plan.toM(plan.height) - offY), sx(Plan.toM(plan.width) - offX), sy(Plan.toM(0) - offY));
+            Paint bp = new Paint(); bp.setFilterBitmap(false); c.drawBitmap(planBmp, null, dst, bp);
+        }
         float cs = (float) (Trail.CELL * scale) + 0.6f;
-        p.setStyle(Paint.Style.FILL); p.setColor(Ui.SAGE_SOFT);
-        for (int k : trail.cells) { float x = sx(Trail.cx(k) * Trail.CELL), y = sy((Trail.cy(k) + 1) * Trail.CELL); c.drawRect(x, y, x + cs, y + cs, p); }
+        p.setStyle(Paint.Style.FILL);
+        if (heat) {
+            int max = Math.max(1, trail.maxVisits());
+            for (java.util.Map.Entry<Integer, Integer> e : trail.visits.entrySet()) {
+                int k = e.getKey(); float f = e.getValue() / (float) max;
+                p.setColor(f < 0.34f ? 0xfff0d9b5 : f < 0.67f ? 0xff9fc2b0 : 0xff3e6b5b);
+                float x = sx(Trail.cx(k) * Trail.CELL), y = sy((Trail.cy(k) + 1) * Trail.CELL); c.drawRect(x, y, x + cs, y + cs, p);
+            }
+        } else if (planBmp == null) {
+            p.setColor(Ui.SAGE_SOFT);
+            for (int k : trail.cells) { float x = sx(Trail.cx(k) * Trail.CELL), y = sy((Trail.cy(k) + 1) * Trail.CELL); c.drawRect(x, y, x + cs, y + cs, p); }
+        }
+        // room names on the plan
+        if (plan != null) {
+            p.setTextSize(11.5f * d); p.setTypeface(Ui.SANS_MED); p.setTextAlign(Paint.Align.CENTER); p.setColor(Ui.MUTED);
+            for (java.util.Map.Entry<Integer, int[]> e : plan.boxes.entrySet()) {
+                int[] b = e.getValue(); if ((b[2] - b[0]) * (b[3] - b[1]) < 400) continue;
+                float cx = sx(Plan.toM((b[0] + b[2]) / 2.0) - offX), cy = sy(Plan.toM((b[1] + b[3]) / 2.0) - offY);
+                c.drawText(plan.name(e.getKey()), cx, cy, p);
+            }
+        }
 
         java.util.List<double[]> shown = other != null ? other : trail.path;
         if (shown.size() > 1) {
@@ -80,6 +149,13 @@ public class MapView extends View {
                 p.setStyle(Paint.Style.FILL); p.setColor(0x40d0704a); c.drawRect(r, p);
                 p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f * d); p.setColor(Ui.CLAY); c.drawRect(r, p);
             }
+        }
+
+        // where it got stuck
+        for (double[] s : stuck) {
+            p.setStyle(Paint.Style.FILL); p.setColor(s.length > 2 && s[2] >= 2 ? Ui.CLAY : 0x99d0704a);
+            float r = (s.length > 2 && s[2] >= 2 ? 7 : 4) * d; c.drawCircle(sx(s[0]), sy(s[1]), r, p);
+            if (s.length > 2 && s[2] >= 2) { p.setColor(Color.WHITE); p.setTextSize(9 * d); p.setTextAlign(Paint.Align.CENTER); c.drawText(String.valueOf((int) s[2]), sx(s[0]), sy(s[1]) + 3 * d, p); }
         }
 
         // dock

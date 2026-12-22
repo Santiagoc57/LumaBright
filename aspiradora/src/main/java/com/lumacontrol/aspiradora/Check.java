@@ -14,6 +14,7 @@ import org.json.JSONObject;
 /** Every ~15 min, while the phone is on the home Wi-Fi, notes the battery so cycles and wear are counted with the app closed. */
 public class Check extends BroadcastReceiver {
     public static void schedule(Context c) {
+        Arrive.watch(c);
         AlarmManager am = c.getSystemService(AlarmManager.class);
         PendingIntent pi = PendingIntent.getBroadcast(c, 1, new Intent(c, Check.class), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         am.setInexactRepeating(AlarmManager.ELAPSED_REALTIME, android.os.SystemClock.elapsedRealtime() + AlarmManager.INTERVAL_FIFTEEN_MINUTES,

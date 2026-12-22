@@ -1,3 +1,7 @@
-• Desde cualquier lugar: entra con tu cuenta de Xiaomi y manéjala por internet cuando el Wi-Fi no llega
-• «¿Saliste de casa?»: al irte te ofrece ponerla a limpiar
-• Sin token: la cuenta de Xiaomi lo busca sola
+• Plano real de tu casa desde Xiaomi: toca un cuarto para limpiarlo
+• Dónde se atasca, y un botón para prohibir ese sitio
+• Mapa de calor: por dónde pasa más y qué rincones olvida
+• Depósito y tanque: aviso para vaciar y rellenar
+• Batería baja: vuelve a la base y sigue cuando carga
+• Modo noche, aviso al llegar a casa y botón «Después de comer»
+• Mapa en vivo en la notificación y en el widget, y estadísticas

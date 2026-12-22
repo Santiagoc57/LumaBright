@@ -23,6 +23,9 @@ public class Widget extends AppWidgetProvider {
         v.setTextViewText(R.id.w_batt, b < 0 ? "—" : b + " %");
         v.setTextViewText(R.id.w_state, p.getString("lastText", "Toca para abrir"));
         v.setTextViewText(R.id.w_go, run ? "Pausar" : "Limpiar");
+        android.graphics.Bitmap map = MapView.snapshot(c, 560, 300);
+        if (map != null) { v.setImageViewBitmap(R.id.w_map, map); v.setViewVisibility(R.id.w_map, android.view.View.VISIBLE); }
+        else v.setViewVisibility(R.id.w_map, android.view.View.GONE);
         v.setOnClickPendingIntent(R.id.w_go, act(c, "toggle", 1));
         v.setOnClickPendingIntent(R.id.w_home, act(c, "home", 2));
         v.setOnClickPendingIntent(R.id.w_root, PendingIntent.getActivity(c, 3, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE));

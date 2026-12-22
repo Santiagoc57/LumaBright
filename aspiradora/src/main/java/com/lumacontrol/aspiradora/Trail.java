@@ -18,6 +18,9 @@ import org.json.JSONObject;
 public class Trail {
     static final double CELL = 0.15;
     public final Set<Integer> cells = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /** How many cleanings went over each cell. */
+    public final java.util.Map<Integer, Integer> visits = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Set<Integer> thisRun = new HashSet<>();
     public final List<double[]> path = new java.util.concurrent.CopyOnWriteArrayList<>();
     public double[] robot; // last x, y, heading
     private double[] last;
@@ -57,18 +60,23 @@ public class Trail {
 
     private void mark(double x, double y) {
         int x0 = (int) Math.floor(x / CELL), y0 = (int) Math.floor(y / CELL);
-        for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) cells.add(key(x0 + dx, y0 + dy));
+        for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) {
+            int k = key(x0 + dx, y0 + dy); cells.add(k);
+            if (thisRun.add(k)) visits.merge(k, 1, Integer::sum);
+        }
     }
 
     /** A new cleaning starts: keep the house, forget the old path. */
-    public synchronized void newRun() { path.clear(); last = null; running = true; }
-    public synchronized void clear() { cells.clear(); path.clear(); last = null; robot = null; save(); }
+    public synchronized void newRun() { path.clear(); last = null; running = true; thisRun.clear(); }
+    public int maxVisits() { int m = 0; for (int v : visits.values()) m = Math.max(m, v); return m; }
+    public synchronized void clear() { cells.clear(); visits.clear(); thisRun.clear(); path.clear(); last = null; robot = null; save(); }
 
     public synchronized void save() {
         try {
             JSONArray c = new JSONArray(); for (int k : cells) c.put(k);
             JSONArray p = new JSONArray(); for (double[] q : path) p.put(Math.round(q[0] * 1000)).put(Math.round(q[1] * 1000));
-            Files.write(file.toPath(), new JSONObject().put("cells", c).put("path", p).toString().getBytes(StandardCharsets.UTF_8));
+            JSONObject v = new JSONObject(); for (java.util.Map.Entry<Integer, Integer> e : visits.entrySet()) v.put(String.valueOf(e.getKey()), e.getValue());
+            Files.write(file.toPath(), new JSONObject().put("cells", c).put("path", p).put("visits", v).toString().getBytes(StandardCharsets.UTF_8));
         } catch (Exception ignored) { }
     }
 
@@ -77,6 +85,8 @@ public class Trail {
             if (!file.exists()) return;
             JSONObject o = new JSONObject(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
             JSONArray c = o.optJSONArray("cells"); for (int i = 0; c != null && i < c.length(); i++) cells.add(c.getInt(i));
+            JSONObject v = o.optJSONObject("visits");
+            if (v != null) for (java.util.Iterator<String> it = v.keys(); it.hasNext(); ) { String k = it.next(); visits.put(Integer.parseInt(k), v.getInt(k)); }
             JSONArray p = o.optJSONArray("path");
             for (int i = 0; p != null && i + 1 < p.length(); i += 2) path.add(new double[]{p.getLong(i) / 1000.0, p.getLong(i + 1) / 1000.0, 0});
         } catch (Exception ignored) { }

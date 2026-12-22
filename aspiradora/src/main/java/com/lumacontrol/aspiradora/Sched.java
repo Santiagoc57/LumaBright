@@ -72,7 +72,7 @@ public class Sched extends BroadcastReceiver {
                     Robot.Status s = r.status();
                     if (s.cleaning()) continue;
                     if (o.optLong("zone") != 0) { JSONObject z = Home.zone(app, o.optLong("zone")); if (z == null) continue; Home.cleanZone(r, z); }
-                    else { if (o.optInt("suction", -1) >= 0) r.suction(o.optInt("suction")); r.start(s.edge); }
+                    else { Home.beforeStart(app, r); if (o.optInt("suction", -1) >= 0) r.suction(o.optInt("suction")); r.start(s.edge); }
                     Home.notify(app, 5, "Limpieza programada", "Empezó: " + what + ".", false);
                 } catch (Exception e) {
                     Home.notify(app, 5, "No pude empezar la limpieza programada", "Tocaba limpiar " + what + ", pero el teléfono no está en el Wi-Fi de la casa o la aspiradora no contestó.", true);

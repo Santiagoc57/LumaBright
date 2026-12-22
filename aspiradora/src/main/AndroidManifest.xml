@@ -31,6 +31,7 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info"/>
         </receiver>
         <receiver android:name=".Check" android:exported="false" />
+        <receiver android:name=".Arrive" android:exported="false" />
         <receiver android:name=".Sched" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>

@@ -16,11 +16,13 @@ import org.json.JSONObject;
 /** What the screen, the watcher, the tile, the widget and the schedules share: the robot, zones, walls, history and notices. */
 public final class Home {
     private Home() { }
+    static Context appContext;
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("robot", Context.MODE_PRIVATE); }
 
     /** The robot, talking over the Wi-Fi even if the phone's internet is on 4G. Null if not set up or not on Wi-Fi. */
     static Robot robot(Context c) {
+        appContext = c.getApplicationContext();
         SharedPreferences p = prefs(c);
         String token = p.getString("token", null), ip = p.getString("ip", null);
         Cloud cloud = Cloud.of(c);
@@ -51,6 +53,9 @@ public final class Home {
             Widget.paint(c);
             try { android.service.quicksettings.TileService.requestListeningState(c, new android.content.ComponentName(c, QuickTile.class)); } catch (Exception ignored) { }
         }
+        if (s.error > 0 && s.error < 2000 && s.error != prefs(c).getInt("lastErr", 0) && t.robot != null && s.error != 502) stuck(c, t.robot[0], t.robot[1], s.error);
+        lowBattery(c, r, s);
+        bins(c, s);
         if (s.error > 0 && s.error < 2000 && s.error != prefs(c).getInt("lastErr", 0)) {
             String e = Robot.errorText(s.error);
             notify(c, 2, "La aspiradora necesita ayuda", e != null ? e : "Error " + s.error, true);
@@ -76,6 +81,88 @@ public final class Home {
         Check.maintenance(c, r, s);
     }
 
+    // ───────────── where it gets stuck ─────────────
+
+    static void stuck(Context c, double x, double y, int err) {
+        try {
+            JSONArray a = stuckList(c); a.put(new JSONObject().put("x", x).put("y", y).put("e", err).put("t", System.currentTimeMillis()));
+            while (a.length() > 80) a.remove(0);
+            prefs(c).edit().putString("stuck", a.toString()).apply();
+        } catch (Exception ignored) { }
+    }
+    static JSONArray stuckList(Context c) { try { return new JSONArray(prefs(c).getString("stuck", "[]")); } catch (Exception e) { return new JSONArray(); } }
+
+    /** Groups stuck points within 70 cm: {x, y, n}. Only places with 2 or more. */
+    static List<double[]> hotspots(JSONArray a) {
+        List<double[]> g = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i); double x = o.optDouble("x"), y = o.optDouble("y"); boolean joined = false;
+            for (double[] h : g) if (Math.hypot(h[0] - x, h[1] - y) < 0.7) { h[0] = (h[0] * h[2] + x) / (h[2] + 1); h[1] = (h[1] * h[2] + y) / (h[2] + 1); h[2]++; joined = true; break; }
+            if (!joined) g.add(new double[]{x, y, 1});
+        }
+        List<double[]> out = new ArrayList<>(); for (double[] h : g) if (h[2] >= 2) out.add(h);
+        return out;
+    }
+
+    // ───────────── not enough battery: back home, and maybe carry on later ─────────────
+
+    static void lowBattery(Context c, Robot r, Robot.Status s) {
+        SharedPreferences p = prefs(c);
+        int limit = p.getInt("lowLimit", 15);
+        if (limit > 0 && s.cleaning() && s.battery > 0 && s.battery <= limit && !p.getBoolean("lowSent", false)) {
+            p.edit().putBoolean("lowSent", true).putBoolean("resumeLater", p.getBoolean("resumeAfter", true)).apply();
+            try { r.home(); } catch (Exception ignored) { }
+            notify(c, 7, "No me alcanza la batería", "Quedan " + s.battery + " %, así que vuelvo a la base." + (p.getBoolean("resumeAfter", true) ? " Sigo cuando cargue." : ""), false);
+        }
+        if (s.docked() && p.getBoolean("lowSent", false) && s.battery > limit + 5) p.edit().putBoolean("lowSent", false).apply();
+        if (s.docked() && p.getBoolean("resumeLater", false) && s.battery >= 80) {
+            p.edit().putBoolean("resumeLater", false).apply();
+            try { beforeStart(c, r); r.start(s.edge); notify(c, 7, "Sigo limpiando", "Ya cargué " + s.battery + " %.", false); } catch (Exception ignored) { }
+        }
+    }
+
+    // ───────────── dust bin and water tank ─────────────
+    // m² since the bin was last emptied; mopping minutes since the tank was last filled.
+    // Taking the box out and putting it back counts as emptying / filling.
+
+    static final int BIN_M2 = 80, TANK_MIN = 70;
+    static void bins(Context c, Robot.Status s) {
+        SharedPreferences p = prefs(c); SharedPreferences.Editor e = p.edit();
+        int lastBox = p.getInt("lastBox", -1);
+        if (lastBox == 0 && s.box != 0) {
+            if (s.box == 1 || s.box == 3) e.putInt("binArea", 0).putBoolean("binTold", false);
+            if (s.box == 2 || s.box == 3) e.putInt("tankMin", 0).putBoolean("tankTold", false);
+        }
+        e.putInt("lastBox", s.box);
+        // count each finished amount once: area/minutes of the current job are cumulative, so add the difference
+        boolean busy = s.cleaning() || s.paused() || s.returning();
+        int lastA = p.getInt("jobArea", 0), lastM = p.getInt("jobMin", 0);
+        if (busy && s.area >= lastA) { e.putInt("binArea", p.getInt("binArea", 0) + s.area - lastA); if (s.mopMode != 0) e.putInt("tankMin", p.getInt("tankMin", 0) + s.minutes - lastM); }
+        e.putInt("jobArea", busy ? s.area : 0).putInt("jobMin", busy ? s.minutes : 0);
+        e.apply();
+        if (p.getInt("binArea", 0) >= BIN_M2 && !p.getBoolean("binTold", false)) { p.edit().putBoolean("binTold", true).apply(); notify(c, 8, "Vacía el depósito", "Lleva unos " + p.getInt("binArea", 0) + " m² desde la última vez. Si lo sacas y lo vuelves a poner, la cuenta empieza de cero.", false); }
+        if (p.getInt("tankMin", 0) >= TANK_MIN && !p.getBoolean("tankTold", false)) { p.edit().putBoolean("tankTold", true).apply(); notify(c, 8, "Rellena el tanque de agua", "Lleva unos " + p.getInt("tankMin", 0) + " min trapeando desde que lo llenaste.", false); }
+    }
+
+    // ───────────── night mode ─────────────
+
+    static boolean night(Context c) {
+        SharedPreferences p = prefs(c); if (!p.getBoolean("night", false)) return false;
+        int from = p.getInt("nightFrom", 21), to = p.getInt("nightTo", 7), h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+        return from > to ? (h >= from || h < to) : (h >= from && h < to);
+    }
+    /** Call right before any start: at night, quiet power and low voice; by day, the voice goes back to how it was. */
+    static void beforeStart(Context c, Robot r) {
+        SharedPreferences p = prefs(c);
+        try {
+            if (night(c)) {
+                Robot.Status s = r.status();
+                if (!p.contains("dayVolume") && s.volume > 2) p.edit().putInt("dayVolume", s.volume).apply();
+                r.suction(0); if (s.volume > 2) r.volume(2);
+            } else if (p.contains("dayVolume")) { r.volume(p.getInt("dayVolume", 5)); p.edit().remove("dayVolume").apply(); }
+        } catch (Exception ignored) { }
+    }
+
     static JSONArray history(Context c) {
         try { return new JSONArray(prefs(c).getString("history", "[]")); } catch (Exception e) { return new JSONArray(); }
     }
@@ -91,6 +178,7 @@ public final class Home {
 
     /** Applies the zone's own power and mode, then cleans it. */
     static void cleanZone(Robot r, JSONObject z) throws Exception {
+        if (appContext != null) beforeStart(appContext, r);
         if (z.optInt("mop", -1) >= 0) r.mopMode(z.optInt("mop"));
         if (z.optInt("suction", -1) >= 0) r.suction(z.optInt("suction"));
         r.zone(z.getDouble("a"), z.getDouble("b"), z.getDouble("c"), z.getDouble("d"), Math.max(1, z.optInt("times", 1)));
