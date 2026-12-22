@@ -231,7 +231,7 @@ public class PanelSettingsActivity extends Activity {
         box.addView(clear);
         bar.addView(box, new LinearLayout.LayoutParams(-1, -2));
         outer.addView(bar);
-        ScrollView sv = new ScrollView(this);
+        ScrollView sv = scroll = new ScrollView(this);
         list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL); list.setPadding(dp(14), dp(4), dp(14), dp(40));
         sv.addView(list);
         outer.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -253,8 +253,10 @@ public class PanelSettingsActivity extends Activity {
         super.onBackPressed();
     }
 
+    private ScrollView scroll; private Object shown;
     private void render() {
         list.removeAllViews();
+        if (shown != current) { shown = current; scroll.scrollTo(0, 0); } // another page starts at its top
         String q = norm(search.getText().toString().trim());
         if (!q.isEmpty()) { results(q); return; }
         if (current == null) home(); else category(current);
