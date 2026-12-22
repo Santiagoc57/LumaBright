@@ -1,0 +1,9 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- robot vacuum seen from above, on paper -->
+    <path android:fillColor="#FFF4F0E8" android:pathData="M54,4a50,50 0,1 1,0 100a50,50 0,1 1,0 -100z"/>
+    <path android:fillColor="#FF3E6B5B" android:pathData="M54,18a36,36 0,1 1,0 72a36,36 0,1 1,0 -72z"/>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M54,22a32,32 0,1 1,0 64a32,32 0,1 1,0 -64z"/>
+    <path android:fillColor="#FF1E1D1A" android:pathData="M54,33a9,9 0,1 1,0 18a9,9 0,1 1,0 -18z"/>
+    <path android:fillColor="#FF3E6B5B" android:pathData="M54,38.5a3.5,3.5 0,1 1,0 7a3.5,3.5 0,1 1,0 -7z"/>
+    <path android:fillColor="#FFE6E0D5" android:pathData="M44,60h7a2.5,2.5 0,0 1,0 5h-7a2.5,2.5 0,0 1,0 -5zM57,60h7a2.5,2.5 0,0 1,0 5h-7a2.5,2.5 0,0 1,0 -5z"/>
+</vector>

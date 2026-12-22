@@ -23,10 +23,10 @@ jobs:
           echo "$LUMA_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/luma.p12"
           echo "LUMA_KEYSTORE_FILE=$RUNNER_TEMP/luma.p12" >> "$GITHUB_ENV"
       - name: Pruebas de Luma Clean
-        run: gradle :filtro:testDebugUnitTest :via:testDebugUnitTest
+        run: gradle :filtro:testDebugUnitTest :via:testDebugUnitTest :aspiradora:testDebugUnitTest
         env:
           LUMA_KEYSTORE_PASSWORD: ${{ secrets.LUMA_KEYSTORE_PASSWORD }}
-      - run: gradle :app:assembleDebug :clima:assembleDebug :via:assembleDebug :filtro:assembleDebug
+      - run: gradle :app:assembleDebug :clima:assembleDebug :via:assembleDebug :filtro:assembleDebug :aspiradora:assembleDebug
         env:
           LUMA_KEYSTORE_PASSWORD: ${{ secrets.LUMA_KEYSTORE_PASSWORD }}
       - uses: actions/upload-artifact@v7
@@ -45,6 +45,10 @@ jobs:
         with:
           name: Luma-Filtro-APK
           path: filtro/build/outputs/apk/debug/filtro-debug.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Luma-Aspiradora-APK
+          path: aspiradora/build/outputs/apk/debug/aspiradora-debug.apk
 
   publicar:
     # Cada versión nueva en main queda como «release»: de ahí la bajan las apps cuando avisan.
@@ -75,3 +79,4 @@ jobs:
           publicar clima clima "Luma Clima" Luma-Clima-APK LumaClima
           publicar via via "Luma Vía" Luma-Via-APK LumaVia
           publicar filtro filtro "Luma Clean" Luma-Filtro-APK LumaFiltro
+          publicar aspiradora aspiradora "Luma Aspiradora" Luma-Aspiradora-APK LumaAspiradora
