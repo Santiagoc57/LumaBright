@@ -23,7 +23,7 @@ public class PlanTest {
         assertArrayEquals(new double[]{0.5, -0.25, 0}, p.dock, 1e-6);
         assertNull(p.robot);
         assertEquals(java.util.Set.of(10, 11), p.boxes.keySet()); // 61 = room 11 selected
-        assertArrayEquals(new int[]{1, 0, 2, 1}, p.boxes.get(11));
+        assertArrayEquals(new int[]{1, 1, 2, 1}, p.boxes.get(11)); assertArrayEquals(new int[]{1, 0, 1, 0}, p.boxes.get(10));
         assertEquals(-20.0, Plan.toM(0), 1e-9);
     }
 }
