@@ -41,12 +41,12 @@ public class PanelService extends AccessibilityService {
 
     // ---------- quick toggle catalog (shared with PanelSettingsActivity) ----------
     static final String[] TILE_IDS = {"wifi", "data", "bluetooth", "torch", "rotate", "sound", "dnd", "location", "screenshot", "settings",
-        "airplane", "hotspot", "battery", "lock", "power", "luma", "clima", "sleep", "cinema", "wallet", "dim", "bank"};
+        "airplane", "hotspot", "battery", "lock", "power", "luma", "clima", "sleep", "cinema", "wallet", "dim", "bank", "aspiradora"};
     static final String[] TILE_NAMES = {"Wi‑Fi", "Datos", "Bluetooth", "Linterna", "Rotación", "Sonido", "No molestar", "Ubicación", "Captura", "Ajustes",
-        "Modo avión", "Punto de acceso", "Ahorro batería", "Bloquear", "Apagar", "Luma", "Luma Clima", "Dormir", "Cine", "Billetera", "Extra oscuro", "Modo banco"};
+        "Modo avión", "Punto de acceso", "Ahorro batería", "Bloquear", "Apagar", "Luma", "Luma Clima", "Dormir", "Cine", "Billetera", "Extra oscuro", "Modo banco", "Aspiradora"};
     static final int[] TILE_ICONS = {R.drawable.qs_wifi, R.drawable.qs_data, R.drawable.qs_bluetooth, R.drawable.qs_flashlight, R.drawable.qs_rotate,
         R.drawable.qs_bell, R.drawable.qs_dnd, R.drawable.qs_location, R.drawable.qs_screenshot, R.drawable.qs_settings,
-        R.drawable.qs_airplane, R.drawable.qs_hotspot, R.drawable.qs_battery, R.drawable.qs_lock, R.drawable.ic_power, R.drawable.qs_sun, R.drawable.qs_cloud, R.drawable.qs_moon, R.drawable.qs_movie, R.drawable.qs_wallet, R.drawable.qs_dim, R.drawable.qs_bank};
+        R.drawable.qs_airplane, R.drawable.qs_hotspot, R.drawable.qs_battery, R.drawable.qs_lock, R.drawable.ic_power, R.drawable.qs_sun, R.drawable.qs_cloud, R.drawable.qs_moon, R.drawable.qs_movie, R.drawable.qs_wallet, R.drawable.qs_dim, R.drawable.qs_bank, R.drawable.qs_robot};
     static final String DEFAULT_TILES = "wifi,data,bluetooth,torch,rotate,sound,dnd,location,screenshot,settings";
     static final int[] ACCENTS = {0xffa9e7b5, 0xff8ecbff, 0xffb9a6ff, 0xffffa8c5, 0xffffc27a, 0xfff6e27f, 0xff7fe0d6, 0xffffffff};
 
@@ -1782,6 +1782,14 @@ public class PanelService extends AccessibilityService {
                     Intent li = getPackageManager().getLaunchIntentForPackage("com.lumacontrol.clima");
                     if (li == null) Toast.makeText(this, "Luma Clima no está instalada", Toast.LENGTH_SHORT).show(); else open(li);
                 };
+                break;
+            case "aspiradora":
+                // Luma Aspiradora does it in the background (start or pause) and answers with a short message.
+                act = () -> {
+                    try { startActivity(new Intent("toggle").setClassName("com.lumacontrol.aspiradora", "com.lumacontrol.aspiradora.Act").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
+                    catch (Exception e) { Toast.makeText(this, "Luma Aspiradora no está instalada", Toast.LENGTH_SHORT).show(); }
+                };
+                settings = getPackageManager().getLaunchIntentForPackage("com.lumacontrol.aspiradora");
                 break;
             case "wallet":
                 act = () -> {
