@@ -110,7 +110,7 @@ public abstract class Welcome extends Activity {
     }
 
     /** What you called your phone. */
-    String phone() { String n = android.provider.Settings.Global.getString(getContentResolver(), "device_name"); return n == null || n.trim().isEmpty() ? android.os.Build.MODEL : n.trim(); }
+    String phone() { String n = android.provider.Settings.Global.getString(getContentResolver(), "device_name"); return n == null || n.trim().isEmpty() ? android.os.Build.MODEL : n.replaceAll("\\s*\\(.*", "").trim(); }
 
     // ---------- the frame ----------
     @Override protected void onCreate(Bundle b) {
@@ -160,6 +160,10 @@ public abstract class Welcome extends Activity {
         nl.setMargins(dp(20), dp(8), dp(20), dp(20));
         col.addView(next, nl);
         setContentView(root);
+        // on a dark page the clock and the buttons go in white, also in the apps that are light
+        View deco = getWindow().getDecorView();
+        deco.setSystemUiVisibility(deco.getSystemUiVisibility() & ~(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR));
+        if (android.os.Build.VERSION.SDK_INT >= 29) getWindow().setNavigationBarContrastEnforced(false);
         show(b != null ? b.getInt("step", 0) : first());
     }
 
@@ -171,6 +175,8 @@ public abstract class Welcome extends Activity {
     @Override protected void onDestroy() { work.shutdownNow(); h.removeCallbacksAndMessages(null); super.onDestroy(); }
 
     @Override public void onBackPressed() { if (step == pages() - 1) end(); else if (step > 0) show(step - 1); else super.onBackPressed(); }
+
+    void hideKeys() { ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(stage.getWindowToken(), 0); }
 
     void show(int to) {
         int dir = to >= step ? 1 : -1, last = pages() - 1;
@@ -266,7 +272,7 @@ public abstract class Welcome extends Activity {
         TextView w = text(what, 16, SOFT);
         w.setPadding(0, dp(8), 0, dp(18));
         in.addView(w);
-        if (scroll) { ScrollView sv = new ScrollView(this); sv.setVerticalScrollBarEnabled(false); sv.addView(in); out[0] = sv; } else out[0] = in;
+        if (scroll) { ScrollView sv = new ScrollView(this); sv.setVerticalScrollBarEnabled(false); sv.addView(in); sv.setVerticalFadingEdgeEnabled(true); sv.setFadingEdgeLength(dp(28)); FrameLayout keep = new FrameLayout(this); keep.addView(sv, new FrameLayout.LayoutParams(-1, -1)); out[0] = keep; } else out[0] = in;
         return in;
     }
 

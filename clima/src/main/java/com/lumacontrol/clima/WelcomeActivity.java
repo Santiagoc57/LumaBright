@@ -69,6 +69,7 @@ public class WelcomeActivity extends Welcome {
         Runnable go = () -> {
             String q = e.getText().toString().trim();
             if (q.isEmpty()) return;
+            hideKeys();
             say(st, "Buscando…", SOFT);
             found.removeAllViews();
             work.submit(() -> {

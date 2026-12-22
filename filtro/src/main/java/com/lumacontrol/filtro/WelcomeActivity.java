@@ -71,6 +71,8 @@ public class WelcomeActivity extends Welcome {
     View tryIt() {
         View[] out = new View[1];
         LinearLayout in = page("Pruébalo", "Izquierda, a la papelera. Derecha, la guardas. Estas son de mentira.", false, out);
+        in.setClipChildren(false);
+        in.setClipToPadding(false);
         TextView said = text(" ", 15, SOFT);
         said.setGravity(android.view.Gravity.CENTER);
         Deck d = new Deck(this, (left, keep, trash) -> {
@@ -223,6 +225,7 @@ public class WelcomeActivity extends Welcome {
                 photo(c, p, i + round, pw, pw * 1.28f);
                 c.restore();
             }
+            p.setColor(0xFF000000);  // the photos leave it half transparent
             p.setShader(new LinearGradient(0, 0, 0, hh * 0.7f, new int[]{0x33050506, 0x59050506, 0xFF050506}, new float[]{0, 0.45f, 1}, Shader.TileMode.CLAMP));
             c.drawRect(0, 0, w, hh, p);
             p.setShader(null);
