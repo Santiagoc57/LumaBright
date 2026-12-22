@@ -365,13 +365,15 @@ public class MainActivity extends Activity {
                 Plan p = Plan.download(this);
                 // the plan and get_curpos may not share an origin: line them up on the robot if both are known
                 double ox = 0, oy = 0;
-                if (p.robot != null && trail.robot != null && st != null && (st.cleaning() || st.returning())) { ox = p.robot[0] - trail.robot[0]; oy = p.robot[1] - trail.robot[1]; }
+                // checked on the real robot: the plan uses the same frame as get_curpos (metres from the dock), so no shift
                 android.util.Log.i("LumaPlan", "plano " + p.width + "x" + p.height + " cuartos=" + p.boxes.keySet() + " nombres=" + p.names.size()
                     + " base=" + java.util.Arrays.toString(p.dock) + " robot=" + java.util.Arrays.toString(p.robot) + " recorrido=" + java.util.Arrays.toString(trail.robot));
                 prefs.edit().putFloat("planOffX", (float) ox).putFloat("planOffY", (float) oy).apply();
                 double fx = ox, fy = oy;
                 h.post(() -> { if (mapView != null) mapView.plan(p, fx, fy); });
-                msg = "Plano actualizado: " + p.boxes.size() + (p.boxes.size() == 1 ? " cuarto" : " cuartos") + ". Toca uno para limpiarlo.";
+                msg = p.boxes.isEmpty()
+                    ? "Plano actualizado. Tu aspiradora no divide la casa en cuartos: marca tus zonas sobre el plano y guárdalas con nombre."
+                    : "Plano actualizado: " + p.boxes.size() + (p.boxes.size() == 1 ? " cuarto" : " cuartos") + ". Toca uno para limpiarlo.";
             } catch (Exception e) { msg = e.getMessage() != null ? e.getMessage() : "No pude bajar el plano"; android.util.Log.w("LumaPlan", "fallo: " + msg); }
             String m = msg; h.post(() -> { planBusy = false; planMsg = m; lastSig = ""; render(); });
         });
@@ -420,7 +422,7 @@ public class MainActivity extends Activity {
         FrameLayout box = new FrameLayout(this); box.setBackground(round(SURFACE, 26)); box.setElevation(dp(1));
         if (mapView.getParent() != null) ((ViewGroup) mapView.getParent()).removeView(mapView);
         box.addView(mapView, new FrameLayout.LayoutParams(-1, -1));
-        if (trail.cells.isEmpty()) {
+        if (trail.cells.isEmpty() && mapView.plan == null) {
             TextView e = text(this, "Todavía no hay mapa.\nPon a limpiar la aspiradora y verás su recorrido, aunque cierres la app.", 14, MUTED, SANS);
             e.setGravity(Gravity.CENTER); e.setPadding(dp(24), 0, dp(24), 0);
             box.addView(e, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
