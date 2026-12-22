@@ -49,6 +49,7 @@ public class FileReviewActivity extends Ui {
     private final android.util.LruCache<String, Look> LOOKS = new android.util.LruCache<String, Look>(64 << 20) { @Override protected int sizeOf(String k, Look v) { return v.pic == null ? 1 << 18 : v.pic.getByteCount(); } };
 
     private List<File> items = new ArrayList<>(); private Map<File, String> why = new HashMap<>(); private Map<File, File> twin = new HashMap<>(); private List<File> skipped = new ArrayList<>();
+    private final Set<File> gone = new HashSet<>(); // on their way to the trash: the disk may be a moment behind
     private int idx, binned; private long freed; private boolean leaving; private final Deque<Object[]> undo = new ArrayDeque<>(); // {file, action}
     private TextView counter, hint, name, info, again; private FrameLayout stage; private Card card, back; private ReviewActivity.Verdict verdict;
     private android.media.MediaPlayer player; private File playing;
@@ -84,7 +85,7 @@ public class FileReviewActivity extends Ui {
         if (idx >= items.size()) { if (leaving) return; leaving = true; card.setVisibility(View.INVISIBLE); back.setVisibility(View.INVISIBLE); Toast.makeText(this, binned > 0 ? "¡Listo! " + number(binned) + " a la papelera: " + FilesActivity.size(freed) : "¡Listo! Revisaste todo.", Toast.LENGTH_LONG).show(); finish(); return; }
         File f = items.get(idx); paintCount(); name.setText(f.getName());
         info.setText(new SimpleDateFormat("d MMM yyyy", new Locale("es")).format(new Date(meta(f)[1])) + " · " + FilesActivity.size(meta(f)[0]) + " · " + FilesActivity.catOf(f));
-        String w = why.get(f); File other = twin.get(f); boolean alone = "Copia repetida".equals(w) && other != null && !other.exists(); // its original was thrown away: no longer a spare
+        String w = why.get(f); File other = twin.get(f); boolean alone = "Copia repetida".equals(w) && other != null && (gone.contains(other) || !other.exists()); // its original was thrown away: no longer a spare
         hint.setText(alone ? "Ojo: la otra copia ya no está" : w != null ? "✨ " + w : FilesActivity.type(f.getName())); hint.setTextColor(w != null && !alone ? RED : FG); hint.setBackground(round(w != null && !alone ? RED2 : 0xffe9e8f2, 99));
         card.fill(f); File after = idx + 1 < items.size() ? items.get(idx + 1) : null; back.setVisibility(View.INVISIBLE); back.fill(after); look(f); if (after != null) look(after);
     }
@@ -104,8 +105,8 @@ public class FileReviewActivity extends Ui {
     private void act(int a) {
         if (idx >= items.size() || flying) return; File f = items.get(idx); stopPlay(); flying = true;
         if (a == 1) kept(this).edit().putBoolean(key(f, meta(f)[0]), true).apply();
-        if (a == -1) { long z = meta(f)[0]; binned++; freed += z; free(z);
-            disk.execute(() -> { boolean ok = !Bin.putFiles(this, Collections.singletonList(f)).isEmpty(); if (!ok) runOnUiThread(() -> { binned--; freed -= z; free(-z); undo.removeIf(u -> u[0] == f); paintCount(); Toast.makeText(this, "No se pudo mover «" + f.getName() + "»", Toast.LENGTH_LONG).show(); }); }); }
+        if (a == -1) { long z = meta(f)[0]; binned++; freed += z; free(z); gone.add(f);
+            disk.execute(() -> { boolean ok = !Bin.putFiles(this, Collections.singletonList(f)).isEmpty(); if (!ok) runOnUiThread(() -> { gone.remove(f); binned--; freed -= z; free(-z); undo.removeIf(u -> u[0] == f); paintCount(); Toast.makeText(this, "No se pudo mover «" + f.getName() + "»", Toast.LENGTH_LONG).show(); }); }); }
         undo.push(new Object[]{f, a, meta(f)[0]}); peek(1);
         card.animate().setInterpolator(null).translationX(a == 0 ? 0 : a * card.getWidth()).translationY(a == 0 ? -card.getHeight() : 0).alpha(0f).setDuration(160).withEndAction(() -> { rest(); idx++; show(); }).start();
     }
@@ -116,7 +117,7 @@ public class FileReviewActivity extends Ui {
         if (flying) return; Object[] u = undo.poll(); if (u == null) return; File f = (File) u[0]; int a = (int) u[1]; long z = (long) u[2]; stopPlay();
         if (a == 1) kept(this).edit().remove(key(f, z)).apply();
         if (a != -1) { idx = Math.max(0, items.indexOf(f)); show(); return; }
-        binned--; freed -= z; free(-z); idx = Math.max(0, items.indexOf(f)); show(); // the card comes back at once, the file right behind it
+        gone.remove(f); binned--; freed -= z; free(-z); idx = Math.max(0, items.indexOf(f)); show(); // the card comes back at once, the file right behind it
         disk.execute(() -> { if (!Bin.back(this, f)) runOnUiThread(() -> { items.remove(f); show(); Toast.makeText(this, "No se pudo devolver: búscalo en Papelera", Toast.LENGTH_LONG).show(); }); });
     }
     private void peek(float k) { if (back.file == null) return; back.animate().cancel(); back.setVisibility(View.VISIBLE); float s = 0.92f + 0.08f * Math.min(1, k); back.setScaleX(s); back.setScaleY(s); }
