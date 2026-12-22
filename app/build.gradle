@@ -2,7 +2,7 @@ plugins { id 'com.android.application' }
 android {
     namespace 'com.lumacontrol.android'
     compileSdk 34
-    defaultConfig { applicationId 'com.lumacontrol.android'; minSdk 26; targetSdk 34; versionCode 3; versionName '1.2' }
+    defaultConfig { applicationId 'com.lumacontrol.android'; minSdk 26; targetSdk 34; versionCode 4; versionName '1.3' }
     signingConfigs {
         luma {
             // Fixed key from GitHub secrets (see workflow); falls back to the default debug key locally.
