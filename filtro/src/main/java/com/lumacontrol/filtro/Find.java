@@ -81,7 +81,7 @@ class Find {
             float[] v = imageQuery(c, sq), vt = vec(c, sq);
             v = refine(c, v, pos, neg);
             sem = Meaning.scores(c, l, v); r.meaning = true;
-            synchronized (Find.class) { if (generic == null) generic = Meaning.text(c, "una foto cualquiera"); if (genericT == null) genericT = Meaning.text(c, "un texto cualquiera"); }
+            synchronized (Find.class) { if (generic == null) generic = Meaning.phrase(c, "una foto cualquiera"); if (genericT == null) genericT = Meaning.phrase(c, "un texto cualquiera"); }
             base = Meaning.scores(c, l, generic);
             tsem = Meaning.textScores(c, l, vt); tbase = Meaning.textScores(c, l, genericT);
         } catch (Throwable e) { Meaning.error = String.valueOf(e.getMessage()); }

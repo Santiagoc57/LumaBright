@@ -38,10 +38,10 @@ class Auto {
     static void compute(Context c, List<Media.Item> l) {
         Map<String, Set<String>> m = new HashMap<>();
         if (Find.smart(c)) try {
-            float[] gen = Meaning.text(c, "una foto cualquiera");
-            m.put(Jobs.F_CHAIN, near(c, l, Meaning.text(c, "imagen de saludo de buenos días con flores, frase de bendición o mensaje religioso con letras decoradas"), gen, 2.6f, 0.05f));
-            m.put(Jobs.F_DESIGN, near(c, l, Meaning.text(c, "captura de pantalla de una página web, una app o un diseño de interfaz, tipografía, logo o afiche de diseño gráfico"), gen, 2.2f, 0.03f));
-            m.put(Jobs.F_PRIVATE, near(c, l, Meaning.text(c, "foto íntima de una persona desnuda o en ropa interior"), gen, 3.0f, 0.06f));
+            float[] gen = Meaning.phrase(c, "una foto cualquiera");
+            m.put(Jobs.F_CHAIN, near(c, l, Meaning.phrase(c, "imagen de saludo de buenos días con flores, frase de bendición o mensaje religioso con letras decoradas"), gen, 2.6f, 0.05f));
+            m.put(Jobs.F_DESIGN, near(c, l, Meaning.phrase(c, "captura de pantalla de una página web, una app o un diseño de interfaz, tipografía, logo o afiche de diseño gráfico"), gen, 2.2f, 0.03f));
+            m.put(Jobs.F_PRIVATE, near(c, l, Meaning.phrase(c, "foto íntima de una persona desnuda o en ropa interior"), gen, 3.0f, 0.06f));
         } catch (Throwable ignored) {}
         Set<String> burst = new HashSet<>();
         try { for (List<Media.Item> g : Similar.groups(c, l, null)) { Media.Item best = best(c, g); for (Media.Item it : g) if (it != best) burst.add(it.key()); } } catch (Throwable ignored) {}

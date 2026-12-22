@@ -36,7 +36,7 @@ public class Cams {
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences(PREF, Context.MODE_PRIVATE); }
 
-    private static List<Cam> cache;
+    private static volatile List<Cam> cache;
     static synchronized List<Cam> all(Context c) {
         if (cache != null) return cache;
         List<Cam> out = new ArrayList<>();
@@ -73,6 +73,8 @@ public class Cams {
         return out;
     }
     static synchronized void invalidate() { cache = null; }
+    /** Already read from disk? Reading the official lists takes a moment, so the screen doesn't wait for it. */
+    static boolean loaded() { return cache != null; }
 
     static List<Cam> parse(String kml) {
         List<Cam> out = new ArrayList<>();

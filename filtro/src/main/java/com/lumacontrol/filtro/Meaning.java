@@ -111,16 +111,43 @@ class Meaning {
             downloading = false;
         }).start();
     }
-    private static synchronized EmbeddingEngine engine(Context c) {
+    /** Only while holding RUN. */
+    private static EmbeddingEngine engine(Context c) {
         if (engine != null) return engine;
         EmbeddingEngine e = new EmbeddingEngine(new EmbeddingEngineConfig(model(c).getPath(), new Backend.CPU(threads(), null), new Backend.CPU(threads(), null), null, c.getCacheDir().getPath(), null, null, TOKENS, null));
         e.initialize(); return engine = e;
     }
     private static final Object RUN = new Object();
     private static float[] run(Context c, List<InputData> in, int tokens) {
-        EmbeddingEngine e = engine(c);
-        synchronized (RUN) { return e.computeEmbedding(in, new EmbeddingOptions(true, null, DIM, tokens)).getEmbedding(); }
+        synchronized (RUN) {
+            float[] v = engine(c).computeEmbedding(in, new EmbeddingOptions(true, null, DIM, tokens)).getEmbedding();
+            lastRun = android.os.SystemClock.elapsedRealtime(); if (!closer) { closer = true; new Thread(Meaning::closeIdle).start(); }
+            return v;
+        }
     }
+    private static long lastRun; private static boolean closer; // guarded by RUN
+    /** The model takes about 500 MB: a minute after the last use it leaves the memory, and comes back by itself when needed. */
+    private static void closeIdle() {
+        while (true) {
+            android.os.SystemClock.sleep(10_000);
+            synchronized (RUN) {
+                if (android.os.SystemClock.elapsedRealtime() - lastRun < 60_000) continue;
+                try { if (engine != null) engine.close(); } catch (Throwable ignored) {}
+                engine = null; closer = false; return;
+            }
+        }
+    }
+    // Phrases the app itself always asks for (labels, findings): kept on disk, so opening the app doesn't load the model.
+    private static Map<String, float[]> phrases;
+    private static File phraseFile(Context c) { return new File(c.getFilesDir(), "phrases-" + SIZE + ".bin"); }
+    static synchronized float[] phrase(Context c, String q) {
+        if (phrases == null) { phrases = new HashMap<>(); read(phraseFile(c), phrases); }
+        float[] v = phrases.get(q);
+        if (v == null) { v = text(c, q); keepPhrase(c, q, v); }
+        return v;
+    }
+    static synchronized void keepPhrase(Context c, String q, float[] v) { if (phrases != null) phrases.put(q, v); try { append(phraseFile(c), q, v); } catch (IOException ignored) {} }
+    static synchronized void dropPhrases() { phrases = null; }
     private static float[] run(Context c, List<InputData> in) { return run(c, in, TOKENS); }
     static float[] text(Context c, String q) { return run(c, Collections.singletonList(new InputData.Text("task: search result | query: " + q))); }
     static float[] image(Context c, Media.Item it) { return image(c, it, TOKENS); }
@@ -191,12 +218,12 @@ class Meaning {
         for (String w : Crit.words(c, "keepWords")) k.add(new String[]{w, w});
         for (String w : Crit.words(c, "junkWords")) t.add(new String[]{w, w});
         float[][] a = new float[k.size()][], b = new float[t.size()][]; String[] na = new String[k.size()], nb = new String[t.size()];
-        for (int i = 0; i < a.length; i++) { a[i] = text(c, k.get(i)[0]); na[i] = k.get(i)[1]; }
-        for (int i = 0; i < b.length; i++) { b[i] = text(c, t.get(i)[0]); nb[i] = t.get(i)[1]; }
+        for (int i = 0; i < a.length; i++) { a[i] = phrase(c, k.get(i)[0]); na[i] = k.get(i)[1]; }
+        for (int i = 0; i < b.length; i++) { b[i] = phrase(c, t.get(i)[0]); nb[i] = t.get(i)[1]; }
         nk = na; nt = nb; lt = b; lk = a;
     }
     static void resetLabels() { lk = null; }
-    /** Loads the model in the background so zero-shot is ready (only if photos were already read). */
+    /** Gets the labels ready in the background (only if photos were already read); the model is loaded just for the ones not on disk yet. */
     static void warm(Context ctx) {
         Context c = ctx.getApplicationContext();
         if (lk != null || !ready(c)) return;
@@ -252,10 +279,13 @@ class Meaning {
         if (loaded) return; loaded = true;
         for (Object[] f : new Object[][]{{file(c), vecs}, {tfile(c), tvecs}}) {
             @SuppressWarnings("unchecked") Map<String, float[]> m = (Map<String, float[]>) f[1];
-            try (DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream((File) f[0])))) {
-                while (true) { String k = in.readUTF(); float[] v = new float[DIM]; for (int i = 0; i < DIM; i++) v[i] = in.readFloat(); m.put(k, v); }
-            } catch (IOException ignored) {} // EOF (or a half-written last record)
+            read((File) f[0], m);
         }
+    }
+    private static void read(File f, Map<String, float[]> m) {
+        try (DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream(f)))) {
+            while (true) { String k = in.readUTF(); float[] v = new float[DIM]; for (int i = 0; i < DIM; i++) v[i] = in.readFloat(); m.put(k, v); }
+        } catch (IOException ignored) {} // EOF (or a half-written last record)
     }
     /** Items ordered by closeness to the query; only those reasonably close. */
     static List<Media.Item> rank(Context c, List<Media.Item> items, float[] q, int max) {

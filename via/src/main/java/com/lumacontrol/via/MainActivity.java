@@ -70,14 +70,15 @@ public class MainActivity extends Activity {
 
     private void build() {
         col.removeAllViews();
-        List<Cams.Cam> cams = Cams.all(this);
+        boolean ready = Cams.loaded(); List<Cams.Cam> cams = ready ? Cams.all(this) : new ArrayList<>();
+        if (!ready && !loading) { loading = true; new Thread(() -> { Cams.all(this); runOnUiThread(() -> { loading = false; if (!isDestroyed()) build(); }); }).start(); }
         int act = 0; for (Cams.Cam k : cams) if (k.active) act++;
         group = null; wasRunning = DriveService.running;
         if (DriveService.running) dashboard();
         TextView big = text(DriveService.running ? "Ajustes" : "Luma Vía", 34, FG, true);
         col.addView(big, lp(-1, -2, DriveService.running ? 28 : 90));
         long up = p().getLong("updated", 0);
-        col.addView(text(act + " cámaras activas · " + (cams.size() - act) + " inactivas" + (up > 0 ? "\nMedellín (SIMM) y área metropolitana (ANSV) · actualizada el " + new SimpleDateFormat("d MMM", new Locale("es")).format(new Date(up)) : "\nMedellín, Bello, Itagüí, Envigado, Sabaneta, Caldas, Oriente…"), 14, MUTED, false));
+        col.addView(text(!ready ? "Cargando las cámaras…\n " : act + " cámaras activas · " + (cams.size() - act) + " inactivas" + (up > 0 ? "\nMedellín (SIMM) y área metropolitana (ANSV) · actualizada el " + new SimpleDateFormat("d MMM", new Locale("es")).format(new Date(up)) : "\nMedellín, Bello, Itagüí, Envigado, Sabaneta, Caldas, Oriente…"), 14, MUTED, false));
 
         boolean on = DriveService.running;
         TextView go = text("Empezar a manejar", 18, BG, true);
@@ -153,15 +154,70 @@ public class MainActivity extends Activity {
         if (here == null) try { here = getSystemService(LocationManager.class).getLastKnownLocation(LocationManager.GPS_PROVIDER); } catch (SecurityException ignored) {}
         if (here == null) try { here = getSystemService(LocationManager.class).getLastKnownLocation(LocationManager.NETWORK_PROVIDER); } catch (SecurityException ignored) {}
         final Location me = here;
-        List<Cams.Cam> sorted = new ArrayList<>(cams);
-        if (me != null) sorted.sort(Comparator.comparingDouble(k -> dist(me, k)));
+        if (!ready) return;
+        List<Cams.Cam> sorted = byDistance(cams, me);
         section(me != null ? "Cámaras más cercanas" : "Cámaras", "📍", 0xffd4537e);
         group = null;
-        for (Cams.Cam k : sorted) camRow(k, me);
+        for (Cams.Cam k : sorted.subList(0, Math.min(NEAR, sorted.size()))) col.addView(camView(k, me, this::build), lp(-1, -2, 8));
+        if (sorted.size() > NEAR) {
+            TextView all = text("Ver las " + sorted.size() + " cámaras", 16, ACC, true); all.setGravity(Gravity.CENTER); all.setPadding(0, dp(16), 0, dp(16)); all.setBackground(round(CARD, 99));
+            all.setOnClickListener(v -> allCams(me)); col.addView(all, lp(-1, -2, 14));
+        }
+    }
+    /** Rows on the main screen; the whole list has its own screen, which only draws what is on sight. */
+    private static final int NEAR = 20;
+    private boolean loading;
+    private static List<Cams.Cam> byDistance(List<Cams.Cam> cams, Location me) {
+        List<Cams.Cam> l = new ArrayList<>(cams); if (me == null) return l;
+        Map<Cams.Cam, Float> d = new IdentityHashMap<>(); for (Cams.Cam k : l) d.put(k, dist(me, k));
+        l.sort(Comparator.comparing(d::get)); return l;
+    }
+    private static boolean matches(Cams.Cam k, String w) {
+        for (String x : new String[]{k.name, k.place, k.address, k.town, k.address == null ? null : Cams.speak(k.address)}) if (x != null && Cams.norm(x).contains(w)) return true;
+        return false;
+    }
+    /** Every camera, nearest first, with a search box. */
+    private void allCams(Location me) {
+        Dialog dg = new Dialog(this, android.R.style.Theme_DeviceDefault_NoActionBar);
+        LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(BG); root.setPadding(dp(18), dp(18), dp(18), 0);
+        LinearLayout hd = new LinearLayout(this); hd.setGravity(Gravity.CENTER_VERTICAL);
+        TextView back = text("←", 24, FG, true); back.setGravity(Gravity.CENTER); back.setBackground(round(CARD, 99)); back.setContentDescription("Volver"); back.setOnClickListener(v -> dg.dismiss());
+        hd.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        TextView t = text("Cámaras", 24, FG, true); t.setPadding(dp(14), 0, 0, 0); hd.addView(t); root.addView(hd);
+        EditText q = new EditText(this); q.setHint("Busca un lugar o una calle"); q.setHintTextColor(MUTED); q.setTextColor(FG); q.setTextSize(16); q.setSingleLine(true);
+        q.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH); q.setBackground(round(CARD, 99)); q.setPadding(dp(18), dp(13), dp(18), dp(13)); root.addView(q, lp(-1, -2, 14));
+        TextView none = text("No hay cámaras con ese nombre", 15, MUTED, false); none.setGravity(Gravity.CENTER); none.setPadding(0, dp(40), 0, 0); none.setVisibility(View.GONE); root.addView(none);
+        ListView lv = new ListView(this); lv.setDivider(null); lv.setSelector(android.R.color.transparent); lv.setVerticalScrollBarEnabled(false); lv.setClipToPadding(false); lv.setPadding(0, 0, 0, dp(30));
+        root.addView(lv, lp(-1, 0, 6)); ((LinearLayout.LayoutParams) lv.getLayoutParams()).weight = 1;
+        List<Cams.Cam> shown = new ArrayList<>();
+        BaseAdapter[] ad = new BaseAdapter[1];
+        Runnable fill = () -> {
+            String w = Cams.norm(q.getText().toString()); shown.clear();
+            for (Cams.Cam k : byDistance(Cams.all(this), me)) if (w.isEmpty() || matches(k, w)) shown.add(k);
+            none.setVisibility(shown.isEmpty() ? View.VISIBLE : View.GONE); ad[0].notifyDataSetChanged();
+        };
+        ad[0] = new BaseAdapter() {
+            @Override public int getCount() { return shown.size(); }
+            @Override public Object getItem(int i) { return shown.get(i); }
+            @Override public long getItemId(int i) { return i; }
+            @Override public View getView(int i, View old, ViewGroup pa) {
+                FrameLayout f = old instanceof FrameLayout ? (FrameLayout) old : new FrameLayout(MainActivity.this);
+                f.removeAllViews(); f.setPadding(0, dp(8), 0, 0); f.addView(camView(shown.get(i), me, fill)); return f;
+            }
+        };
+        lv.setAdapter(ad[0]); fill.run();
+        q.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void afterTextChanged(android.text.Editable s) { fill.run(); lv.setSelection(0); }
+        });
+        dg.setContentView(root); dg.setOnDismissListener(x -> { if (!isDestroyed()) build(); });
+        Window w = dg.getWindow(); w.setLayout(-1, -1); w.setStatusBarColor(BG); w.setNavigationBarColor(BG); w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        dg.show();
     }
 
     private final Set<String> openCams = new HashSet<>();
-    private void camRow(Cams.Cam k, Location me) {
+    private View camView(Cams.Cam k, Location me, Runnable redraw) {
         LinearLayout r = new LinearLayout(this); r.setGravity(Gravity.CENTER_VERTICAL); r.setPadding(dp(14), dp(12), dp(14), dp(12));
         r.setBackground(null);
         TextView badge = text(k.kind.equals("radar") ? "km/h" : "📷", 12, k.active ? BG : MUTED, true);
@@ -192,13 +248,13 @@ public class MainActivity extends Activity {
             });
             box.addView(go);
         }
-        r.setOnClickListener(v -> { if (!openCams.remove(k.id)) openCams.add(k.id); build(); });
+        r.setOnClickListener(v -> { if (!openCams.remove(k.id)) openCams.add(k.id); redraw.run(); });
         r.setOnLongClickListener(v -> {
             new AlertDialog.Builder(this).setTitle(k.place).setMessage(k.mine ? "¿Borrar esta cámara que agregaste?" : "¿Quitar esta cámara de tus avisos? (ya no existe, está mal ubicada…)")
-                .setPositiveButton("Quitar", (d, w) -> { Cams.remove(this, k); build(); }).setNegativeButton("Cancelar", null).show();
+                .setPositiveButton("Quitar", (d, w) -> { Cams.remove(this, k); redraw.run(); }).setNegativeButton("Cancelar", null).show();
             return true;
         });
-        col.addView(box, lp(-1, -2, 8));
+        return box;
     }
     private static float dist(Location me, Cams.Cam k) { float[] r = new float[1]; Location.distanceBetween(me.getLatitude(), me.getLongitude(), k.lat, k.lon, r); return r[0]; }
     private static String dirName(float h) { String[] n = {"hacia el norte", "hacia el oriente", "hacia el sur", "hacia el occidente"}; return n[Math.round(h / 90f) % 4]; }

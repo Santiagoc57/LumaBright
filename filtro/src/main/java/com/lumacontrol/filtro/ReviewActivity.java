@@ -16,7 +16,8 @@ public class ReviewActivity extends Ui {
     private final List<Media.Item> toTrash = new ArrayList<>();
     private final Deque<Object[]> undo = new ArrayDeque<>(); // {item, action}
     private final Set<String> hashes = new HashSet<>();
-    private ImageView img; private TextView counter, hint, info, play, from; private FrameLayout stage;
+    private ImageView img, back; private Bitmap nextShot; private String nextKey; // the following photo waits behind the card
+    private TextView counter, hint, info, play, from; private FrameLayout stage;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -27,8 +28,9 @@ public class ReviewActivity extends Ui {
         info = text("", 13, MUTED, false); top.addView(info, lp(-2, -2, 6));
         root.addView(top);
         stage = new FrameLayout(this); stage.setClipChildren(false); stage.setClipToPadding(false);
+        back = new ImageView(this); back.setScaleType(ImageView.ScaleType.FIT_CENTER); back.setBackground(round(0xff000000, 32)); back.setClipToOutline(true); back.setVisibility(View.INVISIBLE);
         img = new ImageView(this); img.setScaleType(ImageView.ScaleType.FIT_CENTER); img.setBackground(round(0xff000000, 32)); img.setClipToOutline(true); img.setElevation(dp(10));
-        FrameLayout.LayoutParams il = new FrameLayout.LayoutParams(-1, -1); il.setMargins(dp(18), dp(10), dp(18), dp(14)); stage.addView(img, il);
+        FrameLayout.LayoutParams il = new FrameLayout.LayoutParams(-1, -1); il.setMargins(dp(18), dp(10), dp(18), dp(14)); stage.addView(back, new FrameLayout.LayoutParams(il)); stage.addView(img, il);
         play = text("▶", 54, 0xffffffff, true); play.setElevation(dp(12)); play.setGravity(Gravity.CENTER); play.setVisibility(View.GONE);
         stage.addView(play, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         FrameLayout.LayoutParams shl = new FrameLayout.LayoutParams(dp(46), dp(46), Gravity.BOTTOM | Gravity.END); shl.rightMargin = dp(30); shl.bottomMargin = dp(26);
@@ -102,14 +104,22 @@ public class ReviewActivity extends Ui {
         from.setText(known ? "💬  De " + it.chat : "💬  Remitente desconocido · exporta el chat para saberlo");
         from.setTextColor(known ? FG : MUTED); from.setTextSize(known ? 15 : 12.5f);
         hint.setText("✨ Analizando…"); hint.setTextColor(ACC); hint.setBackground(round(ACC2, 99));
-        img.setImageBitmap(null);
         final int my = idx;
+        Bitmap ready = it.key().equals(nextKey) ? nextShot : null;
+        img.setImageBitmap(ready); back.setVisibility(View.INVISIBLE); back.setImageBitmap(null); nextShot = null; nextKey = null;
+        Media.Item after = my + 1 < items.size() ? items.get(my + 1) : null;
         new Thread(() -> {
-            Bitmap b = Media.thumb(this, it, 1440);
-            runOnUiThread(() -> { if (my == idx && b != null) img.setImageBitmap(b); });
+            if (ready == null) { Bitmap b = Media.thumb(this, it, 1440); runOnUiThread(() -> { if (my == idx && b != null) img.setImageBitmap(b); }); }
+            Bitmap n = after == null || my != idx ? null : Media.thumb(this, after, 1440);
+            if (n != null) runOnUiThread(() -> { if (my == idx) { nextShot = n; nextKey = after.key(); back.setImageBitmap(n); } });
             Ai.Verdict v = Ai.judge(this, it, hashes);
             runOnUiThread(() -> { if (my == idx) verdict(v, false); });
         }).start();
+    }
+    /** The next photo comes forward as the card leaves: 0 = at rest, 1 = gone. */
+    private void peek(float k) {
+        if (nextShot == null) return;
+        back.animate().cancel(); back.setVisibility(View.VISIBLE); float s = 0.92f + 0.08f * Math.min(1, k); back.setScaleX(s); back.setScaleY(s);
     }
     private void verdict(Ai.Verdict v, boolean asking) {
         hint.setText((v.kind == Ai.KEEP ? "✨ Guardar · " : v.kind == Ai.TRASH ? "✨ Basura · " : "✨ Tú decides · ") + v.why + (asking ? "  · ☁️ consultando…" : ""));
@@ -137,8 +147,9 @@ public class ReviewActivity extends Ui {
             Media.markDone(this, Collections.singletonList(it), true);
         } else if (a == -1) toTrash.add(it);
         undo.push(new Object[]{it, a});
+        if (nextShot != null) { if (back.getVisibility() != View.VISIBLE) peek(0); back.animate().scaleX(1f).scaleY(1f).setDuration(160).start(); }
         img.animate().translationX(a == 0 ? 0 : a * img.getWidth()).translationY(a == 0 ? -img.getHeight() : 0).alpha(0f).setDuration(160).withEndAction(() -> {
-            img.setTranslationX(0); img.setTranslationY(0); img.setRotation(0); img.setAlpha(1f);
+            img.setTranslationX(0); img.setTranslationY(0); img.setRotation(0); img.setAlpha(1f); back.setVisibility(View.INVISIBLE);
             idx++;
             if (toTrash.size() >= 40) finishBatch(false); else show();
         }).start();
@@ -168,7 +179,7 @@ public class ReviewActivity extends Ui {
                     case MotionEvent.ACTION_MOVE: {
                         float dx = e.getRawX() - sx, dy = e.getRawY() - sy;
                         if (Math.abs(dx) > dp(8) || Math.abs(dy) > dp(8)) moved = true;
-                        img.setTranslationX(dx); img.setTranslationY(Math.min(0, dy)); img.setRotation(dx / 40f);
+                        img.setTranslationX(dx); img.setTranslationY(Math.min(0, dy)); img.setRotation(dx / 40f); if (moved) peek(Math.max(Math.abs(dx), -dy) / v.getWidth());
                         stage.setBackgroundColor(dx > dp(60) ? 0x3317a663 : dx < -dp(60) ? 0x33e5484d : dy < -dp(80) ? 0x335b4cf0 : 0);
                         return true;
                     }
@@ -176,7 +187,7 @@ public class ReviewActivity extends Ui {
                         float dx = e.getRawX() - sx, dy = e.getRawY() - sy; stage.setBackgroundColor(0);
                         float w = v.getWidth() * 0.28f;
                         if (dx > w) act(1); else if (dx < -w) act(-1); else if (dy < -v.getHeight() * 0.2f) act(0);
-                        else { img.animate().translationX(0).translationY(0).rotation(0).setDuration(150).start(); if (!moved) openItem(); }
+                        else { img.animate().translationX(0).translationY(0).rotation(0).setDuration(150).start(); if (!moved) openItem(); else back.animate().scaleX(0.92f).scaleY(0.92f).setDuration(150).start(); }
                         return true;
                     }
                 }

@@ -103,6 +103,11 @@ public class SkyView extends View {
             }
             default: anim = false;
         }
-        if (anim && isShown()) postInvalidateOnAnimation();
+        if (!anim || !isShown()) return;
+        // rain, snow and lightning move fast; stars, clouds and the sun's glow look the same at 25 frames a second and spare the battery
+        if (kind == RAIN || kind == STORM || kind == SNOW) postInvalidateOnAnimation();
+        else { removeCallbacks(again); postDelayed(again, 40); }
     }
+    private final Runnable again = this::invalidate;
+    @Override protected void onDetachedFromWindow() { removeCallbacks(again); super.onDetachedFromWindow(); }
 }
