@@ -26,7 +26,9 @@ public class WelcomeActivity extends Welcome {
 
     View hello() {
         next("Empezar", true, () -> show(LIGHT));
-        return cover("Luma Control", new String[][]{{"☀️", "El brillo sigue la luz que te rodea"}, {"🎛️", "Tu propio panel de notificaciones y botones"}, {"🎧", "Audífonos más suaves o más fuertes"}}, "Son 2 pasos. Funciona sin cuenta.");
+        LinearLayout in = (LinearLayout) cover("Luma Control", new String[][]{{"☀️", "El brillo sigue la luz que te rodea"}, {"🎛️", "Tu propio panel de notificaciones y botones"}, {"🎧", "Audífonos más suaves o más fuertes"}}, "Son 2 pasos. Funciona sin cuenta.");
+        if (firstTime()) link(in, "¿La usabas en otro teléfono? Recupera tu copia", () -> startActivity(new android.content.Intent(this, HelpActivity.class).putExtra("copy", Help.OPEN)));
+        return in;
     }
 
     View light() {

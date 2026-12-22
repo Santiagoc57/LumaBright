@@ -25,4 +25,27 @@ public class HelpActivity extends Help {
 
     @Override String wipe() { return "Se borran tus opciones, el diseño del panel y el historial de notificaciones. El brillo vuelve a como lo tenía Android."; }
     @Override void leaving() { BrightnessService.setEnabled(this, false); }
+
+    // ---------- backup ----------
+    /** Of this phone or this moment: the brightness it had, bank mode, screenshots, what was playing, and the alarm that now lives in Luma Clima. */
+    static final java.util.Set<String> NOT = new java.util.HashSet<>(java.util.Arrays.asList("enabled", "lastCheck", "unseenKeys", "nightDone", "nightAutoOn", "dimOn", "bankMode", "bankUntil", "shotsKept", "shotsClearedAt", "widgetHidden", "lastYt", "lastYtPkg"));
+    static boolean travels(String k) { return !NOT.contains(k) && !k.startsWith("previous") && !k.startsWith("prof") && !k.startsWith("alarm"); }
+    @Override android.content.SharedPreferences data() { return getSharedPreferences(BrightnessService.PREF, MODE_PRIVATE); }
+    @Override String id() { return "control"; }
+    @Override boolean keeps(String k) { return travels(k); }
+    @Override String saves() { return "Guarda el brillo que aprendió, el diseño del panel, tus notas y tus opciones. No guarda el historial de notificaciones."; }
+    @Override String inside(java.util.Map<String, ?> m) {
+        java.util.List<String> l = new java.util.ArrayList<>();
+        Object t = m.get("tiles");
+        if (t instanceof String) Copia.say(l, ((String) t).split(",").length, "botón del panel", "botones del panel");
+        Copia.say(l, Copia.count(m.get("notes")), "nota", "notas");
+        return Copia.join(l);
+    }
+    @Override String restored() {
+        PanelService s = PanelService.instance;
+        if (s != null) { s.refreshEdge(); PanelService.changed(); PanelService.islandChanged(); Extras.stop(); Extras.start(s); }
+        LumaWidget.update(this);
+        return "";
+    }
+    @Override Class<?> home() { return MainActivity.class; }
 }

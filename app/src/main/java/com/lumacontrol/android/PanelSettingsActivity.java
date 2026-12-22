@@ -26,7 +26,6 @@ import java.util.function.Consumer;
  */
 public class PanelSettingsActivity extends Activity {
     private static final int BG = 0xff0f141a, ROW = 0xff19222c, FG = 0xfff1f5f6, MUTED = 0xff9fb0bd;
-    private static final int REQ_EXPORT = 31, REQ_IMPORT = 32;
     private SharedPreferences p;
     private LinearLayout list;
     private EditText search;
@@ -177,12 +176,10 @@ public class PanelSettingsActivity extends Activity {
         act(pr, "Restaurar notificaciones ocultas", "Las que ocultaste con «Ocultar esta notificación»", () -> { p.edit().remove("hiddenNotifs").apply(); changed(); PanelService.islandChanged(); toast("Restauradas"); });
         act(pr, "Reactivar chats silenciados", null, () -> { p.edit().remove("mutedConvos").apply(); changed(); toast("Chats reactivados"); });
 
-        Cat b = cat("Copia y permisos", "Exportar, importar y qué permisos faltan", R.drawable.qs_cloud);
-        sec = "Copia de ajustes";
-        act(b, "Exportar ajustes", "Guarda todo en un archivo .json", () -> startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
-            .addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE, "luma-ajustes.json"), REQ_EXPORT));
-        act(b, "Importar ajustes", "Restaura desde un archivo", () -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
-            .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQ_IMPORT));
+        Cat b = cat("Copia y permisos", "Hacer copia, recuperarla y qué permisos faltan", R.drawable.qs_cloud);
+        sec = "Copia de seguridad";
+        act(b, "Hacer copia", "Guarda tus ajustes y notas en un archivo", () -> startActivity(new Intent(this, HelpActivity.class).putExtra("copy", Help.SAVE)));
+        act(b, "Recuperar una copia", "También las que exportaste antes", () -> startActivity(new Intent(this, HelpActivity.class).putExtra("copy", Help.OPEN)));
         sec = "Permisos";
         perm(b, "Accesibilidad (Luma Panel)", "Para el panel y los widgets emergentes", false, () -> PanelService.instance != null,
             () -> startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)));
@@ -551,56 +548,5 @@ public class PanelSettingsActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission("android.permission.BLUETOOTH_CONNECT") != PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{"android.permission.BLUETOOTH_CONNECT"}, 9);
         else toast("Permiso ya concedido");
-    }
-
-    @Override protected void onActivityResult(int req, int res, Intent data) {
-        super.onActivityResult(req, res, data);
-        if (res != RESULT_OK || data == null || data.getData() == null) return;
-        try {
-            if (req == REQ_EXPORT) {
-                org.json.JSONObject o = new org.json.JSONObject();
-                for (Map.Entry<String, ?> e : p.getAll().entrySet()) {
-                    Object v = e.getValue();
-                    if (e.getKey().equals("lastCheck") || e.getKey().startsWith("previous") || e.getKey().startsWith("prof") || e.getKey().equals("unseenKeys")) continue;
-                    org.json.JSONObject t = new org.json.JSONObject();
-                    if (v instanceof Boolean) t.put("b", v);
-                    else if (v instanceof Integer) t.put("i", v);
-                    else if (v instanceof Long) t.put("l", v);
-                    else if (v instanceof Float) t.put("f", ((Float) v).doubleValue());
-                    else if (v instanceof String) t.put("s", v);
-                    else if (v instanceof Set) { org.json.JSONArray a = new org.json.JSONArray(); for (Object x : (Set<?>) v) a.put(String.valueOf(x)); t.put("set", a); }
-                    else continue;
-                    o.put(e.getKey(), t);
-                }
-                org.json.JSONObject root = new org.json.JSONObject().put("luma", 1).put("prefs", o);
-                try (java.io.OutputStream out = getContentResolver().openOutputStream(data.getData(), "wt")) { out.write(root.toString(2).getBytes("UTF-8")); }
-                toast("Ajustes exportados");
-            } else if (req == REQ_IMPORT) {
-                java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
-                try (java.io.InputStream in = getContentResolver().openInputStream(data.getData())) {
-                    byte[] b = new byte[8192]; int n; long total = 0;
-                    while ((n = in.read(b)) > 0) { buf.write(b, 0, n); total += n; if (total > 512 * 1024) throw new java.io.IOException("too big"); }
-                }
-                org.json.JSONObject root = new org.json.JSONObject(buf.toString("UTF-8"));
-                if (root.optInt("luma") != 1) throw new org.json.JSONException("not luma");
-                org.json.JSONObject o = root.getJSONObject("prefs");
-                SharedPreferences.Editor ed = p.edit();
-                for (Iterator<String> it = o.keys(); it.hasNext(); ) {
-                    String k = it.next(); org.json.JSONObject t = o.getJSONObject(k);
-                    if (t.has("b")) ed.putBoolean(k, t.getBoolean("b"));
-                    else if (t.has("i")) ed.putInt(k, t.getInt("i"));
-                    else if (t.has("l")) ed.putLong(k, t.getLong("l"));
-                    else if (t.has("f")) ed.putFloat(k, (float) t.getDouble("f"));
-                    else if (t.has("s")) ed.putString(k, t.getString("s"));
-                    else if (t.has("set")) { Set<String> set = new HashSet<>(); org.json.JSONArray a = t.getJSONArray("set"); for (int i = 0; i < a.length(); i++) set.add(a.getString(i)); ed.putStringSet(k, set); }
-                }
-                ed.apply();
-                edgeChanged(); changed();
-                toast("Ajustes importados");
-                render();
-            }
-        } catch (Exception e) {
-            Toast.makeText(this, req == REQ_IMPORT ? "Ese archivo no es una copia de Luma" : "No se pudo exportar", Toast.LENGTH_LONG).show();
-        }
     }
 }

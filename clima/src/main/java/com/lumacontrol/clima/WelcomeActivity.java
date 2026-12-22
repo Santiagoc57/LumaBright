@@ -31,7 +31,9 @@ public class WelcomeActivity extends Welcome {
 
     View hello() {
         next("Empezar", true, () -> show(PLACE));
-        return cover("Luma Clima", new String[][]{{"☔", "Te avisa antes de que llueva donde estás"}, {"📡", "Radar para ver la lluvia venir"}, {"⏰", "Un despertador que te cuenta el día"}}, "Son 2 pasos. Funciona sin cuenta.");
+        LinearLayout in = (LinearLayout) cover("Luma Clima", new String[][]{{"☔", "Te avisa antes de que llueva donde estás"}, {"📡", "Radar para ver la lluvia venir"}, {"⏰", "Un despertador que te cuenta el día"}}, "Son 2 pasos. Funciona sin cuenta.");
+        if (firstTime()) link(in, "¿La usabas en otro teléfono? Recupera tu copia", () -> startActivity(new android.content.Intent(this, HelpActivity.class).putExtra("copy", Help.OPEN)));
+        return in;
     }
 
     // ---------- where ----------

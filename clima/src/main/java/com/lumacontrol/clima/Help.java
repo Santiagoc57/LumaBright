@@ -3,6 +3,7 @@ package com.lumacontrol.clima;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -43,6 +44,13 @@ public abstract class Help extends Activity {
         col.setPadding(dp(16), dp(16), dp(16), dp(40));
         sv.addView(col);
         setContentView(sv);
+        build();
+        if (b == null) { int go = getIntent().getIntExtra("copy", 0); if (go == SAVE) save(); else if (go == OPEN) open(); }
+    }
+
+    void build() {
+        boolean l = light();
+        col.removeAllViews();
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
         ImageView back = new ImageView(this);
@@ -58,6 +66,7 @@ public abstract class Help extends Activity {
         col.addView(top);
 
         tips("Cómo se usa", how());
+        backup();
         LinearLayout c = section("Compartir y ayuda");
         row(c, "Invitar a alguien", "Mándale la app", this::invite);
         row(c, "Ver la bienvenida otra vez", "Permisos y tu pase", () -> startActivity(new Intent(this, WelcomeActivity.class)));
@@ -70,6 +79,96 @@ public abstract class Help extends Activity {
         v.setGravity(Gravity.CENTER);
         v.setPadding(dp(12), dp(28), dp(12), 0);
         col.addView(v);
+    }
+
+    // ---------- backup ----------
+    static final int SAVE = 41, OPEN = 42;
+    /** Where the app keeps its things. */
+    abstract SharedPreferences data();
+    /** The name inside the file: never change it, old copies carry it. */
+    abstract String id();
+    /** What travels to another phone; downloads, clocks and things of this moment don't. */
+    abstract boolean keeps(String key);
+    abstract String saves();
+    /** What there is in it, to recognize it: «40 viajes y 2 cámaras tuyas». */
+    abstract String inside(java.util.Map<String, ?> m);
+    /** What this phone already had and what comes: normally what comes. */
+    Object merge(String key, Object now, Object then) { return then; }
+    /** Why it can't be done right now, or null. */
+    String busy() { return null; }
+    /** Puts to work what has just arrived. Returns something to tell, or "". */
+    abstract String restored();
+    abstract Class<?> home();
+
+    void backup() {
+        LinearLayout c = section("Copia de seguridad");
+        long t = Welcome.once(this).getLong("copied", 0);
+        row(c, "Hacer copia", t == 0 ? "Todavía no tienes ninguna" : "Última: " + day(t), this::save);
+        row(c, "Recuperar una copia", "En este teléfono o en uno nuevo", this::open);
+        TextView w = text(saves() + "\nGuárdala fuera de este teléfono, por ejemplo en Drive. El archivo no lleva contraseña.", 14, dim);
+        w.setPadding(0, dp(6), 0, dp(10));
+        c.addView(w);
+    }
+    static String day(long t) { return new java.text.SimpleDateFormat("d 'de' MMMM yyyy", new java.util.Locale("es")).format(new java.util.Date(t)); }
+    void save() { pick(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").putExtra(Intent.EXTRA_TITLE, java.text.Normalizer.normalize(name(), java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "").replace(' ', '-') + "-" + java.time.LocalDate.now() + ".json"), SAVE); }
+    void open() { String no = busy(); if (no != null) { tell("Ahora no", no, null); return; } pick(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"), OPEN); }
+    private void pick(Intent i, int code) { try { startActivityForResult(i.addCategory(Intent.CATEGORY_OPENABLE), code); } catch (Exception e) { Toast.makeText(this, "Tu teléfono no tiene una app de archivos", Toast.LENGTH_LONG).show(); } }
+    void tell(String title, String what, Runnable then) { if (!isDestroyed()) dialog(title).setMessage(what).setCancelable(then == null).setPositiveButton("Entendido", (d, w) -> { if (then != null) then.run(); }).show(); }
+
+    @Override protected void onActivityResult(int req, int res, Intent d) {
+        super.onActivityResult(req, res, d);
+        if (res != RESULT_OK || d == null || d.getData() == null) return;
+        Uri u = d.getData();
+        if (req == SAVE) new Thread(() -> write(u)).start(); else if (req == OPEN) new Thread(() -> read(u)).start();
+    }
+    private String text(Uri u) throws java.io.IOException {
+        try (java.io.InputStream in = getContentResolver().openInputStream(u)) {
+            java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+            byte[] k = new byte[65536];
+            for (int n; (n = in.read(k)) > 0; ) { b.write(k, 0, n); if (b.size() > Copia.MAX) throw new java.io.IOException(); }
+            return b.toString("UTF-8");
+        }
+    }
+    /** Saved, read again and compared: a copy that can't be opened is not a copy. */
+    private void write(Uri u) {
+        try {
+            java.util.Map<String, ?> all = data().getAll();
+            long at = System.currentTimeMillis();
+            String s = Copia.write(id(), at, all, this::keeps);
+            try (java.io.OutputStream o = getContentResolver().openOutputStream(u, "wt")) { o.write(s.getBytes(StandardCharsets.UTF_8)); }
+            if (!s.equals(text(u))) throw new java.io.IOException();
+            Welcome.once(this).edit().putLong("copied", at).apply();
+            String in = inside(all);
+            runOnUiThread(() -> { if (isDestroyed()) return; build(); tell("Copia lista ✓", (in.isEmpty() ? "Tiene tus opciones." : "Tiene " + in + ", y tus opciones.") + "\n\nSi la guardaste en este teléfono, pásala a Drive o a tu computador.", null); });
+        } catch (Exception e) {
+            try { android.provider.DocumentsContract.deleteDocument(getContentResolver(), u); } catch (Exception ignored) { } // a half-made file doesn't stay looking like a good one
+            runOnUiThread(() -> tell("No se hizo la copia", "No pude escribir ahí. Prueba en otra carpeta.", null));
+        }
+    }
+    /** First says what the file has; nothing changes until you accept. */
+    private void read(Uri u) {
+        try {
+            Copia c = Copia.read(text(u), id(), this::keeps);
+            String in = inside(c.values);
+            runOnUiThread(() -> { if (!isDestroyed()) dialog("¿Recuperar esta copia?").setMessage((c.made > 0 ? "Es del " + day(c.made) + ". " : "") + (in.isEmpty() ? "Tiene tus opciones." : "Tiene " + in + ", y tus opciones.") + "\n\nReemplaza las opciones que tienes ahora.").setPositiveButton("Recuperar", (d, w) -> put(c)).setNegativeButton("Cancelar", null).show(); });
+        } catch (Exception e) { String m = e instanceof Copia.Bad ? e.getMessage() + "." : "No pude leer ese archivo."; runOnUiThread(() -> tell("No se recuperó", m + "\n\nTodo sigue como estaba.", null)); }
+    }
+    @SuppressWarnings("unchecked") private void put(Copia c) {
+        String no = busy();
+        if (no != null) { tell("Ahora no", no, null); return; }
+        SharedPreferences p = data();
+        java.util.Map<String, ?> now = p.getAll();
+        SharedPreferences.Editor e = p.edit();
+        for (String k : now.keySet()) if (keeps(k) && !c.values.containsKey(k) && merge(k, now.get(k), null) == null) e.remove(k);
+        for (java.util.Map.Entry<String, Object> x : c.values.entrySet()) {
+            String k = x.getKey();
+            Object v = merge(k, now.get(k), x.getValue());
+            if (v instanceof Boolean) e.putBoolean(k, (Boolean) v); else if (v instanceof Integer) e.putInt(k, (Integer) v); else if (v instanceof Long) e.putLong(k, (Long) v);
+            else if (v instanceof Float) e.putFloat(k, (Float) v); else if (v instanceof String) e.putString(k, (String) v); else if (v instanceof java.util.Set) e.putStringSet(k, (java.util.Set<String>) v);
+        }
+        if (!e.commit()) { tell("No se recuperó", "El teléfono no dejó guardar. ¿Tiene espacio?", null); return; }
+        String more = restored();
+        tell("Listo ✓", "Tu copia ya está aquí." + (more.isEmpty() ? "" : "\n\n" + more) + "\n\nLos permisos no viajan en la copia: si es un teléfono nuevo, la app te los pide otra vez.", () -> startActivity(Intent.makeRestartActivityTask(new android.content.ComponentName(this, home()))));
     }
 
     int dp(float v) { return Welcome.dp(this, v); }

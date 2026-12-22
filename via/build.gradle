@@ -2,7 +2,7 @@ plugins { id 'com.android.application' }
 android {
     namespace 'com.lumacontrol.via'
     compileSdk 34
-    defaultConfig { applicationId 'com.lumacontrol.via'; minSdk 26; targetSdk 34; versionCode 6; versionName '1.3' }
+    defaultConfig { applicationId 'com.lumacontrol.via'; minSdk 26; targetSdk 34; versionCode 7; versionName '1.4' }
     signingConfigs {
         luma {
             // Fixed key from GitHub secrets (see workflow); falls back to the default debug key locally.
@@ -13,4 +13,4 @@ android {
     buildTypes { debug { if (System.getenv("LUMA_KEYSTORE_FILE")) signingConfig signingConfigs.luma } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
-dependencies { testImplementation 'junit:junit:4.13.2'; implementation 'com.google.android.gms:play-services-location:21.3.0' }
+dependencies { testImplementation 'junit:junit:4.13.2'; testImplementation 'org.json:json:20240303'; implementation 'com.google.android.gms:play-services-location:21.3.0' }

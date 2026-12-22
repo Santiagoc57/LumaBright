@@ -90,7 +90,7 @@ public class WeatherActivity extends Activity {
         bar.addView(barItem(R.drawable.ic_radar, "Radar", v -> startActivity(new android.content.Intent(this, RadarActivity.class))), new LinearLayout.LayoutParams(0, -2, 1));
         bar.addView(barItem(R.drawable.ic_refresh, "Actualizar", v -> { if (Weather.hasPermission(this)) refresh(); else requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, 7); }), new LinearLayout.LayoutParams(0, -2, 1));
         bar.addView(barItem(R.drawable.ic_settings, "Ajustes", v -> settings()), new LinearLayout.LayoutParams(0, -2, 1));
-        bar.addView(barItem(R.drawable.ic_help, "Ayuda", v -> startActivity(new android.content.Intent(this, HelpActivity.class))), new LinearLayout.LayoutParams(0, -2, 1));
+        bar.addView(barItem(R.drawable.ic_help, "Ayuda y copia", v -> startActivity(new android.content.Intent(this, HelpActivity.class))), new LinearLayout.LayoutParams(0, -2, 1));
         return bar;
     }
     private View barItem(int icon, String label, View.OnClickListener l) {

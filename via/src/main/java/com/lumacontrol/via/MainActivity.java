@@ -135,7 +135,7 @@ public class MainActivity extends Activity {
         upd.setOnClickListener(v -> { Toast.makeText(this, "Actualizando…", Toast.LENGTH_SHORT).show(); new Thread(() -> { int n = Cams.update(this); runOnUiThread(() -> { Toast.makeText(this, n > 0 ? n + " cámaras en las listas oficiales" : "No se pudo actualizar", Toast.LENGTH_SHORT).show(); build(); }); }).start(); });
 
         section("Luma Vía", "❔", 0xff888780);
-        row("Ayuda, privacidad e invitar", "Cómo se usa y qué pasa con tus datos").setOnClickListener(v -> startActivity(new Intent(this, HelpActivity.class)));
+        row("Copia de seguridad y ayuda", "Guarda tus viajes, invita a alguien y mira qué pasa con tus datos").setOnClickListener(v -> startActivity(new Intent(this, HelpActivity.class)));
 
         Set<String> muted = p().getStringSet("mute", Collections.emptySet());
         if (!muted.isEmpty()) {
