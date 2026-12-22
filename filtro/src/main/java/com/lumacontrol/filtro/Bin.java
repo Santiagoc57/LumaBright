@@ -59,9 +59,9 @@ class Bin {
     /** Name it had before the trash (keys are time_id_name). */
     static String original(String key) { return key.replaceFirst("^\\d+_-?\\d+_", ""); }
     static synchronized List<Media.Item> list() {
-        JSONObject idx = read(); List<Media.Item> out = new ArrayList<>(); String[] fs = dir().list(); Set<String> here = fs == null ? null : new HashSet<>(Arrays.asList(fs)); boolean dirty = adopt(idx, fs); // the folder read once: asking file by file took seconds with thousands
+        JSONObject idx = read(); List<Media.Item> out = new ArrayList<>(); File home = dir(); String[] fs = home.list(); Set<String> here = fs == null ? null : new HashSet<>(Arrays.asList(fs)); boolean dirty = adopt(idx, fs); // the folder read once: asking file by file took seconds with thousands
         for (Iterator<String> k = idx.keys(); k.hasNext(); ) {
-            String key = k.next(); JSONObject o = idx.optJSONObject(key); File f = new File(dir(), key);
+            String key = k.next(); JSONObject o = idx.optJSONObject(key); File f = new File(home, key); // not dir(): it touches the disk twice each time
             if (o == null || (here == null || !here.contains(key)) && !f.exists()) { k.remove(); dirty = true; continue; }
             long exp = o.optLong("t") + KEEP;
             if (exp < System.currentTimeMillis()) { f.delete(); k.remove(); dirty = true; continue; }
