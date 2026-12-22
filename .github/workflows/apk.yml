@@ -67,7 +67,8 @@ jobs:
             v=$(sed -n "s/.*versionName '\([^']*\)'.*/\1/p" "$1/build.gradle" | head -1)
             [ -n "$v" ] || { echo "Sin versión en $1"; exit 1; }
             if gh release view "$2-v$v" >/dev/null 2>&1; then echo "$2 $v ya está"; return; fi
-            cp apks/"$4"/*.apk "$5-$v.apk"
+            f=$(ls apks/"$4"/*.apk 2>/dev/null || ls apks/*.apk) # con un solo artefacto no se crea su carpeta
+            cp "$f" "$5-$v.apk"
             gh release create "$2-v$v" "$5-$v.apk" --target "$GITHUB_SHA" --title "$3 $v" --notes-file "novedades/$2.txt"
           }
           publicar app control "Luma Control" Luma-Control-APK LumaControl
