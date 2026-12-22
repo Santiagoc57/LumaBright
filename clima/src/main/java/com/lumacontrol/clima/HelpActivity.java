@@ -32,11 +32,9 @@ public class HelpActivity extends Help {
     @Override String id() { return "clima"; }
     @Override boolean keeps(String k) { return !NOT.contains(k); }
     @Override String saves() { return "Guarda tus lugares, tus alarmas con su video y tus avisos. No guarda dónde estás."; }
-    @Override String inside(java.util.Map<String, ?> m) {
-        java.util.List<String> l = new java.util.ArrayList<>();
+    @Override void inside(java.util.Map<String, ?> m, java.util.List<String> l) {
         Copia.say(l, Copia.count(m.get("places")), "lugar", "lugares");
         Copia.say(l, Copia.count(m.get("alarms")), "alarma", "alarmas");
-        return Copia.join(l);
     }
     @Override String restored() {
         android.content.SharedPreferences p = Weather.prefs(this);

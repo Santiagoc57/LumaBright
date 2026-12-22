@@ -65,8 +65,8 @@ public abstract class Help extends Activity {
         top.addView(t);
         col.addView(top);
 
-        tips("Cómo se usa", how());
         backup();
+        tips("Cómo se usa", how());
         LinearLayout c = section("Compartir y ayuda");
         row(c, "Invitar a alguien", "Mándale la app", this::invite);
         row(c, "Ver la bienvenida otra vez", "Permisos y tu pase", () -> startActivity(new Intent(this, WelcomeActivity.class)));
@@ -90,8 +90,9 @@ public abstract class Help extends Activity {
     /** What travels to another phone; downloads, clocks and things of this moment don't. */
     abstract boolean keeps(String key);
     abstract String saves();
-    /** What there is in it, to recognize it: «40 viajes y 2 cámaras tuyas». */
-    abstract String inside(java.util.Map<String, ?> m);
+    /** What there is in it, to recognize it: «40 viajes». */
+    abstract void inside(java.util.Map<String, ?> m, java.util.List<String> to);
+    private String what(java.util.Map<String, ?> m) { java.util.List<String> l = new java.util.ArrayList<>(); inside(m, l); l.add("tus opciones"); return Copia.join(l); }
     /** What this phone already had and what comes: normally what comes. */
     Object merge(String key, Object now, Object then) { return then; }
     /** Why it can't be done right now, or null. */
@@ -138,8 +139,8 @@ public abstract class Help extends Activity {
             try (java.io.OutputStream o = getContentResolver().openOutputStream(u, "wt")) { o.write(s.getBytes(StandardCharsets.UTF_8)); }
             if (!s.equals(text(u))) throw new java.io.IOException();
             Welcome.once(this).edit().putLong("copied", at).apply();
-            String in = inside(all);
-            runOnUiThread(() -> { if (isDestroyed()) return; build(); tell("Copia lista ✓", (in.isEmpty() ? "Tiene tus opciones." : "Tiene " + in + ", y tus opciones.") + "\n\nSi la guardaste en este teléfono, pásala a Drive o a tu computador.", null); });
+            String in = what(all);
+            runOnUiThread(() -> { if (isDestroyed()) return; build(); tell("Copia lista ✓", "Tiene " + in + "." + "\n\nSi la guardaste en este teléfono, pásala a Drive o a tu computador.", null); });
         } catch (Exception e) {
             try { android.provider.DocumentsContract.deleteDocument(getContentResolver(), u); } catch (Exception ignored) { } // a half-made file doesn't stay looking like a good one
             runOnUiThread(() -> tell("No se hizo la copia", "No pude escribir ahí. Prueba en otra carpeta.", null));
@@ -149,8 +150,8 @@ public abstract class Help extends Activity {
     private void read(Uri u) {
         try {
             Copia c = Copia.read(text(u), id(), this::keeps);
-            String in = inside(c.values);
-            runOnUiThread(() -> { if (!isDestroyed()) dialog("¿Recuperar esta copia?").setMessage((c.made > 0 ? "Es del " + day(c.made) + ". " : "") + (in.isEmpty() ? "Tiene tus opciones." : "Tiene " + in + ", y tus opciones.") + "\n\nReemplaza las opciones que tienes ahora.").setPositiveButton("Recuperar", (d, w) -> put(c)).setNegativeButton("Cancelar", null).show(); });
+            String in = what(c.values);
+            runOnUiThread(() -> { if (!isDestroyed()) dialog("¿Recuperar esta copia?").setMessage((c.made > 0 ? "Es del " + day(c.made) + ". " : "") + "Tiene " + in + "." + "\n\nReemplaza las opciones que tienes ahora.").setPositiveButton("Recuperar", (d, w) -> put(c)).setNegativeButton("Cancelar", null).show(); });
         } catch (Exception e) { String m = e instanceof Copia.Bad ? e.getMessage() + "." : "No pude leer ese archivo."; runOnUiThread(() -> tell("No se recuperó", m + "\n\nTodo sigue como estaba.", null)); }
     }
     @SuppressWarnings("unchecked") private void put(Copia c) {

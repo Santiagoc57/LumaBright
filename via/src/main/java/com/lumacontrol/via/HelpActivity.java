@@ -33,15 +33,13 @@ public class HelpActivity extends Help {
     @Override String id() { return "via"; }
     @Override boolean keeps(String k) { return !NOT.contains(k); }
     @Override String saves() { return "Guarda tus viajes, las cámaras que agregaste, quitaste o silenciaste, tu carro y tus opciones."; }
-    @Override String inside(java.util.Map<String, ?> m) {
-        java.util.List<String> l = new java.util.ArrayList<>();
+    @Override void inside(java.util.Map<String, ?> m, java.util.List<String> l) {
         Copia.say(l, Copia.count(m.get("trips")), "viaje", "viajes");
         Copia.say(l, Copia.count(m.get("mine")), "cámara agregada por ti", "cámaras agregadas por ti");
-        return Copia.join(l);
     }
     /** Trips and your cameras add up: recovering never deletes one. */
     @Override Object merge(String k, Object now, Object then) { return k.equals("trips") || k.equals("mine") ? now == null ? then : Copia.union(now, then, "t") : then; }
     @Override String busy() { return DriveService.running ? "Termina el viaje primero: se está guardando." : null; }
-    @Override String restored() { Cams.invalidate(); MotionReceiver.register(this); return "Tus viajes y cámaras se sumaron a los que ya había aquí."; }
+    @Override String restored() { Cams.invalidate(); MotionReceiver.register(this); return "Los viajes se sumaron a los que ya tenías."; }
     @Override Class<?> home() { return MainActivity.class; }
 }

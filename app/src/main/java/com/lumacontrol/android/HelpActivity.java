@@ -34,12 +34,10 @@ public class HelpActivity extends Help {
     @Override String id() { return "control"; }
     @Override boolean keeps(String k) { return travels(k); }
     @Override String saves() { return "Guarda el brillo que aprendió, el diseño del panel, tus notas y tus opciones. No guarda el historial de notificaciones."; }
-    @Override String inside(java.util.Map<String, ?> m) {
-        java.util.List<String> l = new java.util.ArrayList<>();
+    @Override void inside(java.util.Map<String, ?> m, java.util.List<String> l) {
         Object t = m.get("tiles");
         if (t instanceof String) Copia.say(l, ((String) t).split(",").length, "botón del panel", "botones del panel");
         Copia.say(l, Copia.count(m.get("notes")), "nota", "notas");
-        return Copia.join(l);
     }
     @Override String restored() {
         PanelService s = PanelService.instance;
