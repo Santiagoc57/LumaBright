@@ -12,7 +12,7 @@ import android.widget.Toast;
  * for ten minutes, with a countdown in a notification to come back sooner or stay longer. Only ever by the user's tap; nothing reacts to the bank app itself.
  */
 public class BankMode extends BroadcastReceiver {
-    private static final String OFF = "com.lumacontrol.android.BANK_OFF", MORE = "com.lumacontrol.android.BANK_MORE", TIME = "com.lumacontrol.android.BANK_TIME", CH = "bank";
+    private static final String OFF = "com.lumacontrol.android.BANK_OFF", MORE = "com.lumacontrol.android.BANK_MORE", TIME = "com.lumacontrol.android.BANK_TIME", CH = "bank2";
     private static final int NOTE = 61;
     static final long REST = 10 * 60_000L;
     private static SharedPreferences p(Context c) { return c.getSharedPreferences(BrightnessService.PREF, Context.MODE_PRIVATE); }
@@ -74,11 +74,13 @@ public class BankMode extends BroadcastReceiver {
     }
     static void note(Context c) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel(CH, "Modo banco", NotificationManager.IMPORTANCE_LOW));
+        nm.deleteNotificationChannel("bank"); // it was silent, and Android hid the countdown at the bottom
+        NotificationChannel ch = new NotificationChannel(CH, "Modo banco", NotificationManager.IMPORTANCE_DEFAULT);
+        ch.setSound(null, null); ch.enableVibration(false); nm.createNotificationChannel(ch);
         PendingIntent back = alone(c) ? pi(c, OFF, 61) // from a receiver Android 12+ wouldn't open the settings screen
             : PendingIntent.getActivity(c, 64, new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE);
         long at = until(c); boolean over = System.currentTimeMillis() >= at;
-        Notification.Builder b = new Notification.Builder(c, CH).setSmallIcon(R.drawable.qs_bank).setOngoing(true).setContentIntent(back)
+        Notification.Builder b = new Notification.Builder(c, CH).setSmallIcon(R.drawable.qs_bank).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(back)
             .setContentTitle(over ? "Luma Panel sigue apagado" : "Modo banco activo")
             .setContentText(over ? "Ya pasaron los 10 minutos. Toca para activarlo." : alone(c) ? "Luma Panel vuelve solo al terminar el tiempo." : "Al terminar el tiempo te aviso para activarlo.")
             .addAction(new Notification.Action.Builder((Icon) null, over ? "Activar" : "Volver ya", back).build());
