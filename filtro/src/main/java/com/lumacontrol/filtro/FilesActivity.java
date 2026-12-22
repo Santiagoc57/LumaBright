@@ -1,7 +1,7 @@
 package com.lumacontrol.filtro;
 
 import android.app.AlertDialog;
-import android.content.Intent;
+import android.content.*;
 import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.*;
@@ -57,6 +57,19 @@ public class FilesActivity extends Ui {
     @Override protected void onDestroy() { stop = true; h.removeCallbacksAndMessages(null); super.onDestroy(); }
     @Override public void onBackPressed() { if (selecting()) { sel.clear(); choosing = false; taps = 0; redraw(); } else super.onBackPressed(); }
 
+    /** One at a time: the chosen ones, or everything the search and the filters left, in the same order. */
+    private void oneByOne() {
+        List<File> l = chosen(); boolean picked = !l.isEmpty(); if (!picked) l = shown; if (l.isEmpty()) { Toast.makeText(this, "No hay archivos para revisar", Toast.LENGTH_SHORT).show(); return; }
+        Map<File, String> w = new HashMap<>(); for (File f : l) { String x = why(f); if (x != null) w.put(f, x); } reviewed = true; FileReviewActivity.start(this, l, picked, w, twin);
+    }
+    private boolean reviewed; private Map<File, File> twin = new HashMap<>();
+    /** Back from «Una por una»: what went to the trash leaves the list. */
+    @Override protected void onRestart() {
+        super.onRestart(); if (!reviewed) return; reviewed = false; List<File> was = all;
+        FileReviewActivity.disk.execute(() -> { List<File> l = new ArrayList<>(); for (File f : was) if (f.exists()) l.add(f); if (l.size() == was.size()) return; Set<File> c = new HashSet<>(copies); c.removeIf(f -> !f.exists() || twin.containsKey(f) && !twin.get(f).exists());
+            runOnUiThread(() -> { if (all != was) return; all = l; copies = c; changed(); }); });
+    }
+
     private boolean docs() { return cat < 0 || OtherActivity.CATS[cat][0].contains("Documents"); }
     private boolean visual() { return cat >= 0 && OtherActivity.CATS[cat][0].matches(".*(Stickers|Gifs|Video)"); }
     private String colKey() { return visual() ? "fcolsV" : docs() ? "fcolsD" : "fcolsA"; }
@@ -67,8 +80,8 @@ public class FilesActivity extends Ui {
             List<File> l = cat == ALL ? DupFilesActivity.everything() : cat == DOWNLOADS ? DupFilesActivity.downloads() : OtherActivity.files(new File(OtherActivity.ROOT + OtherActivity.CATS[cat][0]));
             for (File f : l) { meta(f); type(f.getName()); }
             runOnUiThread(() -> { all = l; loaded = true; sel.retainAll(l); refresh(); });
-            Set<File> x = new HashSet<>(); for (List<File> g : DupFilesActivity.find(l, () -> stop)) x.addAll(g.subList(1, g.size()));
-            runOnUiThread(() -> { copies = x; buildChips(); if (want.contains(COPY) || want.contains(JUNK) || excl.contains(COPY) || excl.contains(JUNK)) refresh(); });
+            Set<File> x = new HashSet<>(); Map<File, File> y = new HashMap<>(); for (List<File> g : DupFilesActivity.find(l, () -> stop)) for (File f : g.subList(1, g.size())) { x.add(f); y.put(f, g.get(0)); }
+            runOnUiThread(() -> { copies = x; twin = y; buildChips(); if (want.contains(COPY) || want.contains(JUNK) || excl.contains(COPY) || excl.contains(JUNK)) refresh(); });
             if (!docs()) return; // text inside the documents, once (cached)
             List<File> todo = new ArrayList<>(); for (File f : l) if (DocText.readable(f) && DocText.cached(this, f) == null) todo.add(f); if (todo.isEmpty()) return;
             readTotal = todo.size(); readDone = 0; for (File f : todo) { if (stop) break; DocText.get(this, f); if (++readDone % 10 == 0) runOnUiThread(this::paintCount); }
@@ -91,7 +104,7 @@ public class FilesActivity extends Ui {
         switch (type(name)) { case "PDF": return "📕"; case "Word": return "📘"; case "Excel": return "📗"; case "PowerPoint": return "📙"; case "Comprimidos (zip, rar)": return "🗜"; case "Photoshop (psd)": case "Illustrator (ai, eps)": case "Otros de diseño": return "🎨";
             case "Apps (apk)": return "📦"; case "Imágenes": return "🖼"; case "Videos": return "🎬"; case "Audios": return "🎵"; case "Libros": return "📚"; case "Fuentes": return "🔤"; default: return "📄"; }
     }
-    private static String catOf(File f) { String p = f.getPath(); for (String[] c : OtherActivity.CATS) if (p.startsWith(OtherActivity.ROOT + c[0])) return c[1]; return "Descargas"; }
+    static String catOf(File f) { String p = f.getPath(); for (String[] c : OtherActivity.CATS) if (p.startsWith(OtherActivity.ROOT + c[0])) return c[1]; return "Descargas"; }
     /** Why it looks like junk, or null. */
     private String why(File f) {
         long age = (System.currentTimeMillis() - mod(f)) / 86400_000L; String c = catOf(f);
@@ -124,6 +137,7 @@ public class FilesActivity extends Ui {
     private void changed() { sel.clear(); choosing = false; taps = 0; buildChips(); refresh(); }
     private void buildChips() {
         chips.removeAllViews(); int k = want.size() + excl.size() + words.size();
+        menu(R.drawable.ln_cards, "Una por una", false, this::oneByOne); TextView one = (TextView) chips.getChildAt(0); one.setCompoundDrawables(one.getCompoundDrawables()[0], null, null, null); // it acts, it doesn't open a list
         menu(R.drawable.ln_sort, order, false, () -> new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Ordenar").setSingleChoiceItems(ORDERS, Arrays.asList(ORDERS).indexOf(order), (d, w) -> {
             order = ORDERS[w]; seed = System.nanoTime(); Media.prefs(this).edit().putString("forder", order).apply(); d.dismiss(); buildChips(); refresh(); }).show());
         menu(R.drawable.ln_tune, k == 0 ? "Filtros" : "Filtros · " + k, k > 0, this::pickFilter);
@@ -195,7 +209,7 @@ public class FilesActivity extends Ui {
         bar.removeAllViews(); bar.setVisibility(on ? View.VISIBLE : View.GONE); if (!on) return; List<File> l = chosen(); long s = 0; for (File f : l) s += len(f);
         LinearLayout x = new LinearLayout(this); x.setGravity(Gravity.CENTER_VERTICAL); x.setPadding(dp(10), dp(6), dp(12), dp(6)); x.addView(icon(R.drawable.ln_close, FG, 20));
         TextView t = text(l.isEmpty() ? "Toca los archivos para elegir" : number(l.size()) + " · " + Media.mb(s), 15, l.isEmpty() ? MUTED : FG, true); t.setPadding(dp(8), 0, 0, 0); x.addView(t); x.setOnClickListener(v -> { sel.clear(); choosing = false; taps = 0; redraw(); }); bar.addView(x);
-        if (l.isEmpty()) return; act(R.drawable.ln_trash, "Papelera", () -> trashFiles(l)); act(R.drawable.ln_share, "Enviar", () -> send(l));
+        if (l.isEmpty()) return; act(R.drawable.ln_cards, "Una por una", this::oneByOne); act(R.drawable.ln_trash, "Papelera", () -> trashFiles(l)); act(R.drawable.ln_share, "Enviar", () -> send(l));
     }
     private void act(int ic, String name, Runnable r) { ImageView b = icon(ic, FG, 24); b.setPadding(dp(11), dp(11), dp(11), dp(11)); b.setContentDescription(name); press(b, r); bar.addView(b, new LinearLayout.LayoutParams(dp(46), dp(46))); }
     private void trashFiles(List<File> l) {
@@ -204,17 +218,21 @@ public class FilesActivity extends Ui {
                 runOnUiThread(() -> { Toast.makeText(this, gone.size() + " a la papelera" + (gone.size() < l.size() ? " · " + (l.size() - gone.size()) + " no se pudieron mover" : ""), Toast.LENGTH_SHORT).show();
                     android.content.SharedPreferences p = Media.prefs(this); p.edit().putLong("freed", p.getLong("freed", 0) + z).apply(); all = new ArrayList<>(all); all.removeAll(gone); copies.removeAll(gone); sel.clear(); choosing = false; taps = 0; refresh(); }); }).start()).show();
     }
-    private Uri uri(File f) { return androidx.core.content.FileProvider.getUriForFile(this, getPackageName() + ".files", f); }
-    private void send(List<File> fs) {
-        ArrayList<Uri> u = new ArrayList<>(); for (File f : fs) try { u.add(uri(f)); } catch (Exception ignored) {} if (u.isEmpty()) return;
+    private static Uri uri(Context a, File f) { return androidx.core.content.FileProvider.getUriForFile(a, a.getPackageName() + ".files", f); }
+    private void send(List<File> fs) { send(this, fs); }
+    static void send(Context a, List<File> fs) {
+        ArrayList<Uri> u = new ArrayList<>(); for (File f : fs) try { u.add(uri(a, f)); } catch (Exception ignored) {} if (u.isEmpty()) return;
         Intent i = u.size() == 1 ? new Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, u.get(0)) : new Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, u);
-        startActivity(Intent.createChooser(i.setType("*/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Enviar " + u.size()));
+        a.startActivity(Intent.createChooser(i.setType("*/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Enviar " + u.size()));
     }
     private void stopPlay() { if (player != null) { player.release(); player = null; } if (playing != null) { playing = null; redraw(); } }
     private void open(File f) {
         if ("Audios".equals(type(f.getName()))) { boolean same = f.equals(playing); stopPlay(); if (same) return;
             try { player = new android.media.MediaPlayer(); player.setDataSource(f.getAbsolutePath()); player.prepare(); player.setOnCompletionListener(m -> stopPlay()); player.start(); playing = f; redraw(); } catch (Exception e) { stopPlay(); Toast.makeText(this, "No se pudo reproducir", Toast.LENGTH_SHORT).show(); } return; }
-        try { Uri u = uri(f); startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(u, getContentResolver().getType(u)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); } catch (Exception e) { Toast.makeText(this, "No hay app para abrir este tipo de archivo", Toast.LENGTH_SHORT).show(); }
+        view(this, f);
+    }
+    static void view(Context a, File f) {
+        try { Uri u = uri(a, f); a.startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(u, a.getContentResolver().getType(u)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); } catch (Exception e) { Toast.makeText(a, "No hay app para abrir este tipo de archivo", Toast.LENGTH_SHORT).show(); }
     }
     private int anchor, last; private boolean dragOn, dragging; private Set<File> before; private int scrollBy;
     private final Runnable scroller = new Runnable() { public void run() { if (!dragging || scrollBy == 0) return; grid.smoothScrollBy(scrollBy, 0); grid.postDelayed(this, 16); } };

@@ -172,7 +172,7 @@ public class ReviewActivity extends Ui {
 
     private Verdict verdict;
     /** What letting go would do, drawn on the photo itself. */
-    private static final class Verdict extends android.graphics.drawable.Drawable {
+    static final class Verdict extends android.graphics.drawable.Drawable {
         private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG); private final float d; private float x, up;
         Verdict(float d) { this.d = d; p.setTextAlign(android.graphics.Paint.Align.CENTER); p.setTypeface(android.graphics.Typeface.DEFAULT_BOLD); }
         void set(float x, float up) { this.x = Math.max(-1, Math.min(1, x)); this.up = Math.max(0, Math.min(1, up)); invalidateSelf(); }

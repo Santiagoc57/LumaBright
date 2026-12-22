@@ -1,2 +1,1 @@
-• Al deslizar, la foto se inclina y te muestra ✓ o ✕ antes de soltarla
-• Una esfera gira mientras analiza
+• Los archivos también se revisan uno por uno: ← a la papelera, → conservar, ↑ después
