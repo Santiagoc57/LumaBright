@@ -328,8 +328,16 @@ public class MainActivity extends Activity {
         }
 
         if (st == null) return;
-        // what it will do
-        LinearLayout c = card(this); page.addView(c, lp(-1, -2, 18));
+        page.addView(modesCard(), lp(-1, -2, 18));
+
+        TextView find = pill("Hacer sonar la aspiradora", false);
+        find.setOnClickListener(v -> send("buscarla", Robot::find));
+        page.addView(find, lp(-1, dp(52), 14));
+    }
+
+    /** What it will do: mode, power and water, as round icons. */
+    private View modesCard() {
+        LinearLayout c = card(this);
         c.addView(eyebrow(this, "Qué hace"));
         c.addView(iconChoice(new String[]{"Aspirar", "Aspirar y trapear", "Trapear"}, new int[]{R.drawable.i_fan3, R.drawable.i_vacmop, R.drawable.i_drop3}, st.mopMode,
             i -> { st.mopMode = i; send("cambiar el modo", r -> r.mopMode(i)); lastSig = ""; render(); }), lp(-1, -2, 14));
@@ -343,10 +351,7 @@ public class MainActivity extends Activity {
             c.addView(iconChoice(Robot.WATER, new int[]{R.drawable.i_drop1, R.drawable.i_drop2, R.drawable.i_drop3}, clamp(st.water - 11, 0, 2),
                 i -> { st.water = 11 + i; send("cambiar el agua", r -> r.water(11 + i)); lastSig = ""; render(); }), lp(-1, -2, 14));
         }
-
-        TextView find = pill("Hacer sonar la aspiradora", false);
-        find.setOnClickListener(v -> send("buscarla", Robot::find));
-        page.addView(find, lp(-1, dp(52), 14));
+        return c;
     }
 
     /** Start, pause or carry on, whatever fits now. */
@@ -471,7 +476,7 @@ public class MainActivity extends Activity {
     private void openFull() {
         if (mapView == null) return;
         full = new android.app.Dialog(this, android.R.style.Theme_Material_Light_NoActionBar_Fullscreen);
-        FrameLayout root = new FrameLayout(this); root.setBackgroundColor(BG);
+        FrameLayout root = new FrameLayout(this); root.setBackgroundColor(0xffe9e6df); mapView.insetTop = dp(30); mapView.insetBottom = dp(190); mapView.insetRight = dp(50);
         if (mapView.getParent() != null) ((ViewGroup) mapView.getParent()).removeView(mapView);
         root.addView(mapView, new FrameLayout.LayoutParams(-1, -1));
         TextView close = text(this, "✕", 20, INK, SANS_MED); close.setGravity(Gravity.CENTER); close.setBackground(round(SURFACE, 24)); close.setElevation(dp(3));
@@ -517,11 +522,9 @@ public class MainActivity extends Activity {
     }
 
     private void map() {
-        page.addView(text(this, "Mapa", 32, INK, SERIF), lp(-1, -2, offline ? 14 : 0));
         String[] help = {"Toca un punto para limpiar ahí, o mantén pulsado y arrastra para marcar una zona.",
             "Arrastra para marcar un rectángulo donde no debe entrar (cables, el plato del perro…).",
             "Arrastra para trazar una pared que no debe cruzar."};
-        page.addView(text(this, "Se dibuja con cada limpieza. " + help[mapView == null ? 0 : mapView.mode], 14, MUTED, SANS), lp(-1, -2, 4));
         if (mapView == null) {
             mapView = new MapView(this);
             mapView.set(trail, new MapView.Listener() {
@@ -543,10 +546,8 @@ public class MainActivity extends Activity {
         mapView.stuck(spots);
         mapView.overlays(Home.zones(this), Home.walls(this));
         mapView.state(st == null ? 0 : st.cleaning() ? 1 : st.returning() ? 2 : st.docked() ? 3 : 0);
-        page.addView(statStrip(), lp(-1, -2, 14));
-        if (mapView.heat) page.addView(text(this, "Beige: casi nunca pasa · verde oscuro: pasa siempre. Lo beige son rincones que se le olvidan.", 12.5f, MUTED, SANS), lp(-1, -2, 6));
-        if (planMsg != null) page.addView(text(this, planMsg, 12.5f, planMsg.startsWith("Plano actualizado") ? SAGE : CLAY, SANS), lp(-1, -2, 6));
-        FrameLayout box = new FrameLayout(this); box.setBackground(round(SURFACE, 26)); box.setElevation(dp(1));
+        // the whole screen is the map; the numbers float on top and the buttons at the bottom (scroll down for the rest)
+        FrameLayout box = new FrameLayout(this); box.setBackgroundColor(0xffe9e6df);
         if (mapView.getParent() != null) ((ViewGroup) mapView.getParent()).removeView(mapView);
         box.addView(mapView, new FrameLayout.LayoutParams(-1, -1));
         if (trail.cells.isEmpty() && mapView.plan == null) {
@@ -554,18 +555,38 @@ public class MainActivity extends Activity {
             e.setGravity(Gravity.CENTER); e.setPadding(dp(24), 0, dp(24), 0);
             box.addView(e, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
         }
-        box.addView(mapTools(true), new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END));
+        FrameLayout.LayoutParams stl = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP); stl.topMargin = dp(36); stl.leftMargin = dp(14); stl.rightMargin = dp(14);
+        box.addView(statStrip(), stl);
+        FrameLayout.LayoutParams tll = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END); tll.topMargin = dp(112); tll.rightMargin = dp(4);
+        box.addView(mapTools(true), tll);
+        if (mapView.heat || planMsg != null) {
+            TextView info = text(this, mapView.heat ? "Beige: casi nunca pasa · verde oscuro: pasa siempre" : planMsg, 12.5f, INK, SANS);
+            info.setBackground(round(SURFACE, 14)); info.setPadding(dp(12), dp(8), dp(12), dp(8)); info.setElevation(dp(2));
+            if (!mapView.heat) info.setOnClickListener(v -> { planMsg = null; lastSig = ""; render(); });
+            FrameLayout.LayoutParams il = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START); il.topMargin = dp(118); il.leftMargin = dp(14); il.rightMargin = dp(70);
+            box.addView(info, il);
+        }
+        mapView.insetTop = dp(150); mapView.insetBottom = dp(200); mapView.insetRight = dp(50);
         if (histShown >= 0) {
             TextView back = text(this, "  Ver la limpieza de hoy  ", 13, SURFACE, SANS_MED); back.setBackground(round(SAGE, 16)); back.setPadding(dp(10), dp(6), dp(10), dp(6));
             back.setOnClickListener(v -> { histShown = -1; mapView.showPath(null); lastSig = ""; render(); });
             FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL); bl.topMargin = dp(10); box.addView(back, bl);
         }
-        page.addView(box, lp(-1, dp(460), 12));
-        page.addView(text(this, "Pellizca para acercar, arrastra para moverte, toca dos veces para ver toda la casa. Mantén pulsado un botón para ver qué hace.", 12.5f, MUTED, SANS), lp(-1, -2, 8));
-        page.addView(actionCards(), lp(-1, -2, 12));
+        LinearLayout.LayoutParams bxl = new LinearLayout.LayoutParams(-1, getResources().getDisplayMetrics().heightPixels - dp(24));
+        bxl.leftMargin = -dp(20); bxl.rightMargin = -dp(20); bxl.topMargin = -dp(26);
+        page.addView(box, bxl);
+        boolean selecting = mapView.mode == 0 && (mapView.spot != null || mapView.zone != null);
+        if (!selecting) {
+            FrameLayout.LayoutParams al = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM); al.leftMargin = dp(14); al.rightMargin = dp(14); al.bottomMargin = dp(104);
+            box.addView(actionCards(), al);
+        }
+        if (st != null) page.addView(modesCard(), lp(-1, -2, 14));
+        page.addView(text(this, "Se dibuja con cada limpieza. " + help[mapView.mode] + " Pellizca para acercar, arrastra para moverte, toca dos veces para ver toda la casa.", 13, MUTED, SANS), lp(-1, -2, 12));
 
         if (mapView.mode == 0 && (mapView.spot != null || mapView.zone != null)) {
-            LinearLayout c = card(this); page.addView(c, lp(-1, -2, 14));
+            LinearLayout c = card(this); c.setElevation(dp(6));
+            FrameLayout.LayoutParams scl = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM); scl.leftMargin = dp(14); scl.rightMargin = dp(14); scl.bottomMargin = dp(104);
+            box.addView(c, scl);
             boolean isZone = mapView.zone != null;
             if (isZone) {
                 double[] z = mapView.zone;

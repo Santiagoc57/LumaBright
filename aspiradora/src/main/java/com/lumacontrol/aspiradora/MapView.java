@@ -83,15 +83,18 @@ public class MapView extends View {
             minX = Math.min(minX, Plan.toM(pMinX) - offX); maxX = Math.max(maxX, Plan.toM(pMaxX + 1) - offX);
             minY = Math.min(minY, Plan.toM(pMinY) - offY); maxY = Math.max(maxY, Plan.toM(pMaxY + 1) - offY);
         }
-        float pad = 18 * d, w = getWidth() - 2 * pad, h = getHeight() - 2 * pad;
+        float pad = 18 * d, w = getWidth() - 2 * pad - insetRight, h = getHeight() - 2 * pad - insetTop - insetBottom;
         scale = Math.min(w / (maxX - minX), h / (maxY - minY));
-        ox = pad + (float) ((w - (maxX - minX) * scale) / 2); oy = pad + (float) ((h - (maxY - minY) * scale) / 2);
+        if (scale > 140 * d) scale = 140 * d; // a tiny map shouldn't fill the screen with giant pixels
+        ox = pad + (float) ((w - (maxX - minX) * scale) / 2); oy = pad + insetTop + (float) ((h - (maxY - minY) * scale) / 2);
         // the user's pinch and drag on top of the fitted view: screen' = screen × zoom + t
         scale *= zoom; ox = ox * zoom + tx; oy = oy * zoom + ty;
     }
 
     // ── zoom & pan ──
     private Runnable pendingSpot;
+    /** Room taken by things floating over the map (px), so the house is fitted in what's left. */
+    public float insetTop, insetBottom, insetRight;
     /** 0 idle, 1 cleaning, 2 going home, 3 charging. */
     public int state;
     public void state(int s) { if (s != state) { state = s; invalidate(); } }
