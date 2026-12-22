@@ -21,6 +21,7 @@ public class MainActivity extends Activity {
     private TextView panelStatus;
     private TextView status,reading,permission,preview;
     private Button toggle;
+    private Fx.Glow glow;
     private SeekBar minBar,maxBar,biasBar,fixedBar;
     private LinearLayout root;
     private final Handler handler=new Handler(Looper.getMainLooper());
@@ -36,7 +37,7 @@ public class MainActivity extends Activity {
         root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(20),dp(20),dp(20),dp(30));scroll.addView(root);setContentView(scroll);
         add(root,text("LUMA CONTROL  /  01",12,ACCENT,true),0);add(root,text("Tu brillo, a tu ritmo.",30,FG,true),8);
         add(root,text("Control ambiental personalizado",15,MUTED,false),4);
-        LinearLayout live=panel("");status=text("Desactivado",14,ACCENT,true);add(live,status,0);reading=text("—",36,FG,true);add(live,reading,6);preview=text("",14,MUTED,false);add(live,preview,4);
+        LinearLayout live=panel("");glow=new Fx.Glow(live,0xffffd166,20);live.setForeground(glow);status=text("Desactivado",14,ACCENT,true);add(live,status,0);reading=text("—",36,FG,true);add(live,reading,6);preview=text("",14,MUTED,false);add(live,preview,4);
         toggle=button("Activar control");toggle.setBackground(shape(ACCENT,14));toggle.setTextColor(BG);add(live,toggle,16);toggle.setOnClickListener(v->toggle());
         permission=text("",13,MUTED,false);add(live,permission,10);Button grant=button("Permitir modificar ajustes");add(live,grant,6);grant.setOnClickListener(v->grant());
         LinearLayout m=panel("Modo de funcionamiento");RadioGroup modes=new RadioGroup(this);modes.setOrientation(RadioGroup.VERTICAL);
@@ -71,7 +72,7 @@ public class MainActivity extends Activity {
     private void grant(){startActivity(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,Uri.parse("package:"+getPackageName())));}
     private void toggle(){if(BrightnessService.running){BrightnessService.setEnabled(this,false);return;}if(!Settings.System.canWrite(this)){grant();return;}if(prefs.getInt("mode",0)==0 && getSystemService(SensorManager.class).getDefaultSensor(Sensor.TYPE_LIGHT)==null){Toast.makeText(this,"No se encontró sensor de luz. Usa modo fijo.",Toast.LENGTH_LONG).show();return;}if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},1);return;}BrightnessService.setEnabled(this,true);}
     @Override public void onRequestPermissionsResult(int req,String[] permissions,int[] results){super.onRequestPermissionsResult(req,permissions,results);if(req==1&&Settings.System.canWrite(this))BrightnessService.setEnabled(this,true);}
-    private void update(){if(status==null)return;if(panelStatus!=null){boolean pa=PanelService.instance!=null,pl=NotifListener.instance!=null;panelStatus.setText((pa?"✓ Panel activo":"○ Panel inactivo")+"   ·   "+(pl?"✓ Notificaciones":"○ Sin acceso a notificaciones"));}boolean active=BrightnessService.running;status.setText(active?"●  CONTROL ACTIVO":"○  CONTROL DESACTIVADO");int brightness=Settings.System.getInt(getContentResolver(),Settings.System.SCREEN_BRIGHTNESS,128);reading.setText(Curve.toPercent(brightness)+"%  de brillo");float lux=BrightnessService.lux;preview.setText(Float.isNaN(lux)?"Luz ambiental: —":"Luz ambiental: "+Math.round(lux)+" lux");toggle.setText(active?"Detener control":"Activar control");permission.setText(Settings.System.canWrite(this)?"Permiso de ajustes concedido":"Se necesita permiso para controlar el brillo del sistema.");}
+    private void update(){if(status==null)return;if(panelStatus!=null){boolean pa=PanelService.instance!=null,pl=NotifListener.instance!=null;panelStatus.setText((pa?"✓ Panel activo":"○ Panel inactivo")+"   ·   "+(pl?"✓ Notificaciones":"○ Sin acceso a notificaciones"));}boolean active=BrightnessService.running;status.setText(active?"●  CONTROL ACTIVO":"○  CONTROL DESACTIVADO");int brightness=Settings.System.getInt(getContentResolver(),Settings.System.SCREEN_BRIGHTNESS,128);reading.setText(Curve.toPercent(brightness)+"%  de brillo");glow.level(Curve.toPercent(brightness)/100f);float lux=BrightnessService.lux;preview.setText(Float.isNaN(lux)?"Luz ambiental: —":"Luz ambiental: "+Math.round(lux)+" lux");toggle.setText(active?"Detener control":"Activar control");permission.setText(Settings.System.canWrite(this)?"Permiso de ajustes concedido":"Se necesita permiso para controlar el brillo del sistema.");}
     @Override protected void onResume(){super.onResume();if(!isFinishing())Update.auto(this);handler.removeCallbacks(refresh);handler.post(refresh);}
     @Override protected void onPause(){handler.removeCallbacks(refresh);super.onPause();}
 }

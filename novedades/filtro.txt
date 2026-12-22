@@ -1,3 +1,2 @@
-• Usa mucha menos memoria y pesa la mitad
-• La foto siguiente se asoma detrás de la tarjeta
-• Te aviso cuando salga una versión nueva
+• Al deslizar, la foto se inclina y te muestra ✓ o ✕ antes de soltarla
+• Una esfera gira mientras analiza

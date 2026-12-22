@@ -149,7 +149,7 @@ public class ReviewActivity extends Ui {
         undo.push(new Object[]{it, a});
         if (nextShot != null) { if (back.getVisibility() != View.VISIBLE) peek(0); back.animate().scaleX(1f).scaleY(1f).setDuration(160).start(); }
         img.animate().translationX(a == 0 ? 0 : a * img.getWidth()).translationY(a == 0 ? -img.getHeight() : 0).alpha(0f).setDuration(160).withEndAction(() -> {
-            img.setTranslationX(0); img.setTranslationY(0); img.setRotation(0); img.setAlpha(1f); back.setVisibility(View.INVISIBLE);
+            img.setTranslationX(0); img.setTranslationY(0); img.setRotation(0); img.setRotationY(0); verdict.set(0, 0); img.setAlpha(1f); back.setVisibility(View.INVISIBLE);
             idx++;
             if (toTrash.size() >= 40) finishBatch(false); else show();
         }).start();
@@ -170,7 +170,25 @@ public class ReviewActivity extends Ui {
     }
     @Override public void onBackPressed() { if (!toTrash.isEmpty()) finishBatch(true); else { Ai.save(this); finish(); } }
 
+    private Verdict verdict;
+    /** What letting go would do, drawn on the photo itself. */
+    private static final class Verdict extends android.graphics.drawable.Drawable {
+        private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG); private final float d; private float x, up;
+        Verdict(float d) { this.d = d; p.setTextAlign(android.graphics.Paint.Align.CENTER); p.setTypeface(android.graphics.Typeface.DEFAULT_BOLD); }
+        void set(float x, float up) { this.x = Math.max(-1, Math.min(1, x)); this.up = Math.max(0, Math.min(1, up)); invalidateSelf(); }
+        @Override public void draw(android.graphics.Canvas c) {
+            boolean side = Math.abs(x) >= up * .8f; float k = side ? Math.abs(x) : up; if (k < .12f) return;
+            android.graphics.Rect b = getBounds(); int col = side ? x > 0 ? 0x17a663 : 0xe5484d : 0x5b4cf0; float cx = side ? x > 0 ? b.left : b.right : b.centerX(), cy = side ? b.centerY() : b.bottom, r = Math.max(b.width(), b.height()) * (.45f + .4f * k);
+            p.setShader(new android.graphics.RadialGradient(cx, cy, r, new int[]{(int) (225 * k) << 24 | col, (int) (110 * k) << 24 | col, col}, null, android.graphics.Shader.TileMode.CLAMP)); c.drawRect(b, p); p.setShader(null);
+            float s = (30 + 22 * k) * d, mx = side ? x > 0 ? b.left + 62 * d : b.right - 62 * d : b.centerX(), my = side ? b.top + 74 * d : b.bottom - 74 * d;
+            p.setColor((int) (255 * k) << 24 | col); c.drawCircle(mx, my, s * .8f, p); p.setColor((int) (255 * k) << 24 | 0xffffff); p.setTextSize(s); c.drawText(side ? x > 0 ? "✓" : "✕" : "↑", mx, my + s * .36f, p);
+        }
+        @Override public void setAlpha(int a) { }
+        @Override public void setColorFilter(android.graphics.ColorFilter f) { }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+    }
     private void swipe() {
+        verdict = new Verdict(getResources().getDisplayMetrics().density); img.setForeground(verdict);
         stage.setOnTouchListener(new View.OnTouchListener() {
             float sx, sy; boolean moved;
             @Override public boolean onTouch(View v, MotionEvent e) {
@@ -179,15 +197,14 @@ public class ReviewActivity extends Ui {
                     case MotionEvent.ACTION_MOVE: {
                         float dx = e.getRawX() - sx, dy = e.getRawY() - sy;
                         if (Math.abs(dx) > dp(8) || Math.abs(dy) > dp(8)) moved = true;
-                        img.setTranslationX(dx); img.setTranslationY(Math.min(0, dy)); img.setRotation(dx / 40f); if (moved) peek(Math.max(Math.abs(dx), -dy) / v.getWidth());
-                        stage.setBackgroundColor(dx > dp(60) ? 0x3317a663 : dx < -dp(60) ? 0x33e5484d : dy < -dp(80) ? 0x335b4cf0 : 0);
+                        img.setTranslationX(dx); img.setTranslationY(Math.min(0, dy)); img.setRotation(dx / 40f); img.setCameraDistance(9000 * getResources().getDisplayMetrics().density); img.setRotationY(Math.max(-22, Math.min(22, dx / v.getWidth() * 34))); verdict.set(dx / (v.getWidth() * 0.28f), -dy / (v.getHeight() * 0.2f)); if (moved) peek(Math.max(Math.abs(dx), -dy) / v.getWidth());
                         return true;
                     }
                     case MotionEvent.ACTION_UP: {
                         float dx = e.getRawX() - sx, dy = e.getRawY() - sy; stage.setBackgroundColor(0);
                         float w = v.getWidth() * 0.28f;
                         if (dx > w) act(1); else if (dx < -w) act(-1); else if (dy < -v.getHeight() * 0.2f) act(0);
-                        else { img.animate().translationX(0).translationY(0).rotation(0).setDuration(150).start(); if (!moved) openItem(); else back.animate().scaleX(0.92f).scaleY(0.92f).setDuration(150).start(); }
+                        else { verdict.set(0, 0); img.animate().translationX(0).translationY(0).rotation(0).rotationY(0).setInterpolator(new android.view.animation.OvershootInterpolator(2.4f)).setDuration(380).withEndAction(() -> img.animate().setInterpolator(null)).start(); if (!moved) openItem(); else back.animate().scaleX(0.92f).scaleY(0.92f).setDuration(150).start(); }
                         return true;
                     }
                 }

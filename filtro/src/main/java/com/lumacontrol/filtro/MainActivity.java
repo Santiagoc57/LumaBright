@@ -94,7 +94,8 @@ public class MainActivity extends Ui {
         bot.addView(display(busy ? "Ver el análisis  →" : "Analizar  →", 17, 0xf2ffffff, 600), new LinearLayout.LayoutParams(0, -2, 1));
         ImageView play = new ImageView(this); play.setImageResource(R.drawable.ic_play); play.setColorFilter(0xff111111); int pp = dp(16); play.setPadding(pp + dp(2), pp, pp - dp(2), pp);
         GradientDrawable pb = new GradientDrawable(); pb.setShape(GradientDrawable.OVAL); pb.setColor(0xffffffff); play.setBackground(pb); play.setElevation(dp(4));
-        bot.addView(play, new LinearLayout.LayoutParams(dp(60), dp(60)));
+        if (busy) bot.addView(new Fx.Orb(this, 0xffffffff, 0xff8be9ff), new LinearLayout.LayoutParams(dp(92), dp(92)));
+        else bot.addView(play, new LinearLayout.LayoutParams(dp(60), dp(60)));
         hc.addView(bot, lp(-1, -2, 22));
         hero.addView(hc);
         TextView prog = display(" ", 13, 0xffffffff, 700); prog.setPadding(dp(14), dp(8), dp(14), dp(8)); prog.setBackground(round(0x66000000, 99));
