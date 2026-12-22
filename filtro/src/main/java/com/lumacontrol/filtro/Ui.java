@@ -325,7 +325,7 @@ abstract class Ui extends Activity {
     }
     /** g[0] = header, the rest = keys. count: -1 = unknown; things with none are left out. Long sections show the first ones and «+N más». */
     void filterSection(LinearLayout c, String[] g, Set<String> want, Set<String> excl, Map<String, Integer> cnt, java.util.function.ToIntFunction<String> count, java.util.function.Function<String, String> label, Runnable upd) {
-        List<View> l = new ArrayList<>(); List<String> on = new ArrayList<>(); int more = 0; boolean all = unfolded.contains(g[0]);
+        List<View> l = new ArrayList<>(); List<String> on = new ArrayList<>(); int more = 0; boolean all = unfolded.contains(g[0]) || g.length <= 10;
         for (int i = 1; i < g.length; i++) { String k = g[i], s = label.apply(k); boolean yes = want.contains(k), no = excl.contains(k); Integer n0 = cnt.get(k); int n = n0 != null ? n0 : count.applyAsInt(k); cnt.put(k, n); if (n == 0 && !yes && !no) continue;
             if (yes) on.add(s); if (no) saysNo.add(s); if (!all && l.size() >= 6 && !yes && !no) { more++; continue; }
             l.add(filterChip(s, n, yes, no, () -> { if (yes || no) { want.remove(k); excl.remove(k); } else (hiding ? excl : want).add(k); upd.run(); })); }

@@ -207,6 +207,7 @@ public class MainActivity extends Ui {
         bg.setCornerRadius(dp(22)); bg.setStroke(dp(1), 0xfff0eff5); t.setBackground(bg); t.setElevation(dp(1.5f));
         t.addView(iconBox(icon, c1, c2, 36, 11));
         TextView ti = display(title, 15.5f, FG, 800); ti.setSingleLine(true); ti.setEllipsize(android.text.TextUtils.TruncateAt.END); t.addView(ti, lp(-2, -2, 10));
+        float room = (getResources().getDisplayMetrics().widthPixels - dp(52)) / 3f - dp(24), wide = ti.getPaint().measureText(title); if (wide > room) ti.setTextSize(Math.max(11.5f, 15.5f * room / wide)); // «Notas de voz» whole, a bit smaller
         TextView st = text(" ", 11.5f, MUTED, false); st.setSingleLine(true); st.setEllipsize(android.text.TextUtils.TruncateAt.END); t.addView(st, lp(-2, -2, 2));
         press(t, r);
         LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, -2, 1); if (row.getChildCount() > 0) l.leftMargin = dp(10); row.addView(t, l); return st;

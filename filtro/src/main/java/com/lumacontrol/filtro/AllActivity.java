@@ -19,7 +19,7 @@ public class AllActivity extends Ui {
         {"Naturaleza", "Plant|Flower|Tree|Garden|Forest|Grass|Sky|Sunset", "naturaleza, plantas, árboles o un atardecer"}, {"Fiesta", "Party|Balloon|Cake|Christmas|Wedding|Concert", "una fiesta o celebración"},
         {"Casa", "Room|Bed|Couch|Kitchen|Furniture", "el interior de una casa"}, {"Carro", "Car|Vehicle|Motorcycle|Wheel", "un carro o una moto"}};
     /** In the trash: which ones you still have somewhere else. */
-    private static final String F_COPY = "Con copia guardada", F_SENT = "Enviadas a Google Fotos", F_ALONE = "Sin copia"; private Set<String> copied = new HashSet<>(), sentOut = new HashSet<>();
+    private static final String F_COPY = "Con copia guardada", F_SENT = "Enviadas a Google Fotos", F_ALONE = "Sin copia", K_STICKER = "Stickers", K_AUDIO = "Audios", K_DOC = "Documentos y otros"; private Set<String> copied = new HashSet<>(), sentOut = new HashSet<>();
     private boolean trashMode; private long from, to; private long[] ids;
     private List<Media.Item> all = new ArrayList<>(), shown = new ArrayList<>();
     private final Map<String, Set<String>> tags = new HashMap<>(); private final Map<String, Integer> verdict = new HashMap<>();
@@ -141,7 +141,7 @@ public class AllActivity extends Ui {
         LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-2, -2); l.rightMargin = dp(8); chips.addView(t, l);
     }
     private static String label(String k) { if (k.startsWith("p:") || k.startsWith("l:")) return k.substring(2); switch (k) { case Jobs.F_FACE: return "Personas"; case Jobs.F_TRASH: return "Parece basura"; case Jobs.F_KEEP: return "Para guardar"; case Jobs.F_ASK: return "Dudosas"; case Jobs.F_BURST: return "Repetidas de una ráfaga"; case Jobs.F_BURN: return "Con mucha luz"; default: return k; } }
-    private static final String[][] GROUPS = {{"Tipo", "Fotos", "Videos"},
+    private static final String[][] GROUPS = {{"Tipo", "Fotos", "Videos", K_STICKER, K_AUDIO, K_DOC},
         {"Qué se ve", Jobs.F_FACE, Jobs.F_ANIMAL, Jobs.F_CAP, Jobs.F_DOC, Jobs.F_IMPORTANT, Jobs.F_MEME, Jobs.F_CHAIN, Jobs.F_EXPIRE, Jobs.F_DESIGN, Jobs.F_PRIVATE},
         {"Calidad y copias", Jobs.F_DUP, Jobs.F_BURST, Jobs.F_BLUR, Jobs.F_EYES, Jobs.F_DARK, Jobs.F_BURN},
         {"Fecha", "Último mes", "Más de un año"}, {"Tamaño", "Grandes (+2 MB)", Jobs.F_BIGVID}, {"Lo que sugiere la IA", Jobs.F_TRASH, Jobs.F_KEEP, Jobs.F_ASK}, {"Copia", F_COPY, F_SENT, F_ALONE}};
@@ -150,7 +150,7 @@ public class AllActivity extends Ui {
         Map<String, Integer> cnt = new HashMap<>(); java.util.function.ToIntFunction<String> n = k -> k.startsWith("l:") ? -1 : count(k); java.util.function.Function<String, String> lb = AllActivity::label;
         filterSheet("Ej.: carro, comida, letrero", Find.smart(this) ? null : "Por ahora solo mira el texto y las etiquetas de cada foto. Para reconocer lo que se ve, termina «Entender» en Analizar.", want, excl, noWords, shown.size(), (c, upd) -> {
             List<String> pp = new ArrayList<>(Collections.singletonList("Tus personas")); for (String p : people.keySet()) pp.add("p:" + p);
-            int copy = GROUPS.length - 1; if (trashMode) filterSection(c, GROUPS[copy], want, excl, cnt, n, lb, upd);
+            int copy = GROUPS.length - 1; if (trashMode) filterSection(c, GROUPS[copy], want, excl, cnt, n, lb, upd); // first: is it safe to delete?
             for (int i = 0; i < copy; i++) { if (trashMode && i == copy - 1) continue; filterSection(c, GROUPS[i], want, excl, cnt, n, lb, upd); if (i == 1) filterSection(c, pp.toArray(new String[0]), want, excl, cnt, n, lb, upd); }
             String[] pl = new String[PLACES.length + 1]; pl[0] = "Lugares y escenas"; for (int i = 0; i < PLACES.length; i++) pl[i + 1] = "l:" + PLACES[i][0]; filterSection(c, pl, want, excl, cnt, n, lb, upd);
         }, this::changed);
@@ -180,14 +180,19 @@ public class AllActivity extends Ui {
     }
     private Set<String> cachedKeys(List<Media.Item> l, String k) { String ck = Find.precision(this) + k; Set<String> s = hidden.get(ck); if (s == null) { s = k.startsWith("l:") ? placeKeys(l, k.substring(2)) : wordKeys(l, k.substring(2)); if (l == all) hidden.put(ck, s); } return s; }
     private static String n(int v) { return String.format(Locale.getDefault(), "%,d", v).replace(',', '.'); }
+    /** The trash mixes photos with everything else. */
+    private static String kind(Media.Item it) {
+        if (it.video) return "Videos"; if (it.binKey == null) return "Fotos"; String n = Bin.original(it.binKey), t = FilesActivity.type(n);
+        return n.toLowerCase(Locale.ROOT).endsWith(".webp") || n.toLowerCase(Locale.ROOT).endsWith(".was") ? K_STICKER : t.equals("Imágenes") ? "Fotos" : t.equals("Videos") ? "Videos" : t.equals("Audios") ? K_AUDIO : K_DOC;
+    }
     private boolean match(String f, Media.Item it) {
         long now = System.currentTimeMillis(); Set<String> t = tags.get(it.key()); Integer v = verdict.get(it.key());
         switch (f) {
-            case "Fotos": return !it.video; case "Videos": return it.video;
+            case "Fotos": return !it.video && (it.binKey == null || kind(it).equals("Fotos")); case K_STICKER: case K_AUDIO: case K_DOC: return kind(it).equals(f); case "Videos": return it.video;
             case "Grandes (+2 MB)": return it.size > 2_000_000;
             case "Último mes": return now - it.taken < 30L * 86400_000;
             case "Más de un año": return now - it.taken > 365L * 86400_000;
-            case F_COPY: return copied.contains(it.key()); case F_SENT: return sentOut.contains(it.key()); case F_ALONE: return !copied.contains(it.key()) && !sentOut.contains(it.key());
+            case F_COPY: return copied.contains(it.key()); case F_SENT: return sentOut.contains(it.key()); case F_ALONE: return (kind(it).equals("Fotos") || kind(it).equals("Videos")) && !copied.contains(it.key()) && !sentOut.contains(it.key());
             case Jobs.F_TRASH: return v != null && v == Ai.TRASH;
             case Jobs.F_KEEP: return v != null && v == Ai.KEEP;
             case Jobs.F_ASK: return v != null && v == Ai.ASK;
@@ -286,8 +291,8 @@ public class AllActivity extends Ui {
     }
     private void sort() {
         switch (order) {
-            case "Recientes": shown.sort((a, b) -> Long.compare(b.taken, a.taken)); break;
-            case "Antiguas": shown.sort((a, b) -> Long.compare(a.taken, b.taken)); break;
+            case "Recientes": shown.sort((a, b) -> trashMode ? Long.compare(b.expires, a.expires) : Long.compare(b.taken, a.taken)); break; // in the trash: what you just threw away
+            case "Antiguas": shown.sort((a, b) -> trashMode ? Long.compare(a.expires, b.expires) : Long.compare(a.taken, b.taken)); break;
             case "Pesadas": shown.sort((a, b) -> Long.compare(b.size, a.size)); break;
             case "Aleatorio": Collections.shuffle(shown, new Random(seed)); break;
             default: break; // relevance: as found
@@ -448,7 +453,7 @@ public class AllActivity extends Ui {
         if (l.isEmpty()) { bar.addView(text("Toca las fotos para elegir", 14, MUTED, false)); return; }
         if (trashMode) {
             act(R.drawable.ln_restore, "Restaurar", () -> restore(l, () -> { sel.clear(); keepPlace = true; load(); }));
-            act(R.drawable.ln_delete_forever, "Borrar para siempre", () -> { int alone = 0; for (Media.Item it : l) if (match(F_ALONE, it)) alone++;
+            act(R.drawable.ln_delete_forever, "Borrar para siempre", () -> { int alone = 0; for (Media.Item it : l) if (!copied.contains(it.key()) && !sentOut.contains(it.key())) alone++;
                 new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("¿Borrar " + n(l.size()) + " para siempre?").setMessage((alone == 0 ? "Todas tienen copia guardada o las enviaste a Google Fotos." : alone == l.size() ? "Ninguna tiene copia guardada que yo conozca." : n(alone) + " no tienen copia guardada que yo conozca.") + " Esto no se puede deshacer.")
                     .setPositiveButton("Borrar", (d, w) -> { keepPlace = true; purge(l, () -> { sel.clear(); load(); }); }).setNegativeButton("Cancelar", null).show(); });
         } else {

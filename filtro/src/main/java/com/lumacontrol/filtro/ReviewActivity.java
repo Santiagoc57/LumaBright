@@ -23,7 +23,7 @@ public class ReviewActivity extends Ui {
         super.onCreate(b);
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(BG); root.setClipChildren(false);
         LinearLayout top = new LinearLayout(this); top.setOrientation(LinearLayout.VERTICAL); top.setPadding(dp(16), dp(50), dp(16), dp(4));
-        counter = text("", 14, MUTED, false); top.addView(largeTitle("Revisar")); top.addView(counter);
+        counter = text("", 14, MUTED, false); top.addView(largeTitle("Revisar")); LinearLayout cr = new LinearLayout(this); cr.setGravity(Gravity.CENTER_VERTICAL); cr.addView(counter, new LinearLayout.LayoutParams(0, -2, 1)); first = chip("⤒ Desde el principio", ACC2, ACC); first.setTextSize(13); first.setPadding(dp(12), dp(5), dp(12), dp(5)); first.setVisibility(View.GONE); first.setOnClickListener(v -> fromStart()); cr.addView(first); top.addView(cr);
         hint = text("", 15, FG, true); hint.setPadding(dp(12), dp(6), dp(12), dp(6)); hint.setSingleLine(true); hint.setEllipsize(android.text.TextUtils.TruncateAt.END); top.addView(hint, lp(-2, -2, 8));
         info = text("", 13, MUTED, false); top.addView(info, lp(-2, -2, 6));
         root.addView(top);
@@ -50,7 +50,6 @@ public class ReviewActivity extends Ui {
         boolean oldest = Media.prefs(this).getBoolean("oldest", false);
         long[] only = getIntent().getLongArrayExtra("ids");
         String mode = getIntent().getStringExtra("mode"); resume = only == null && mode == null && !Find.active() && !"Aleatorio".equals(Media.prefs(this).getString("reviewOrder", "Recientes"));
-        first = chip("⤒ Desde el principio", ACC2, ACC); first.setVisibility(View.GONE); first.setOnClickListener(v -> fromStart());
         new Thread(() -> { List<Media.Item> l = Media.pending(this, oldest);
             if (only != null) { Map<Long, Media.Item> m = new HashMap<>(); for (Media.Item it : l) m.put(it.id, it); l = new ArrayList<>(); for (long x : only) if (m.containsKey(x)) l.add(m.get(x)); }
             else if (Find.active()) l = Find.run(this, l, Find.q).items;
@@ -81,7 +80,7 @@ public class ReviewActivity extends Ui {
         gc.setOnClickListener(v -> { if (items.isEmpty()) return; long[] x = new long[items.size() - Math.min(idx, items.size())]; for (int i = 0; i < x.length; i++) x[i] = items.get(idx + i).id;
             startActivity(new Intent(this, AllActivity.class).putExtra("ids", x).putExtra("title", title.getText().toString())); finish(); });
         LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(-2, -2); gl.leftMargin = dp(8); tl.addView(gc, gl);
-        top.addView(tl, 1, lp(-2, -2, 8)); top.addView(first, 2, lp(-2, -2, 8));
+        top.addView(tl, 1, lp(-2, -2, 8));
     }
     /** Material "glass": translucent fill, thin light border. */
     android.graphics.drawable.GradientDrawable glass(int fill) {

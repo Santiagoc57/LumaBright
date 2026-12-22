@@ -66,7 +66,7 @@ class Bin {
             long exp = o.optLong("t") + KEEP;
             if (exp < System.currentTimeMillis()) { f.delete(); k.remove(); dirty = true; continue; }
             Media.Item it = new Media.Item(); it.id = o.optLong("id", key.hashCode()); it.name = key; it.path = ""; it.uri = Uri.fromFile(f);
-            it.video = o.optBoolean("video"); it.date = o.optLong("date"); it.size = o.optLong("size"); it.expires = exp; it.chat = o.optString("chat", null); it.binKey = key;
+            it.video = o.optBoolean("video"); it.date = o.optLong("date"); it.size = o.optLong("size"); it.expires = exp; it.chat = o.optString("chat", null); it.binKey = key; it.taken = Media.taken(original(key), it.date); // the photo's own day, for «Fecha»
             out.add(it);
         }
         if (dirty) write(idx);
