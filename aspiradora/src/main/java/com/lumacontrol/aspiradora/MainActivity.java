@@ -49,6 +49,7 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(BG); getWindow().setNavigationBarColor(BG);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         root = new FrameLayout(this); root.setBackgroundColor(BG); setContentView(root);
+        pinWifi();
         start();
     }
 
@@ -66,7 +67,29 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() { super.onResume(); if (robot != null) { h.removeCallbacks(poll); h.post(poll); } }
     @Override protected void onPause() { super.onPause(); h.removeCallbacks(poll); }
-    @Override protected void onDestroy() { io.shutdownNow(); super.onDestroy(); }
+    @Override protected void onDestroy() {
+        if (wifiCb != null) try { cm.unregisterNetworkCallback(wifiCb); } catch (Exception ignored) { }
+        Miio.binder = null; io.shutdownNow(); super.onDestroy();
+    }
+
+    // When the Wi-Fi is weak Android sends traffic over 4G, where the robot can't be reached.
+    // Asking for the Wi-Fi network itself (no internet needed) and binding our sockets to it keeps talking to the robot.
+    private android.net.ConnectivityManager cm;
+    private android.net.ConnectivityManager.NetworkCallback wifiCb;
+    private volatile android.net.Network wifi;
+    private void pinWifi() {
+        cm = getSystemService(android.net.ConnectivityManager.class);
+        Miio.binder = s -> { android.net.Network n = wifi; if (n != null) n.bindSocket(s); };
+        wifiCb = new android.net.ConnectivityManager.NetworkCallback() {
+            @Override public void onAvailable(android.net.Network n) { wifi = n; h.post(() -> { if (robot != null && offline) refresh(); }); }
+            @Override public void onLost(android.net.Network n) { if (n.equals(wifi)) wifi = null; h.post(() -> { lastSig = ""; render(); }); }
+        };
+        try {
+            cm.requestNetwork(new android.net.NetworkRequest.Builder()
+                .addTransportType(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+                .removeCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET).build(), wifiCb);
+        } catch (Exception e) { wifiCb = null; }
+    }
 
     // ───────────────────────── first run ─────────────────────────
 
@@ -198,8 +221,8 @@ public class MainActivity extends Activity {
     }
 
     private String sig() {
-        if (st == null) return "none" + offline + tab;
-        return tab + "|" + offline + "|" + st.state + st.error + st.battery + st.suction + st.water + st.mopMode + st.area + st.minutes
+        if (st == null) return "none" + offline + tab + (wifi != null);
+        return tab + "|" + offline + (wifi != null) + "|" + st.state + st.error + st.battery + st.suction + st.water + st.mopMode + st.area + st.minutes
             + st.edge + st.volume + st.light + st.repeat + st.route + st.mopType + "|" + java.util.Arrays.toString(parts) + java.util.Arrays.toString(dnd);
     }
 
@@ -212,7 +235,7 @@ public class MainActivity extends Activity {
         lastSig = s;
         page.removeAllViews(); dial = null;
         if (offline) {
-            banner = text(this, "No encuentro la aspiradora en tu Wi-Fi. Sigo intentando…", 13.5f, CLAY, SANS_MED);
+            banner = text(this, wifi == null ? "El teléfono no está en el Wi-Fi de la casa. Conéctalo y vuelvo a intentar." : "El Wi-Fi está flojo aquí: no contesta la aspiradora. Sigo intentando…", 13.5f, CLAY, SANS_MED);
             banner.setBackground(round(CLAY_SOFT, 16)); banner.setPadding(dp(14), dp(10), dp(14), dp(10));
             page.addView(banner, lp(-1, -2, 0));
         }

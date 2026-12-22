@@ -33,20 +33,29 @@ public class Miio {
         key = md5(token); iv = md5(cat(key, token));
     }
 
+    /** Lets the app pin our sockets to the Wi-Fi, so a weak Wi-Fi doesn't send them out over mobile data. */
+    public interface Binder { void bind(DatagramSocket s) throws Exception; }
+    public static volatile Binder binder;
+    static DatagramSocket socket() throws Exception {
+        DatagramSocket s = new DatagramSocket();
+        Binder b = binder; if (b != null) try { b.bind(s); } catch (Exception ignored) { }
+        return s;
+    }
+
     public void setIp(String ip) { if (!ip.equals(this.ip)) { this.ip = ip; deviceId = -1; } }
     public String ip() { return ip; }
 
     /** Sends one command and returns its "result" (usually a JSONArray). Throws on timeout or device error. */
     public synchronized Object call(String method, Object params) throws Exception {
         Exception last = null;
-        for (int attempt = 0; attempt < 3; attempt++) {
+        for (int attempt = 0; attempt < 4; attempt++) {
             try {
-                if (deviceId == -1 || attempt > 0) hello();
+                if (deviceId == -1 || attempt == 2) hello();
                 int id = ++msgId;
                 JSONObject req = new JSONObject().put("id", id).put("method", method).put("params", params == null ? new JSONArray() : params);
                 int st = stamp + (int) ((System.currentTimeMillis() - stampAt) / 1000);
                 byte[] pkt = encode(req.toString(), deviceId, st);
-                try (DatagramSocket s = new DatagramSocket()) {
+                try (DatagramSocket s = socket()) {
                     s.setSoTimeout(2500);
                     s.send(new DatagramPacket(pkt, pkt.length, InetAddress.getByName(ip), PORT));
                     byte[] buf = new byte[65535];
@@ -70,7 +79,7 @@ public class Miio {
 
     private void hello() throws Exception {
         byte[] h = helloPacket();
-        try (DatagramSocket s = new DatagramSocket()) {
+        try (DatagramSocket s = socket()) {
             s.setSoTimeout(2000);
             s.send(new DatagramPacket(h, h.length, InetAddress.getByName(ip), PORT));
             byte[] buf = new byte[64]; DatagramPacket r = new DatagramPacket(buf, buf.length); s.receive(r);
@@ -82,7 +91,7 @@ public class Miio {
     /** Broadcasts a hello on the Wi-Fi and returns the IPs that answered (with their device id). */
     public static java.util.List<String[]> discover(int waitMs) {
         java.util.List<String[]> out = new java.util.ArrayList<>();
-        try (DatagramSocket s = new DatagramSocket()) {
+        try (DatagramSocket s = socket()) {
             s.setBroadcast(true); s.setSoTimeout(400);
             byte[] h = helloPacket();
             s.send(new DatagramPacket(h, h.length, InetAddress.getByName("255.255.255.255"), PORT));
