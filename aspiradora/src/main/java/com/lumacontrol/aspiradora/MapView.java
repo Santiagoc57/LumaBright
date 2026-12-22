@@ -86,6 +86,20 @@ public class MapView extends View {
         float pad = 18 * d, w = getWidth() - 2 * pad, h = getHeight() - 2 * pad;
         scale = Math.min(w / (maxX - minX), h / (maxY - minY));
         ox = pad + (float) ((w - (maxX - minX) * scale) / 2); oy = pad + (float) ((h - (maxY - minY) * scale) / 2);
+        // the user's pinch and drag on top of the fitted view: screen' = screen × zoom + t
+        scale *= zoom; ox = ox * zoom + tx; oy = oy * zoom + ty;
+    }
+
+    // ── zoom & pan ──
+    private Runnable pendingSpot;
+    private float zoom = 1, tx, ty, lastDist, lastMx, lastMy, lastX, lastY; private boolean gesture, panning; private long lastTap;
+    public boolean zoomed() { return zoom != 1 || tx != 0 || ty != 0; }
+    public void resetView() { zoom = 1; tx = 0; ty = 0; invalidate(); }
+    private void zoomBy(float k, float fx, float fy) {
+        float nz = Math.max(1f, Math.min(12f, zoom * k)); k = nz / zoom; zoom = nz;
+        tx = (tx - fx) * k + fx; ty = (ty - fy) * k + fy;
+        if (zoom == 1f) { tx = 0; ty = 0; }
+        invalidate();
     }
     private float sx(double x) { return ox + (float) ((x - minX) * scale); }
     private float sy(double y) { return oy + (float) ((maxY - y) * scale); } // y up in the robot, down on screen
@@ -188,6 +202,30 @@ public class MapView extends View {
 
     @Override public boolean onTouchEvent(MotionEvent e) {
         if (trail == null) return false;
+        // two fingers: pinch to zoom and drag to move, in any mode
+        if (e.getPointerCount() >= 2) {
+            float mx = (e.getX(0) + e.getX(1)) / 2, my = (e.getY(0) + e.getY(1)) / 2, dist = (float) Math.hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1));
+            if (!gesture || e.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN) {
+                gesture = true; removeCallbacks(longPress);
+                if (drawing) { drawing = false; zone = null; }
+                lastDist = dist; lastMx = mx; lastMy = my; return true;
+            }
+            if (e.getActionMasked() == MotionEvent.ACTION_MOVE) {
+                tx += mx - lastMx; ty += my - lastMy;
+                if (lastDist > 10 * d) zoomBy(dist / lastDist, mx, my);
+                lastDist = dist; lastMx = mx; lastMy = my; invalidate();
+            }
+            if (e.getActionMasked() == MotionEvent.ACTION_POINTER_UP) { lastX = -1; }
+            return true;
+        }
+        if (gesture) { // the last finger of a pinch: wait for it to lift
+            if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) gesture = false;
+            return true;
+        }
+        if (panning && e.getActionMasked() == MotionEvent.ACTION_MOVE) {
+            tx += e.getX() - lastX; ty += e.getY() - lastY; lastX = e.getX(); lastY = e.getY(); invalidate(); return true;
+        }
+        if (panning && (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL)) { panning = false; return true; }
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 downX = e.getX(); downY = e.getY(); downAt = System.currentTimeMillis(); drawing = false;
@@ -196,7 +234,11 @@ public class MapView extends View {
                 return true;
             case MotionEvent.ACTION_MOVE:
                 if (drawing) { double[] w = world(e.getX(), e.getY()); zone[2] = w[0]; zone[3] = w[1]; invalidate(); }
-                else if (Math.hypot(e.getX() - downX, e.getY() - downY) > 12 * d) removeCallbacks(longPress);
+                else if (Math.hypot(e.getX() - downX, e.getY() - downY) > 12 * d) {
+                    // in «Limpiar», a quick drag with one finger moves the map (keep pressed to draw a zone instead)
+                    removeCallbacks(longPress);
+                    if (mode == 0) { panning = true; lastX = e.getX(); lastY = e.getY(); }
+                }
                 return true;
             case MotionEvent.ACTION_UP:
                 removeCallbacks(longPress);
@@ -211,9 +253,16 @@ public class MapView extends View {
                     if (c2 - a < 0.5 || d2 - b < 0.5) { zone = null; invalidate(); return true; }
                     zone = new double[]{a, b, c2, d2}; invalidate();
                     if (listener != null) listener.zone(a, b, c2, d2);
+                } else if (mode == 0 && Math.hypot(e.getX() - downX, e.getY() - downY) < 12 * d && System.currentTimeMillis() - downAt < 350
+                        && System.currentTimeMillis() - lastTap < 280) {
+                    // double tap: zoom in there, or back to the whole house
+                    lastTap = 0; removeCallbacks(pendingSpot); invalidate();
+                    if (zoomed()) resetView(); else zoomBy(2.5f, e.getX(), e.getY());
                 } else if (mode == 0 && Math.hypot(e.getX() - downX, e.getY() - downY) < 12 * d && System.currentTimeMillis() - downAt < 350) {
-                    spot = world(e.getX(), e.getY()); zone = null; invalidate();
-                    if (listener != null) listener.spot(spot[0], spot[1]);
+                    lastTap = System.currentTimeMillis();
+                    double[] w = world(e.getX(), e.getY());
+                    pendingSpot = () -> { spot = w; zone = null; invalidate(); if (listener != null) listener.spot(w[0], w[1]); };
+                    postDelayed(pendingSpot, 290); // wait: it may be a double tap
                 }
                 return true;
             case MotionEvent.ACTION_CANCEL:

@@ -247,7 +247,7 @@ public class MainActivity extends Activity {
     // ───────────────────────── screens ─────────────────────────
 
     private void render() {
-        if (page == null) return;
+        if (page == null || full != null) { if (full != null && mapView != null) mapView.invalidate(); return; }
         String s = sig();
         if (s.equals(lastSig)) return;
         lastSig = s;
@@ -356,6 +356,28 @@ public class MainActivity extends Activity {
 
     private int histShown = -1;
     private boolean planBusy; private String planMsg;
+    private android.app.Dialog full;
+
+    /** The map on the whole screen, with the same gestures. */
+    private void openFull() {
+        if (mapView == null) return;
+        full = new android.app.Dialog(this, android.R.style.Theme_Material_Light_NoActionBar_Fullscreen);
+        FrameLayout root = new FrameLayout(this); root.setBackgroundColor(BG);
+        if (mapView.getParent() != null) ((ViewGroup) mapView.getParent()).removeView(mapView);
+        root.addView(mapView, new FrameLayout.LayoutParams(-1, -1));
+        TextView close = text(this, "✕", 20, INK, SANS_MED); close.setGravity(Gravity.CENTER); close.setBackground(round(SURFACE, 24)); close.setElevation(dp(3));
+        close.setOnClickListener(v -> closeFull());
+        FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP | Gravity.END); cl.topMargin = dp(28); cl.rightMargin = dp(18);
+        root.addView(close, cl);
+        TextView fit = text(this, "Ver toda la casa", 14, INK, SANS_MED); fit.setGravity(Gravity.CENTER); fit.setBackground(round(SURFACE, 22)); fit.setElevation(dp(3));
+        fit.setPadding(dp(18), 0, dp(18), 0); fit.setOnClickListener(v -> mapView.resetView());
+        FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(-2, dp(44), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL); fp.bottomMargin = dp(36);
+        root.addView(fit, fp);
+        full.setContentView(root);
+        full.setOnDismissListener(d -> { full = null; lastSig = ""; render(); });
+        full.show();
+    }
+    private void closeFull() { if (full != null) { android.app.Dialog f = full; full = null; f.dismiss(); } }
 
     private void fetchPlan() {
         if (planBusy) return; planBusy = true; planMsg = null; lastSig = ""; render();
@@ -388,12 +410,13 @@ public class MainActivity extends Activity {
         if (mapView == null) {
             mapView = new MapView(this);
             mapView.set(trail, new MapView.Listener() {
-                public void spot(double x, double y) { lastSig = ""; render(); }
+                public void spot(double x, double y) { closeFull(); lastSig = ""; render(); }
                 public void zone(double a, double b, double c, double d) {
+                    closeFull();
                     if (mapView.mode == 1) { mapView.clearSelection(); addWall(new org.json.JSONObject(), 3, a, b, c, d); }
                     else { lastSig = ""; render(); }
                 }
-                public void wall(double x1, double y1, double x2, double y2) { addWall(new org.json.JSONObject(), 2, x1, y1, x2, y2); }
+                public void wall(double x1, double y1, double x2, double y2) { closeFull(); addWall(new org.json.JSONObject(), 2, x1, y1, x2, y2); }
             });
             Plan cp = Plan.cached(this);
             if (cp != null) mapView.plan(cp, prefs.getFloat("planOffX", 0), prefs.getFloat("planOffY", 0));
@@ -410,6 +433,10 @@ public class MainActivity extends Activity {
         heatB.setBackground(mapView.heat ? round(SAGE, 16) : outline(SURFACE, LINE, 16)); heatB.setPadding(dp(14), dp(8), dp(14), dp(8));
         heatB.setOnClickListener(v -> { mapView.heat = !mapView.heat; lastSig = ""; render(); });
         tools.addView(heatB);
+        TextView fullB = text(this, "⤢  Grande", 13, INK, SANS_MED);
+        fullB.setBackground(outline(SURFACE, LINE, 16)); fullB.setPadding(dp(14), dp(8), dp(14), dp(8));
+        fullB.setOnClickListener(v -> openFull());
+        LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(-2, -2); fl.leftMargin = dp(8); tools.addView(fullB, fl);
         if (Cloud.of(this).ready()) {
             TextView planB = text(this, planBusy ? "Bajando plano…" : mapView.plan == null ? "Bajar plano de Xiaomi" : "Actualizar plano", 13, INK, SANS_MED);
             planB.setBackground(outline(SURFACE, LINE, 16)); planB.setPadding(dp(14), dp(8), dp(14), dp(8));
@@ -433,6 +460,7 @@ public class MainActivity extends Activity {
             FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL); bl.topMargin = dp(10); box.addView(back, bl);
         }
         page.addView(box, lp(-1, dp(400), 12));
+        page.addView(text(this, "Pellizca para acercar o alejar, arrastra para moverte y toca dos veces para volver a ver toda la casa.", 12.5f, MUTED, SANS), lp(-1, -2, 8));
 
         if (mapView.mode == 0 && (mapView.spot != null || mapView.zone != null)) {
             LinearLayout c = card(this); page.addView(c, lp(-1, -2, 14));
