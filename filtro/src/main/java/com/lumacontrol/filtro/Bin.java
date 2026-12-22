@@ -44,9 +44,17 @@ class Bin {
     /** Same trash for documents, audios, stickers… Returns those moved. */
     static List<File> putFiles(Context c, List<File> fs) {
         String sd = Environment.getExternalStorageDirectory().getPath() + "/"; Map<Media.Item, File> m = new IdentityHashMap<>(); List<Media.Item> l = new ArrayList<>();
-        for (File f : fs) { if (!f.getPath().startsWith(sd)) continue; Media.Item it = new Media.Item(); it.name = f.getName(); it.path = f.getParent().substring(sd.length() - 1).substring(1) + "/"; it.id = (f.getPath().hashCode() & 0xffffffffL) | 1L << 40;
+        for (File f : fs) { if (!f.getPath().startsWith(sd)) continue; Media.Item it = new Media.Item(); it.name = f.getName(); it.path = f.getParent().substring(sd.length() - 1).substring(1) + "/"; it.id = idOf(f);
             it.size = f.length(); it.date = f.lastModified(); it.video = FilesActivity.type(it.name).equals("Videos"); m.put(it, f); l.add(it); }
         List<File> ok = new ArrayList<>(); for (Media.Item it : put(c, l)) ok.add(m.get(it)); return ok;
+    }
+    private static long idOf(File f) { return (f.getPath().hashCode() & 0xffffffffL) | 1L << 40; }
+    /** Undo of putFiles for one file: the newest one that left from that exact place. */
+    static synchronized boolean back(Context c, File f) {
+        JSONObject idx = read(); String key = null; long at = -1;
+        for (Iterator<String> k = idx.keys(); k.hasNext(); ) { String x = k.next(); JSONObject o = idx.optJSONObject(x); if (o != null && o.optLong("t") > at && f.getPath().equals(o.optString("orig"))) { key = x; at = o.optLong("t"); } }
+        if (key == null || f.exists() || !new File(dir(), key).renameTo(f)) return false;
+        idx.remove(key); write(idx); MediaScannerConnection.scanFile(c, new String[]{f.getPath()}, null, null); return true;
     }
     /** Name it had before the trash (keys are time_id_name). */
     static String original(String key) { return key.replaceFirst("^\\d+_-?\\d+_", ""); }
