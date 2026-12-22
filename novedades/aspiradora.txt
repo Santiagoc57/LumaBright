@@ -1,2 +1,3 @@
-• Primera versión: controla la Mop P por tu Wi-Fi, sin la app de Xiaomi
-• Limpiar, pausar, a la base, modo, potencia, agua, pasada doble, bordes, volumen, luz, no molestar y piezas
+• Mapa de la casa: se dibuja con el recorrido; toca un punto o marca una zona para limpiar solo ahí
+• Batería: ciclos de carga, salud estimada, gasto por m² y tiempo de carga
+• Piezas: botón «Nueva» para reiniciar el contador al cambiarlas

@@ -28,6 +28,13 @@ public class MiioTest {
         assertFalse(Miio.validToken("0011"));
     }
 
+    @Test public void positionsBothFormats() throws Exception {
+        java.util.List<double[]> a = Robot.parsePositions(new org.json.JSONArray("[1.5,-0.25,90,1, 2.0,0.5,0,1]"));
+        assertEquals(2, a.size()); assertEquals(-0.25, a.get(0)[1], 1e-9);
+        java.util.List<double[]> b = Robot.parsePositions(new org.json.JSONArray("[\"0|1|1.25|2.5|0|45|0\"]"));
+        assertEquals(1, b.size()); assertEquals(2.5, b.get(0)[1], 1e-9); assertEquals(45, b.get(0)[2], 1e-9);
+    }
+
     @Test public void errorText() {
         assertEquals("Ruedas atascadas", Robot.errorText(501));
         assertNull(Robot.errorText(2105));

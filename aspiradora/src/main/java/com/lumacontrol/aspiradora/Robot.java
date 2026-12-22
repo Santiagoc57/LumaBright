@@ -49,6 +49,48 @@ public class Robot {
     public void find() throws Exception { m.call("set_resetpos", new JSONArray().put(1)); }
     public void move(int dir) throws Exception { m.call("set_direction", new JSONArray().put(dir)); }
 
+    // ── map jobs (frame: metres from the dock, x right, y up; same as get_curpos) ──
+    static String f(double v) { return String.format(java.util.Locale.US, "%.4f", v); }
+    public void spot(double x, double y) throws Exception {
+        m.call("set_uploadmap", new JSONArray().put(0));
+        m.call("set_pointclean", pointArgs(1, x, y));
+    }
+    private static JSONArray pointArgs(int op, double x, double y) throws Exception { return new JSONArray().put(op).put(Double.parseDouble(f(x))).put(Double.parseDouble(f(y))); }
+    public void stopSpot() throws Exception { m.call("set_pointclean", new JSONArray().put(0).put(0).put(0)); }
+    /** Rectangle x in [a,c], y in [b,d]; repeat = times. */
+    public void zone(double a, double b, double c, double d, int times) throws Exception {
+        m.call("set_uploadmap", new JSONArray().put(1));
+        JSONArray z = new JSONArray().put(times);
+        for (int i = 0; i < times; i++) z.put(i + "_0_" + f(a) + "_" + f(d) + "_" + f(a) + "_" + f(b) + "_" + f(c) + "_" + f(b) + "_" + f(c) + "_" + f(d));
+        m.call("set_zone", z);
+        m.call("set_mode", new JSONArray().put(3).put(1));
+    }
+    public void pauseZone() throws Exception { m.call("set_mode", new JSONArray().put(3).put(3)); }
+    public void stopZone() throws Exception { m.call("set_mode", new JSONArray().put(3).put(0)); }
+    public void resetPart(int i) throws Exception { m.call("set_consumables", new JSONArray().put(i + 1).put(0)); }
+
+    /** Positions since the last call: flat groups of 4 numbers (x, y, heading, flag), or older "a|b|x|y|c|heading|d" strings. */
+    public java.util.List<double[]> positions() throws Exception {
+        Object r = m.call("get_curpos", null);
+        java.util.List<double[]> out = new java.util.ArrayList<>();
+        if (r instanceof org.json.JSONObject) r = ((org.json.JSONObject) r).opt("pos");
+        if (!(r instanceof JSONArray)) return out;
+        return parsePositions((JSONArray) r);
+    }
+    static java.util.List<double[]> parsePositions(JSONArray a) {
+        java.util.List<double[]> out = new java.util.ArrayList<>();
+        if (a.length() > 0 && a.opt(0) instanceof String) {
+            for (int i = 0; i < a.length(); i++) {
+                String[] p = a.optString(i).split("\\|");
+                if (p.length >= 6) try { out.add(new double[]{Double.parseDouble(p[2]), Double.parseDouble(p[3]), Double.parseDouble(p[5])}); } catch (NumberFormatException ignored) { }
+            }
+        } else for (int i = 0; i + 3 < a.length(); i += 4) {
+            double x = a.optDouble(i), y = a.optDouble(i + 1);
+            if (!Double.isNaN(x) && !Double.isNaN(y) && Math.abs(x) < 100 && Math.abs(y) < 100) out.add(new double[]{x, y, a.optDouble(i + 2, 0)});
+        }
+        return out;
+    }
+
     /** [main brush, side brush, filter, mop] hours used. */
     public int[] consumables() throws Exception {
         JSONArray a = (JSONArray) m.call("get_consumables", null);
