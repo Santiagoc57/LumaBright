@@ -429,7 +429,7 @@ public class MainActivity extends Activity {
             final int part = i;
             TextView reset = text(this, "  Nueva", 13, SAGE, SANS_MED); reset.setPadding(dp(8), dp(4), 0, dp(4));
             reset.setOnClickListener(v -> new android.app.AlertDialog.Builder(this).setMessage("¿Pusiste " + Robot.PARTS[part].toLowerCase() + " nuevo? El contador vuelve a cero.")
-                .setPositiveButton("Sí, es nuevo", (dd, w) -> { parts[part] = 0; send("reiniciar la pieza", r -> r.resetPart(part)); })
+                .setPositiveButton("Sí, es nuevo", (dd, w) -> { parts[part] = 0; send("reiniciar la pieza", rb -> rb.resetPart(part)); })
                 .setNegativeButton("No", null).show());
             r.addView(reset);
             c.addView(r, lp(-1, -2, 14));
