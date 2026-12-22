@@ -128,7 +128,7 @@ class Auto {
             .setContentText(txt.replace("\n", " · ")).setStyle(new Notification.BigTextStyle().bigText(txt)).setContentIntent(PendingIntent.getActivity(c, 5, new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)).build());
     }
     static String what(Context c, String d) {
-        if ("trash".equals(d)) return "van a la papelera de Luma Filtro (30 días para recuperarlas)"; if ("docs".equals(d)) return "copio en «Documentos importantes»; el original no se toca";
+        if ("trash".equals(d)) return "van a la papelera de Luma Clean (30 días para recuperarlas)"; if ("docs".equals(d)) return "copio en «Documentos importantes»; el original no se toca";
         return "copio en la carpeta «WhatsApp guardadas» y el original pasa a la papelera (30 días)" + (Media.prefs(c).getBoolean("compress", true) ? ". Los videos de más de 8 MB se copian en 720p" : "");
     }
     static final String PHOTOS = "Google Fotos sube esa carpeta solo si la activaste en Google Fotos › Ajustes › Copia de seguridad › Carpetas del dispositivo.";

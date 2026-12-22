@@ -42,7 +42,7 @@ public class AnalyzeActivity extends Ui {
         found();
         tips();
         TextView info = text("Cada trabajo solo procesa lo que le falta: si se corta o lo pausas, sigue donde quedó. «Rehacer todo» borra solo los resultados de ese trabajo. "
-            + "Sigue con la app cerrada; para que Android no lo corte: Ajustes › Apps › Luma Filtro › Batería › Sin restricciones.", 12.5f, MUTED, false);
+            + "Sigue con la app cerrada; para que Android no lo corte: Ajustes › Apps › Luma Clean › Batería › Sin restricciones.", 12.5f, MUTED, false);
         info.setPadding(dp(4), dp(22), dp(4), 0); col.addView(info);
     }
 

@@ -1,1 +1,6 @@
-• Los archivos también se revisan uno por uno: ← a la papelera, → conservar, ↑ después
+• Luma Filtro ahora se llama Luma Clean. Es la misma app: tus datos y tu papelera siguen igual
+• Otros archivos está en la pantalla principal: documentos, audios, notas de voz, stickers, GIFs y descargas
+• En «Una por una» los videos se ven dentro de la tarjeta: tócala para reproducir o pausar
+• Al volver a una lista sigues donde ibas, y «Una por una» retoma en la foto donde la dejaste
+• En la papelera, «✓ Copia» marca las fotos que todavía tienes en «WhatsApp guardadas»
+• Filtros más claros: elige «Ver solo» o «Esconder» y toca lo que quieras

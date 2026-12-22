@@ -1,8 +1,8 @@
 package com.lumacontrol.filtro;
 
-/** Help of Luma Filtro. */
+/** Help of Luma Clean. */
 public class HelpActivity extends Help {
-    @Override String name() { return "Luma Filtro"; }
+    @Override String name() { return "Luma Clean"; }
     @Override int accent() { return 0xFF5B4CF0; }
     @Override boolean light() { return true; }
     @Override String credits() { return "Reconoce con modelos de Google que corren en el teléfono."; }

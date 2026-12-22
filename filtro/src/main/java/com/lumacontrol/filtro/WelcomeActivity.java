@@ -11,7 +11,7 @@ import android.view.View;
 import android.widget.*;
 import java.util.*;
 
-/** The first minutes of Luma Filtro: see your photos, try the gesture without touching any of yours, choose what to clean. */
+/** The first minutes of Luma Clean: see your photos, try the gesture without touching any of yours, choose what to clean. */
 public class WelcomeActivity extends Welcome {
     static final int HELLO = 0, PHOTOS = 1, TRY = 2, WHERE = 3, DONE = 4;
     final int[] source = {0};
@@ -27,7 +27,7 @@ public class WelcomeActivity extends Welcome {
 
     View hello() {
         next("Empezar", true, () -> show(PHOTOS));
-        return cover("Luma Filtro", new String[][]{{"🧹", "Saca la basura de WhatsApp y de la cámara"}, {"🔎", "Busca fotos por lo que se ve en ellas"}, {"🔒", "Todo pasa dentro de tu teléfono"}}, "Son 3 pasos. Nada se borra sin que tú digas.");
+        return cover("Luma Clean", new String[][]{{"🧹", "Saca la basura de WhatsApp y de la cámara"}, {"🔎", "Busca fotos por lo que se ve en ellas"}, {"🔒", "Todo pasa dentro de tu teléfono"}}, "Son 3 pasos. Nada se borra sin que tú digas.");
     }
 
     // ---------- the permission ----------
@@ -136,7 +136,7 @@ public class WelcomeActivity extends Welcome {
             String fs = s;
             h.post(() -> { p.rows[1][1] = fs; p.invalidate(); });
         });
-        return finale("Ya puedes limpiar", "Muévelo para verlo brillar y tira del talón para entrar", p, "Entrar", () -> sharePass(p, "Luma Filtro"), null, null);
+        return finale("Ya puedes limpiar", "Muévelo para verlo brillar y tira del talón para entrar", p, "Entrar", () -> sharePass(p, "Luma Clean"), null, null);
     }
 
     @Override void end() { leave(MainActivity.class); }

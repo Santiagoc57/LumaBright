@@ -37,7 +37,6 @@ public class ToolsActivity extends Ui {
         row(g1, "📱", 0xff30b0c7, "Qué revisar", Media.SOURCES[Media.source(this)], () -> pickSource(this, this::build));
         row(g1, "🔒", FG, "Bóveda", "Con tu huella", () -> go(VaultActivity.class));
         long lb = p.getLong("lastBackup", 0); row(g1, "💾", 0xff10a36a, "Copia de seguridad", lb == 0 ? "Sin hacer" : new java.text.SimpleDateFormat("d MMM", new Locale("es")).format(new Date(lb)), () -> go(BackupActivity.class));
-        row(g1, "📁", 0xffaf52de, "Otros archivos", "Stickers, audios, docs", () -> go(OtherActivity.class));
 
 
         View anchor = new View(this); anchor.setTag("albums"); col.addView(anchor);
@@ -62,7 +61,7 @@ public class ToolsActivity extends Ui {
         row(g4, "☁", 0xff0a84ff, "Abrir Google Fotos", null, () -> { Intent i = getPackageManager().getLaunchIntentForPackage("com.google.android.apps.photos"); if (i != null) startActivity(i); });
         TextView f3 = text("Una sola vez: Biblioteca › Fotos del dispositivo › «WhatsApp guardadas» › activa Copia de seguridad. Deja apagada la de «WhatsApp Images». Lo que mandas a la papelera se recupera durante 30 días.", 13, MUTED, false);
         f3.setPadding(dp(16), dp(7), dp(16), 0); col.addView(f3);
-        col.addView(caption("Luma Filtro"));
+        col.addView(caption("Luma Clean"));
         LinearLayout g5 = group(); col.addView(g5);
         row(g5, "?", ACC, "Ayuda, privacidad e invitar", null, () -> go(HelpActivity.class));
         if (Meaning.downloading || Jobs.busy()) col.postDelayed(() -> { if (!isFinishing()) build(); }, 3000);
@@ -74,15 +73,15 @@ public class ToolsActivity extends Ui {
         LinearLayout g = group(); col.addView(g);
         if (!Senders.enabled(this)) {
             row(g, "💬", 0xff30d158, "Activar álbumes", "Permiso", () -> startActivity(new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
-            TextView t = text("Luma Filtro lee las notificaciones de WhatsApp para saber quién mandó cada foto y en qué chat. Solo WhatsApp, y queda en el teléfono. Sirve para lo que llegue desde que lo actives.", 13, MUTED, false);
+            TextView t = text("Luma Clean lee las notificaciones de WhatsApp para saber quién mandó cada foto y en qué chat. Solo WhatsApp, y queda en el teléfono. Sirve para lo que llegue desde que lo actives.", 13, MUTED, false);
             t.setPadding(dp(16), dp(7), dp(16), 0); col.addView(t); return;
         }
         row(g, "⇪", ACC, "Exportar mis chats", "Automático", () -> {
             if (!ExportService.enabled(this)) { ExportService.ask(this); return; }
             String[] o = {"Elegir cuáles…", "Los 10 más recientes", "Los 25 más recientes", "Los 60 más recientes", "Todos"}; int[] n = {0, 10, 25, 60, 999};
-            new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Exportar chats a Luma Filtro")
+            new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Exportar chats a Luma Clean")
                 .setItems(o, (d, w) -> { if (w == 0) { ExportService.collect(this); return; } new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Antes de empezar")
-                    .setMessage("Se abre WhatsApp y Luma Filtro va chat por chat: ⋮ › Más › Exportar chat › Incluir archivos. Cada chat tarda de segundos a un par de minutos. No toques WhatsApp mientras tanto; puedes detenerlo desde la notificación.")
+                    .setMessage("Se abre WhatsApp y Luma Clean va chat por chat: ⋮ › Más › Exportar chat › Incluir archivos. Cada chat tarda de segundos a un par de minutos. No toques WhatsApp mientras tanto; puedes detenerlo desde la notificación.")
                     .setPositiveButton("Empezar", (d2, w2) -> ExportService.start(this, n[w], null)).setNegativeButton("Cancelar", null).show(); }).show();
         });
         TextView loading = text("Cargando chats…", 15, MUTED, false); loading.setPadding(dp(16), dp(14), dp(16), dp(14)); g.addView(loading);
@@ -103,7 +102,7 @@ public class ToolsActivity extends Ui {
                 }
             });
         }).start();
-        TextView t = text("Elige uno o varios: todo (limpieza, similares, buscar…) trabaja solo con esos. Mantén presionado un chat para ponerle una regla (guardar todo, todo basura…).\n\nPara las fotos que ya tenías: en WhatsApp abre el chat (tu novia, un amigo, un grupo) › ⋮ › Más › Exportar chat › Incluir archivos › Luma Filtro. Se crea su álbum al instante.", 13, MUTED, false);
+        TextView t = text("Elige uno o varios: todo (limpieza, similares, buscar…) trabaja solo con esos. Mantén presionado un chat para ponerle una regla (guardar todo, todo basura…).\n\nPara las fotos que ya tenías: en WhatsApp abre el chat (tu novia, un amigo, un grupo) › ⋮ › Más › Exportar chat › Incluir archivos › Luma Clean. Se crea su álbum al instante.", 13, MUTED, false);
         t.setPadding(dp(16), dp(7), dp(16), 0); col.addView(t);
     }
 }

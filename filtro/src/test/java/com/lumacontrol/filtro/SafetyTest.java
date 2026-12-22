@@ -44,6 +44,16 @@ public class SafetyTest {
         Media.copyWhole(new ByteArrayInputStream(new byte[70000]), new ByteArrayOutputStream(), 70000);
         for (Object[] x : new Object[][]{{new byte[69999], 70000L}, {new byte[0], 0L}}) try { Media.copyWhole(new ByteArrayInputStream((byte[]) x[0]), new ByteArrayOutputStream(), (long) x[1]); fail("incomplete copy accepted"); } catch (IOException ok) { }
     }
+    @Test public void onlyARealCopyGetsTheCheck() {
+        Map<String, Set<Long>> m = new HashMap<>(); m.put(Media.plainName("IMG-20240101-WA0001 (1).jpg"), new HashSet<>(Collections.singletonList(500L))); m.put("vid-1.mp4", new HashSet<>(Collections.singletonList(90L)));
+        assertTrue(Media.hasCopy(m, "IMG-20240101-WA0001.jpg", 500, false)); assertFalse("same name, another photo", Media.hasCopy(m, "IMG-20240101-WA0001.jpg", 501, false)); assertFalse(Media.hasCopy(m, "IMG-20240101-WA0002.jpg", 500, false)); assertTrue("compressed on the way", Media.hasCopy(m, "VID-1.mp4", 900, true));
+    }
+    @Test public void startingHalfwaySkipsNothing() {
+        List<String> l = new ArrayList<>(Arrays.asList("a", "b", "c", "d")); assertTrue(ReviewActivity.startAt(l, "c", x -> x)); assertEquals(Arrays.asList("c", "d", "a", "b"), l); assertFalse(ReviewActivity.startAt(l, "gone", x -> x)); assertEquals(4, l.size());
+    }
+    @Test public void filterSentence() {
+        assertEquals("Se ve solo: Personas o Animales + Último mes, menos Capturas", Ui.sentence(Arrays.asList(Arrays.asList("Personas", "Animales"), Arrays.asList("Último mes")), Arrays.asList("Capturas"))); assertEquals("Se ve todo, menos Memes", Ui.sentence(new ArrayList<>(), Arrays.asList("Memes")));
+    }
     // ---- rules ----
     private static Set<String> set(String... s) { return new HashSet<>(Arrays.asList(s)); }
     @Test public void rules() throws Exception {

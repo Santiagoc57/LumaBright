@@ -37,7 +37,7 @@ final class Box {
         private final DataInputStream in; private final SecretKeySpec key; private final byte[] nonce = new byte[8]; private byte[] buf = new byte[0]; private int at, n; private boolean last;
         In(InputStream i, char[] pass) throws IOException {
             in = new DataInputStream(new BufferedInputStream(i)); byte[] m = new byte[MAGIC.length], salt = new byte[16];
-            try { in.readFully(m); if (!Arrays.equals(m, MAGIC)) throw new Bad("No es una copia de Luma Filtro"); in.readFully(salt); in.readFully(nonce); } catch (EOFException e) { throw new Bad("No es una copia de Luma Filtro"); }
+            try { in.readFully(m); if (!Arrays.equals(m, MAGIC)) throw new Bad("No es una copia de Luma Clean"); in.readFully(salt); in.readFully(nonce); } catch (EOFException e) { throw new Bad("No es una copia de Luma Clean"); }
             key = key(pass, salt); next();
         }
         private void next() throws IOException {

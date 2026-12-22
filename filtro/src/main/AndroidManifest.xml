@@ -15,7 +15,7 @@
         <package android:name="com.google.android.apps.docs"/><package android:name="com.microsoft.skydrive"/>
         <intent><action android:name="android.intent.action.SEND"/><data android:mimeType="image/*"/></intent>
     </queries>
-    <application android:name=".App" android:theme="@style/AppTheme" android:label="Luma Filtro" android:icon="@mipmap/ic_launcher" android:allowBackup="false" android:largeHeap="true">
+    <application android:name=".App" android:theme="@style/AppTheme" android:label="Luma Clean" android:icon="@mipmap/ic_launcher" android:allowBackup="false" android:largeHeap="true">
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
@@ -35,7 +35,7 @@
         <activity android:name=".ToolsActivity" android:exported="false"/>
         <activity android:name=".PeopleActivity" android:exported="false"/>
         <provider android:name="androidx.core.content.FileProvider" android:authorities="com.lumacontrol.filtro.files" android:exported="false" android:grantUriPermissions="true"><meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/files"/></provider>
-        <activity android:name=".ImportActivity" android:exported="true" android:label="Álbum en Luma Filtro">
+        <activity android:name=".ImportActivity" android:exported="true" android:label="Álbum en Luma Clean">
             <intent-filter><action android:name="android.intent.action.SEND"/><action android:name="android.intent.action.SEND_MULTIPLE"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="*/*"/></intent-filter>
         </activity>
         <activity android:name=".BackupActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|uiMode"/>
@@ -43,7 +43,7 @@
         <activity android:name=".MatchActivity" android:exported="false"/>
         <activity android:name=".ViewerActivity" android:exported="false" android:configChanges="orientation|screenSize"/>
         <service android:name=".Senders" android:exported="true" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"><intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter></service>
-        <service android:name=".ExportService" android:exported="true" android:label="Luma Filtro · exportar chats" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"><intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter><meta-data android:name="android.accessibilityservice" android:resource="@xml/export_service"/></service>
+        <service android:name=".ExportService" android:exported="true" android:label="Luma Clean · exportar chats" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"><intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter><meta-data android:name="android.accessibilityservice" android:resource="@xml/export_service"/></service>
         <receiver android:name=".Daily" android:exported="true">
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter>
         </receiver>

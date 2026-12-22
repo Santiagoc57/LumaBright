@@ -142,6 +142,7 @@ public class MainActivity extends Ui {
         TextView trP = mini(r3, R.drawable.ic_trash, "Papelera", 0xff8e8e9a, 0xff4a4a55, () -> startActivity(new Intent(this, AllActivity.class).putExtra("mode", "trash")));
         col.addView(r1, lp(-1, -2, 0)); col.addView(r2, lp(-1, -2, 10)); col.addView(r3, lp(-1, -2, 10));
         if (busy) anaP.setText("trabajando…");
+        others();
         // What it found: folded list (shows the last result at once, refreshes behind)
         LinearLayout foundBox = new LinearLayout(this); foundBox.setOrientation(LinearLayout.VERTICAL); col.addView(foundBox, lp(-1, -2, 22));
         Jobs.Stats cached = Jobs.cachedStats(this); if (cached != null) foundFold(foundBox, cached);
@@ -167,6 +168,29 @@ public class MainActivity extends Ui {
         }).start();
         if (busy) col.postDelayed(this::tickBusy, 4000);
     }
+    /** «Otros archivos»: the same tiles as the photos, for what isn't one. Shows the last numbers at once and counts again behind. */
+    private void others() {
+        LinearLayout ch = new LinearLayout(this); ch.setGravity(Gravity.BOTTOM); ch.addView(caption("Otros archivos"), new LinearLayout.LayoutParams(0, -2, 1)); col.addView(ch);
+        if (!Bin.usable()) { LinearLayout g = group(); row(g, "📁", 0xffaf52de, "Ver audios, documentos…", "Dar acceso", () -> startActivity(new Intent(this, OtherActivity.class))); col.addView(g); return; }
+        TextView all = display("Ver todo →", 15, 0xff3a3a46, 700); all.setPadding(dp(8), 0, dp(4), dp(10)); all.setOnClickListener(v -> startActivity(new Intent(this, OtherActivity.class))); ch.addView(all);
+        LinearLayout r1 = new LinearLayout(this), r2 = new LinearLayout(this), r3 = new LinearLayout(this); TextView[] t = new TextView[8];
+        t[0] = mini(r1, R.drawable.ic_search, "Buscar", 0xffc86bfa, 0xff9b4dff, () -> files(FilesActivity.ALL, false));
+        t[1] = mini(r1, R.drawable.ic_cards, "Una por una", 0xff3ec6ff, 0xff2a7bff, () -> files(FilesActivity.ALL, true));
+        TextView dup = mini(r1, R.drawable.ic_similar, "Repetidos", 0xff34d399, 0xff10a36a, () -> startActivity(new Intent(this, DupFilesActivity.class))); dup.setText("copias exactas");
+        t[2] = mini(r2, R.drawable.ln_doc, "Documentos", 0xff5ab0ff, 0xff2a7bff, () -> files(3, false));
+        t[3] = mini(r2, R.drawable.ln_music, "Audios", 0xffc86bfa, 0xff8b3fd9, () -> files(2, false));
+        t[4] = mini(r2, R.drawable.ln_mic, "Notas de voz", 0xffff6b8b, 0xffe8365d, () -> files(1, false));
+        t[5] = mini(r3, R.drawable.ln_sticker, "Stickers", 0xffffb340, 0xffff7a1a, () -> files(0, false));
+        t[6] = mini(r3, R.drawable.ic_play, "GIFs", 0xff4fd1e0, 0xff1795ad, () -> files(4, false));
+        t[7] = mini(r3, R.drawable.ln_download, "Descargas", 0xff8e8e9a, 0xff4a4a55, () -> files(FilesActivity.DOWNLOADS, false));
+        col.addView(r1, lp(-1, -2, 0)); col.addView(r2, lp(-1, -2, 10)); col.addView(r3, lp(-1, -2, 10));
+        String[] was = Media.prefs(this).getString("othersSay", "").split("\n"); if (was.length == t.length) for (int i = 0; i < t.length; i++) t[i].setText(was[i]);
+        new Thread(() -> { String[] s = new String[t.length]; int[] cats = {-1, -1, 3, 2, 1, 0, 4, -1};
+            for (int i = 2; i < s.length; i++) { List<java.io.File> l = i == 7 ? DupFilesActivity.downloads() : OtherActivity.files(new java.io.File(OtherActivity.ROOT + OtherActivity.CATS[cats[i]][0])); long z = 0; for (java.io.File f : l) z += f.length(); s[i] = l.isEmpty() ? "vacío" : n(l.size()) + " · " + FilesActivity.size(z); }
+            s[0] = n(DupFilesActivity.everything().size()) + " archivos"; s[1] = "borra o conserva"; Media.prefs(this).edit().putString("othersSay", String.join("\n", s)).apply();
+            runOnUiThread(() -> { if (!isFinishing()) for (int i = 0; i < t.length; i++) t[i].setText(s[i]); }); }).start();
+    }
+    private void files(int cat, boolean one) { startActivity(new Intent(this, FilesActivity.class).putExtra("cat", cat).putExtra("one", one)); }
     private static String n(int v) { return String.format(Locale.getDefault(), "%,d", v).replace(',', '.'); }
     private TextView heroProg;
     /** While analyzing: only the progress text changes (no full rebuild, no recount). */

@@ -8,7 +8,7 @@ import android.view.accessibility.*;
 import java.util.*;
 
 /**
- * Walks WhatsApp's chat list and, for each chat: ⋮ › Más › Exportar chat › Incluir archivos › Álbum en Luma Filtro.
+ * Walks WhatsApp's chat list and, for each chat: ⋮ › Más › Exportar chat › Incluir archivos › Álbum en Luma Clean.
  * If WhatsApp can't build the zip (chat too big), it exports the same chat again «Sin archivos»: ImportActivity then
  * matches each «<Multimedia omitido>» to the WhatsApp file saved at that minute.
  * It only ever taps those items (never «Vaciar», «Bloquear», send…). Stops by itself or with «Detener».
@@ -30,7 +30,7 @@ public class ExportService extends AccessibilityService {
         Intent i = c.getPackageManager().getLaunchIntentForPackage(WA); if (i != null) c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
     }
     static void ask(Context c) {
-        android.widget.Toast.makeText(c, "Activa «Luma Filtro · exportar chats». Se apaga sola al terminar", android.widget.Toast.LENGTH_LONG).show();
+        android.widget.Toast.makeText(c, "Activa «Luma Clean · exportar chats». Se apaga sola al terminar", android.widget.Toast.LENGTH_LONG).show();
         c.startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     }
     static boolean enabled(Context c) {
@@ -111,7 +111,7 @@ public class ExportService extends AccessibilityService {
                     if (!noMedia) { noMedia = true; go("open"); } else { noMedia = false; skipped++; go("back"); }
                     return;
                 }
-                if (clickText(r, "Álbum en Luma Filtro", false)) { p.edit().putLong("lastImport", 0).apply(); go("import"); return; }
+                if (clickText(r, "Álbum en Luma Clean", false)) { p.edit().putLong("lastImport", 0).apply(); go("import"); return; }
                 if (!pkg.equals(WA)) { AccessibilityNodeInfo s = scrollable(r); if (s != null) s.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD); }
                 if (waited() > 15 * 60_000) back("list");
                 return;
@@ -139,7 +139,7 @@ public class ExportService extends AccessibilityService {
         nm.createNotificationChannel(new NotificationChannel("export", "Exportar chats", NotificationManager.IMPORTANCE_LOW));
         PendingIntent stop = PendingIntent.getService(this, 1, new Intent(this, ExportService.class).setAction("STOP"), PendingIntent.FLAG_IMMUTABLE);
         nm.notify(7, new Notification.Builder(this, "export").setSmallIcon(R.drawable.ic_filtro).setOngoing(true)
-            .setContentTitle("Exportando chats a Luma Filtro").setContentText(count + " de " + max + (current != null ? " · " + current : "") + " · no toques WhatsApp")
+            .setContentTitle("Exportando chats a Luma Clean").setContentText(count + " de " + max + (current != null ? " · " + current : "") + " · no toques WhatsApp")
             .setProgress(max, count, false).addAction(new Notification.Action.Builder(null, "Detener", stop).build()).build());
     }
     // --- node helpers ---

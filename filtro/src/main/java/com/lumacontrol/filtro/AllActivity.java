@@ -18,6 +18,8 @@ public class AllActivity extends Ui {
         {"Ciudad", "Skyscraper|Building|Bridge|Tower|Road|Street", "una calle o edificios de una ciudad"}, {"Comida", "Food|Cake|Pizza|Bread|Fruit|Cuisine|Dessert", "comida en un plato"},
         {"Naturaleza", "Plant|Flower|Tree|Garden|Forest|Grass|Sky|Sunset", "naturaleza, plantas, árboles o un atardecer"}, {"Fiesta", "Party|Balloon|Cake|Christmas|Wedding|Concert", "una fiesta o celebración"},
         {"Casa", "Room|Bed|Couch|Kitchen|Furniture", "el interior de una casa"}, {"Carro", "Car|Vehicle|Motorcycle|Wheel", "un carro o una moto"}};
+    /** In the trash: which ones you still have somewhere else. */
+    private static final String F_COPY = "Con copia guardada", F_SENT = "Enviadas a Google Fotos", F_ALONE = "Sin copia"; private Set<String> copied = new HashSet<>(), sentOut = new HashSet<>();
     private boolean trashMode; private long from, to; private long[] ids;
     private List<Media.Item> all = new ArrayList<>(), shown = new ArrayList<>();
     private final Map<String, Set<String>> tags = new HashMap<>(); private final Map<String, Integer> verdict = new HashMap<>();
@@ -25,7 +27,7 @@ public class AllActivity extends Ui {
     private String order; private EditText search; private long seed = System.nanoTime();
     private boolean searchMode, choosing; private String like, person; private TextView countPill, precBtn; private ImageView sizeBtn, chooseBtn;
     private List<String> parsed = new ArrayList<>(); private boolean preselected;
-    /** What you want to see («Solo»), what you don't («Sin») and words for things to hide. Keys: a tag, «p:name» (person) or «l:place». */
+    /** What you want to see («Ver solo»), what you don't («Esconder») and words for things to hide. Keys: a tag, «p:name» (person) or «l:place». */
     private final Set<String> want = new LinkedHashSet<>(), excl = new LinkedHashSet<>(), noWords = new LinkedHashSet<>(); private final Map<String, Set<String>> hidden = new java.util.concurrent.ConcurrentHashMap<>();
     private Map<String, Set<String>> people = new LinkedHashMap<>(); private PopupWindow sizePop; private LinearLayout home; private int chooseTaps; private long lastChoose;
     private GridView grid; private TextView title, sub, orderChip, chatChip; private LinearLayout bar, chips, head; private int searchGen; private Set<String> exact = new HashSet<>();
@@ -47,8 +49,8 @@ public class AllActivity extends Ui {
         title = largeTitle(t0); title.setTextSize(28); title.setSingleLine(true); title.setEllipsize(android.text.TextUtils.TruncateAt.END); title.setPadding(0, 0, 0, 0);
         top.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         sizeBtn = iconButton(R.drawable.ln_grid, "Tamaño", () -> { int[] o = {1, 2, 3, 4, 6}; int c = cols(), k = 0; for (int i = 0; i < o.length; i++) if (o[i] == c) k = i;
-            Media.prefs(this).edit().putInt("cols", o[(k + 1) % o.length]).apply(); draw(); });
-        sizeBtn.setOnLongClickListener(v -> { View p = sizePicker(() -> { draw(); if (sizePop != null) sizePop.dismiss(); });
+            Media.prefs(this).edit().putInt("cols", o[(k + 1) % o.length]).apply(); keepPlace = true; draw(); });
+        sizeBtn.setOnLongClickListener(v -> { View p = sizePicker(() -> { keepPlace = true; draw(); if (sizePop != null) sizePop.dismiss(); });
             sizePop = new PopupWindow(p, -2, -2, true); sizePop.setElevation(dp(8)); p.setBackground(round(CARD, 99)); sizePop.showAsDropDown(v, 0, dp(6)); return true; });
         top.addView(sizeBtn);
         chooseBtn = iconButton(R.drawable.ln_select, "Elegir: 1 toque elegir, 2 todas, 3 salir", this::chooseTap); top.addView(chooseBtn);
@@ -91,7 +93,7 @@ public class AllActivity extends Ui {
         setContentView(root);
         labels(); load();
     }
-    @Override protected void onRestart() { super.onRestart(); load(); }
+    @Override protected void onRestart() { super.onRestart(); keepPlace = true; load(); }
     private void labels() { buildChips(); }
     private void pickPrecision() {
         LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); android.app.Dialog[] d = new android.app.Dialog[1];
@@ -108,7 +110,9 @@ public class AllActivity extends Ui {
             for (Media.Item it : l) { tg.put(it.key(), Jobs.tags(this, it, dup)); Ai.Verdict v = Ai.cached(this, it); if (v != null) vd.put(it.key(), v.kind); }
             Map<String, Set<String>> pp = new LinkedHashMap<>();
             if (!trashMode && !Faces.named(this).isEmpty()) for (Faces.Group g : Faces.groups(this, keys(l))) if (g.name != null) pp.put(g.name, new HashSet<>(g.photos));
-            runOnUiThread(() -> { people = pp; all = l; hidden.clear(); tags.clear(); tags.putAll(tg); verdict.clear(); verdict.putAll(vd); sel.retainAll(keys(l)); buildChips(); refresh(); });
+            Set<String> cp = new HashSet<>(), so = new HashSet<>(); if (trashMode) { Map<String, Set<Long>> sv = Media.savedCopies(this); Set<String> up = Media.toPhotos(this);
+                for (Media.Item it : l) { if (Media.hasCopy(sv, it.binKey == null ? it.name : Bin.original(it.binKey), it.size, it.video)) cp.add(it.key()); else if (up.contains(it.key())) so.add(it.key()); } }
+            runOnUiThread(() -> { copied = cp; sentOut = so; people = pp; all = l; hidden.clear(); tags.clear(); tags.putAll(tg); verdict.clear(); verdict.putAll(vd); sel.retainAll(keys(l)); buildChips(); refresh(); });
         }).start();
     }
     private List<Media.Item> trashAll() { List<Media.Item> l = new ArrayList<>(Bin.usable() ? Bin.list() : new ArrayList<>()); l.addAll(Media.trashed(this)); return l; }
@@ -122,8 +126,8 @@ public class AllActivity extends Ui {
         int k = want.size() + excl.size() + noWords.size();
         addMenu(R.drawable.ln_tune, k == 0 ? "Filtros" : "Filtros · " + k, k > 0, this::pickFilter);
         // every active filter in plain words; a tap removes it
-        for (String x : new ArrayList<>(want)) active("Solo " + label(x).toLowerCase(ES), true, () -> want.remove(x));
-        for (String x : new ArrayList<>(excl)) active("Sin " + label(x).toLowerCase(ES), false, () -> excl.remove(x));
+        for (String x : new ArrayList<>(want)) active(label(x), true, () -> want.remove(x));
+        for (String x : new ArrayList<>(excl)) active("Sin " + (x.startsWith("p:") ? label(x) : label(x).toLowerCase(ES)), false, () -> excl.remove(x));
         for (String x : new ArrayList<>(noWords)) active("Sin «" + x + "»", false, () -> noWords.remove(x));
         if (k + chats.size() > 1) { ImageView x = iconButton(R.drawable.ln_close, "Quitar todos los filtros", () -> { clearFilters(); chats.clear(); changed(); });
             x.setColorFilter(MUTED); chips.addView(x); }
@@ -136,21 +140,22 @@ public class AllActivity extends Ui {
         TextView t = menuChip(ic, label, on); t.setMaxWidth(dp(190)); t.setEllipsize(android.text.TextUtils.TruncateAt.END); t.setOnClickListener(v -> r.run());
         LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-2, -2); l.rightMargin = dp(8); chips.addView(t, l);
     }
-    private static String label(String k) { if (k.startsWith("p:") || k.startsWith("l:")) return k.substring(2); return Jobs.F_FACE.equals(k) ? "Personas" : k; }
+    private static String label(String k) { if (k.startsWith("p:") || k.startsWith("l:")) return k.substring(2); switch (k) { case Jobs.F_FACE: return "Personas"; case Jobs.F_TRASH: return "Parece basura"; case Jobs.F_KEEP: return "Para guardar"; case Jobs.F_ASK: return "Dudosas"; case Jobs.F_BURST: return "Repetidas de una ráfaga"; case Jobs.F_BURN: return "Con mucha luz"; default: return k; } }
     private static final String[][] GROUPS = {{"Tipo", "Fotos", "Videos"},
         {"Qué se ve", Jobs.F_FACE, Jobs.F_ANIMAL, Jobs.F_CAP, Jobs.F_DOC, Jobs.F_IMPORTANT, Jobs.F_MEME, Jobs.F_CHAIN, Jobs.F_EXPIRE, Jobs.F_DESIGN, Jobs.F_PRIVATE},
         {"Calidad y copias", Jobs.F_DUP, Jobs.F_BURST, Jobs.F_BLUR, Jobs.F_EYES, Jobs.F_DARK, Jobs.F_BURN},
-        {"Tamaño y fecha", "Grandes (+2 MB)", Jobs.F_BIGVID, "Último mes", "Más de un año"}, {"Lo que opina la IA", Jobs.F_TRASH, Jobs.F_KEEP, Jobs.F_ASK}};
+        {"Fecha", "Último mes", "Más de un año"}, {"Tamaño", "Grandes (+2 MB)", Jobs.F_BIGVID}, {"Lo que sugiere la IA", Jobs.F_TRASH, Jobs.F_KEEP, Jobs.F_ASK}, {"Copia", F_COPY, F_SENT, F_ALONE}};
     private static int groupOf(String k) { if (k.startsWith("p:")) return 100; if (k.startsWith("l:")) return 101; for (int i = 0; i < GROUPS.length; i++) if (Arrays.asList(GROUPS[i]).indexOf(k) > 0) return i; return 102; }
     private void pickFilter() {
         Map<String, Integer> cnt = new HashMap<>(); java.util.function.ToIntFunction<String> n = k -> k.startsWith("l:") ? -1 : count(k); java.util.function.Function<String, String> lb = AllActivity::label;
         filterSheet("Ej.: carro, comida, letrero", Find.smart(this) ? null : "Por ahora solo mira el texto y las etiquetas de cada foto. Para reconocer lo que se ve, termina «Entender» en Analizar.", want, excl, noWords, shown.size(), (c, upd) -> {
             List<String> pp = new ArrayList<>(Collections.singletonList("Tus personas")); for (String p : people.keySet()) pp.add("p:" + p);
-            for (int i = 0; i < GROUPS.length; i++) { if (trashMode && i == GROUPS.length - 1) continue; filterSection(c, GROUPS[i], want, excl, cnt, n, lb, upd); if (i == 1) filterSection(c, pp.toArray(new String[0]), want, excl, cnt, n, lb, upd); }
+            int copy = GROUPS.length - 1; if (trashMode) filterSection(c, GROUPS[copy], want, excl, cnt, n, lb, upd);
+            for (int i = 0; i < copy; i++) { if (trashMode && i == copy - 1) continue; filterSection(c, GROUPS[i], want, excl, cnt, n, lb, upd); if (i == 1) filterSection(c, pp.toArray(new String[0]), want, excl, cnt, n, lb, upd); }
             String[] pl = new String[PLACES.length + 1]; pl[0] = "Lugares y escenas"; for (int i = 0; i < PLACES.length; i++) pl[i + 1] = "l:" + PLACES[i][0]; filterSection(c, pl, want, excl, cnt, n, lb, upd);
         }, this::changed);
     }
-    /** «Solo» of the same group add up (Fotos or Videos); different groups narrow (Animales and Último mes). Places go in the background. */
+    /** «Ver solo» of the same group add up (Fotos or Videos); different groups narrow (Animales and Último mes). Places go in the background. */
     private boolean passes(Media.Item it) {
         if (!(chats.isEmpty() || chats.contains(it.chat))) return false;
         for (String x : excl) if (!x.startsWith("l:") && match(x, it)) return false;
@@ -182,6 +187,7 @@ public class AllActivity extends Ui {
             case "Grandes (+2 MB)": return it.size > 2_000_000;
             case "Último mes": return now - it.taken < 30L * 86400_000;
             case "Más de un año": return now - it.taken > 365L * 86400_000;
+            case F_COPY: return copied.contains(it.key()); case F_SENT: return sentOut.contains(it.key()); case F_ALONE: return !copied.contains(it.key()) && !sentOut.contains(it.key());
             case Jobs.F_TRASH: return v != null && v == Ai.TRASH;
             case Jobs.F_KEEP: return v != null && v == Ai.KEEP;
             case Jobs.F_ASK: return v != null && v == Ai.ASK;
@@ -346,14 +352,14 @@ public class AllActivity extends Ui {
     private void oneByOne() {
         if (shown.isEmpty()) return;
         long[] x = new long[shown.size()]; for (int i = 0; i < x.length; i++) x[i] = shown.get(i).id;
-        startActivity(new Intent(this, ReviewActivity.class).putExtra("ids", x).putExtra("title", title.getText().toString()));
+        startActivity(new Intent(this, ReviewActivity.class).putExtra("ids", x).putExtra("title", title.getText().toString()).putExtra("start", grid.getFirstVisiblePosition() > 0 && grid.getFirstVisiblePosition() < shown.size() ? shown.get(grid.getFirstVisiblePosition()).key() : null));
     }
 
     // ---------- grid + Google Photos selection ----------
-    private int size; private BaseAdapter adapter;
+    private int size; private BaseAdapter adapter; private List<Media.Item> drawn; private boolean keepPlace; // coming back, deleting or changing the size doesn't send you to the top
     private void draw() {
         long bytes = 0; for (Media.Item it : shown) bytes += it.size;
-        if (like != null) countPill.setText(likeSay); else countPill.setText(n(shown.size()) + (shown.size() == 1 ? " elemento" : " elementos") + " · " + Media.mb(bytes) + (trashMode ? " · se borran solas a los 30 días" : "")
+        if (like != null) countPill.setText(likeSay); else countPill.setText(n(shown.size()) + (shown.size() == 1 ? " elemento" : " elementos") + " · " + Media.mb(bytes) + (trashMode ? " · se borran solas a los 30 días" + (copied.isEmpty() ? "" : "\n✓ " + n(copied.size()) + " con copia en «WhatsApp guardadas», la carpeta que sube Google Fotos") : "")
             + (searching() && !parsed.isEmpty() ? "\nEntendí: " + String.join("  ", parsed) : ""));
         if (applyBtn != null) applyBtn.setText(shown.isEmpty() ? "No queda ninguna" : "Ver " + n(shown.size()));
         int n = cols(); size = cellSize(n, 12);
@@ -377,10 +383,15 @@ public class AllActivity extends Ui {
                     TextView t = text(d + " d", 11, 0xffffffff, true); t.setPadding(dp(6), dp(1), dp(6), dp(1)); t.setBackground(round(0x99000000, 99));
                     FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END); l.rightMargin = l.bottomMargin = dp(6); c.addView(t, l);
                 }
+                if (trashMode && (copied.contains(it.key()) || sentOut.contains(it.key()))) { boolean here = copied.contains(it.key());
+                    TextView t = text(size < dp(100) ? here ? "✓" : "☁" : here ? "✓ Copia" : "☁ Enviada", 11, 0xffffffff, true); t.setContentDescription(here ? "Tiene copia en WhatsApp guardadas" : "La enviaste a Google Fotos"); t.setPadding(dp(7), dp(2), dp(7), dp(2)); t.setBackground(round(here ? GREEN : 0xff0a84ff, 99));
+                    FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START); l.leftMargin = l.topMargin = dp(6); c.addView(t, l); }
                 c.setLayoutParams(new AbsListView.LayoutParams(size, size)); return c;
             }
         };
-        grid.setAdapter(adapter);
+        int at = grid.getFirstVisiblePosition(); String top = !keepPlace || drawn == null || at <= 0 || at >= drawn.size() ? null : drawn.get(at).key(); List<Media.Item> was = drawn;
+        keepPlace = false; drawn = new ArrayList<>(shown); grid.setAdapter(adapter);
+        if (top != null) { Map<String, Integer> pos = new HashMap<>(); for (int i = 0; i < shown.size(); i++) pos.put(shown.get(i).key(), i); int to = shown.size() - 1; for (int i = at; i < was.size(); i++) { Integer p = pos.get(was.get(i).key()); if (p != null) { to = p; break; } } if (to > 0) grid.setSelection(to); } // same photo on top, or the next one still there
         onSelection();
     }
     private void redraw() { if (adapter == null || cols() != grid.getNumColumns()) { draw(); return; } adapter.notifyDataSetChanged(); onSelection(); }
@@ -436,10 +447,12 @@ public class AllActivity extends Ui {
         if (!l.isEmpty()) { View sep = new View(this); sep.setBackgroundColor(SEP); LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(dp(1), dp(24)); sl.rightMargin = dp(4); bar.addView(sep, sl); }
         if (l.isEmpty()) { bar.addView(text("Toca las fotos para elegir", 14, MUTED, false)); return; }
         if (trashMode) {
-            act(R.drawable.ln_restore, "Restaurar", () -> restore(l, () -> { sel.clear(); load(); }));
-            act(R.drawable.ln_delete_forever, "Borrar para siempre", () -> purge(l, () -> { sel.clear(); load(); }));
+            act(R.drawable.ln_restore, "Restaurar", () -> restore(l, () -> { sel.clear(); keepPlace = true; load(); }));
+            act(R.drawable.ln_delete_forever, "Borrar para siempre", () -> { int alone = 0; for (Media.Item it : l) if (match(F_ALONE, it)) alone++;
+                new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("¿Borrar " + n(l.size()) + " para siempre?").setMessage((alone == 0 ? "Todas tienen copia guardada o las enviaste a Google Fotos." : alone == l.size() ? "Ninguna tiene copia guardada que yo conozca." : n(alone) + " no tienen copia guardada que yo conozca.") + " Esto no se puede deshacer.")
+                    .setPositiveButton("Borrar", (d, w) -> { keepPlace = true; purge(l, () -> { sel.clear(); load(); }); }).setNegativeButton("Cancelar", null).show(); });
         } else {
-            act(R.drawable.ln_trash, "Papelera", () -> trash(l, () -> { sel.clear(); load(); }));
+            act(R.drawable.ln_trash, "Papelera", () -> trash(l, () -> { sel.clear(); keepPlace = true; load(); }));
             act(R.drawable.ln_heart, "Guardar", () -> new Thread(() -> { int ok = 0; for (Media.Item it : l) if (Media.keep(this, it)) ok++; Media.markDone(this, l, true); int f = ok;
                 List<Media.Item> wa = new ArrayList<>(); for (Media.Item it : l) if (it.wa()) wa.add(it);
                 runOnUiThread(() -> { Toast.makeText(this, f + " guardadas", Toast.LENGTH_SHORT).show(); trash(wa, () -> { sel.clear(); load(); }); }); }).start());

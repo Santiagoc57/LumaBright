@@ -112,6 +112,23 @@ class Media {
         try (FileWriter w = new FileWriter(new File(c.getFilesDir(), "done.txt"))) { for (String s : d) w.write(s + "\n"); } catch (IOException ignored) {}
     }
 
+    /** What is really in «WhatsApp guardadas» right now: name → sizes. Asked every time, so a copy you deleted later stops counting. */
+    static Map<String, Set<Long>> savedCopies(Context c) {
+        Map<String, Set<Long>> m = new HashMap<>();
+        try (Cursor k = c.getContentResolver().query(MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL), new String[]{MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.SIZE},
+                MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ? AND " + MediaStore.MediaColumns.IS_PENDING + " = 0", new String[]{KEEP_DIR + "/%"}, null)) {
+            if (k != null) while (k.moveToNext()) if (k.getString(0) != null && k.getLong(1) > 0) m.computeIfAbsent(plainName(k.getString(0)), x -> new HashSet<>()).add(k.getLong(1));
+        } catch (Exception ignored) {}
+        return m;
+    }
+    /** Originals you sent to the trash right after handing them to Google Fotos. */
+    static Set<String> toPhotos(Context c) { return new HashSet<>(prefs(c).getStringSet("toPhotos", new HashSet<>())); }
+    static void toPhotos(Context c, Collection<Item> l) { Set<String> s = toPhotos(c); for (Item it : l) s.add(it.key()); prefs(c).edit().putStringSet("toPhotos", s).apply(); }
+    /** Android adds « (1)» when the name was taken. */
+    static String plainName(String n) { return n.replaceFirst(" \\(\\d+\\)(\\.[^.]+)$", "$1").toLowerCase(Locale.ROOT); }
+    /** Photos must be the same size as the copy; videos may have been compressed on the way. */
+    static boolean hasCopy(Map<String, Set<Long>> saved, String name, long size, boolean video) { Set<Long> z = saved.get(plainName(name)); return z != null && (video || z.contains(size)); }
+
     /** Copies any photo / video into a folder of the phone (it shows up in the gallery). */
     static boolean copyTo(Context c, Item it, String rel) {
         ContentResolver cr = c.getContentResolver(); ContentValues v = new ContentValues();

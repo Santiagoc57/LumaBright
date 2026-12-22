@@ -9,14 +9,14 @@ import java.util.*;
 import java.util.zip.*;
 
 /**
- * Everything Luma Filtro knows (faces and names, pets, rules, what it learned, the analysis) and, if you want, the vault, in one file locked with your password.
+ * Everything Luma Clean knows (faces and names, pets, rules, what it learned, the analysis) and, if you want, the vault, in one file locked with your password.
  * Photos outside the vault are not included. On another phone the photos are found again by name and size (see Keys).
  */
 class Backup {
     static final int FORMAT = 1;
     private static final String[] AS_IS = {"imported.tsv", "senders.tsv", "wa_times.tsv", "doctext.json", "vec_learn.bin"}, LINES = {"done.txt", "dhash.txt", "vid3.txt", "hq.txt"};
     private static final Object[][] RECORDS = {{"vec.bin", Meaning.DIM * 4}, {"tvec.bin", Meaning.DIM * 4}, {"faces.bin", 8 + Faces.D * 4}, {"pets.bin", -Meaning.DIM * 4}};
-    private static final String[] PEOPLE = {"pk_", "pin_", "pex_", "pet_", "fb_"}; private static final Set<String> OTHER = new HashSet<>(Arrays.asList("ruled", "vecFail")), SKIP = new HashSet<>(Arrays.asList("peopleUndo", "rulesReady", "lastBackup", "lastVaultBackup", "restoreMsg", "autoRun", "waChats"));
+    private static final String[] PEOPLE = {"pk_", "pin_", "pex_", "pet_", "fb_"}; private static final Set<String> OTHER = new HashSet<>(Arrays.asList("ruled", "vecFail")), SKIP = new HashSet<>(Arrays.asList("peopleUndo", "rulesReady", "lastBackup", "lastVaultBackup", "restoreMsg", "reviewAt", "othersSay", "toPhotos", "autoRun", "waChats"));
     interface Progress { void at(String s); }
     /** Asks for the fingerprint / PIN again and waits. */
     interface Auth { boolean again(); }
@@ -69,14 +69,14 @@ class Backup {
             Set<String> have = new HashSet<>(), fs = new HashSet<>(files()); for (Vault.Entry e : Vault.list(c)) have.add(e.id); boolean good = false;
             try (Box.In box = new Box.In(raw, pass)) { ZipInputStream z = new ZipInputStream(box);
                 for (ZipEntry e; (e = z.getNextEntry()) != null; ) { String n = e.getName(); java.util.regex.Matcher m = ITEM.matcher(n);
-                    if (n.equals("manifest.json")) { ByteArrayOutputStream b = new ByteArrayOutputStream(); copy(z, b); JSONObject o = new JSONObject(b.toString("UTF-8")); if (!"luma-filtro".equals(o.optString("app"))) throw new Box.Bad("No es una copia de Luma Filtro"); if (o.optInt("format") > FORMAT) throw new Box.Bad("Esta copia es de una versión más nueva: actualiza Luma Filtro"); good = true; }
+                    if (n.equals("manifest.json")) { ByteArrayOutputStream b = new ByteArrayOutputStream(); copy(z, b); JSONObject o = new JSONObject(b.toString("UTF-8")); if (!"luma-filtro".equals(o.optString("app"))) throw new Box.Bad("No es una copia de Luma Clean"); if (o.optInt("format") > FORMAT) throw new Box.Bad("Esta copia es de una versión más nueva: actualiza Luma Clean"); good = true; }
                     else if (n.equals("prefs.json") || n.equals("ids.tsv") || (n.startsWith("files/") && fs.contains(n.substring(6)))) { pr.at("Leyendo la copia…"); try (OutputStream o = new FileOutputStream(new File(st, n.replace("files/", "")))) { copy(z, o); } }
                     else if (m.matches() && !have.contains(m.group(1))) { pr.at("Bóveda: " + (vaultN + 1)); File f = new File(Vault.dir(c), m.group(1) + "." + m.group(2)); added.add(f);
                         if (m.group(2).equals("json")) { try (OutputStream o = new FileOutputStream(f)) { copy(z, o); } vaultN++; }
                         else try { Vault.encrypt(z, f); } catch (android.security.keystore.UserNotAuthenticatedException x) { if (!auth.again()) throw new Stop(); Vault.encrypt(z, f); } }
                 }
                 box.finish(); }
-            if (!good || !new File(st, "prefs.json").exists()) throw new Box.Bad("No es una copia de Luma Filtro");
+            if (!good || !new File(st, "prefs.json").exists()) throw new Box.Bad("No es una copia de Luma Clean");
             pr.at("Buscando tus fotos en este celular…"); int[] r = apply(c, st); whole = true; return new int[]{r[0], r[1], vaultN};
         } finally { if (!whole) for (File f : added) f.delete(); wipe(st); }
     }

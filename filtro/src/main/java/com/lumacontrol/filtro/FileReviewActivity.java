@@ -17,9 +17,9 @@ public class FileReviewActivity extends Ui {
     /** One move at a time, in order; they finish even if you leave. */
     static final java.util.concurrent.ExecutorService disk = java.util.concurrent.Executors.newSingleThreadExecutor();
     /** Handed over in memory: thousands of paths don't fit in an Intent. */
-    private static List<File> given; private static Map<File, String> givenWhy; private static Map<File, File> givenTwin; private static boolean givenChosen;
-    static void start(Ui from, List<File> files, boolean chosen, Map<File, String> why, Map<File, File> twin) {
-        given = new ArrayList<>(files); givenChosen = chosen; givenWhy = why; givenTwin = twin; from.startActivity(new Intent(from, FileReviewActivity.class));
+    private static List<File> given; private static Map<File, String> givenWhy; private static Map<File, File> givenTwin; private static boolean givenChosen; private static String givenStart;
+    static void start(Ui from, List<File> files, boolean chosen, Map<File, String> why, Map<File, File> twin, File at) {
+        given = new ArrayList<>(files); givenChosen = chosen; givenWhy = why; givenTwin = twin; givenStart = at == null ? null : at.getPath(); from.startActivity(new Intent(from, FileReviewActivity.class));
     }
     private static SharedPreferences kept(Context c) { return c.getSharedPreferences("files_kept", MODE_PRIVATE); }
     private static String key(File f, long size) { return f.getPath() + "|" + size; }
@@ -51,19 +51,20 @@ public class FileReviewActivity extends Ui {
     private List<File> items = new ArrayList<>(); private Map<File, String> why = new HashMap<>(); private Map<File, File> twin = new HashMap<>(); private List<File> skipped = new ArrayList<>();
     private final Set<File> gone = new HashSet<>(); // on their way to the trash: the disk may be a moment behind
     private int idx, binned; private long freed; private boolean leaving; private final Deque<Object[]> undo = new ArrayDeque<>(); // {file, action}
-    private TextView counter, hint, name, info, again; private FrameLayout stage; private Card card, back; private ReviewActivity.Verdict verdict;
+    private Clip clip; private List<File> plain = new ArrayList<>(); private TextView counter, hint, name, info, again, first; private FrameLayout stage; private Card card, back; private ReviewActivity.Verdict verdict;
     private android.media.MediaPlayer player; private File playing;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b); if (given == null) { finish(); return; } // Android closed the app meanwhile: the list screen makes it again
-        List<File> in = given; boolean chosen = givenChosen; why = givenWhy; twin = givenTwin;
+        List<File> in = given; boolean chosen = givenChosen; String at = givenStart; why = givenWhy; twin = givenTwin;
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(BG); root.setClipChildren(false);
         LinearLayout top = new LinearLayout(this); top.setOrientation(LinearLayout.VERTICAL); top.setPadding(dp(16), dp(50), dp(16), dp(4));
         top.addView(largeTitle("Una por una")); counter = text("Cargando…", 14, MUTED, false); top.addView(counter);
         again = chip("", ACC2, ACC); again.setVisibility(View.GONE); again.setOnClickListener(v -> { items.addAll(skipped); skipped = new ArrayList<>(); again.setVisibility(View.GONE); show(); }); top.addView(again, lp(-2, -2, 8));
+        first = chip("⤒ Desde el principio", ACC2, ACC); first.setVisibility(View.GONE); first.setOnClickListener(v -> { if (flying) return; List<File> now = new ArrayList<>(items.subList(0, idx)); Set<File> rest = new HashSet<>(items.subList(idx, items.size())); for (File f : plain) if (rest.remove(f)) now.add(f); now.addAll(rest); items = now; first.setVisibility(View.GONE); show(); }); top.addView(first, lp(-2, -2, 8));
         hint = text("", 15, FG, true); hint.setPadding(dp(12), dp(6), dp(12), dp(6)); hint.setSingleLine(true); hint.setEllipsize(android.text.TextUtils.TruncateAt.END); top.addView(hint, lp(-2, -2, 8));
         info = text("", 13, MUTED, false); info.setSingleLine(true); info.setEllipsize(android.text.TextUtils.TruncateAt.END); top.addView(info, lp(-2, -2, 6)); root.addView(top);
-        stage = new FrameLayout(this); stage.setClipChildren(false); stage.setClipToPadding(false); back = new Card(); back.setVisibility(View.INVISIBLE); card = new Card(); card.setElevation(dp(10));
+        stage = new FrameLayout(this); stage.setClipChildren(false); stage.setClipToPadding(false); back = new Card(); back.setVisibility(View.INVISIBLE); card = new Card(); card.setElevation(dp(10)); clip = new Clip(this, () -> { if (idx < items.size()) FilesActivity.view(this, items.get(idx)); }); card.addView(clip, new FrameLayout.LayoutParams(-1, -1));
         FrameLayout.LayoutParams il = new FrameLayout.LayoutParams(-1, -1); il.setMargins(dp(18), dp(10), dp(18), dp(14)); stage.addView(back, new FrameLayout.LayoutParams(il)); stage.addView(card, il);
         FrameLayout.LayoutParams sl = new FrameLayout.LayoutParams(dp(46), dp(46), Gravity.BOTTOM | Gravity.END); sl.rightMargin = dp(30); sl.bottomMargin = dp(26);
         stage.addView(shareButton(() -> { if (idx < items.size()) FilesActivity.send(this, Collections.singletonList(items.get(idx))); }), sl); root.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -73,17 +74,18 @@ public class FileReviewActivity extends Ui {
         String[] d = {"Deshacer", "A la papelera", "Después", "Conservar"}; for (int i = 0; i < o.length; i++) { o[i].setContentDescription(d[i]); bar.addView(o[i]); }
         root.addView(bar, new LinearLayout.LayoutParams(-1, -2)); setContentView(root); swipe();
         POOL.execute(() -> { SharedPreferences k = kept(this); List<File> l = new ArrayList<>(), no = new ArrayList<>(); for (File f : in) if (f.exists()) (!chosen && k.contains(key(f, meta(f)[0])) ? no : l).add(f);
-            runOnUiThread(() -> { items = l; skipped = no;
+            plain = new ArrayList<>(l); boolean halfway = ReviewActivity.startAt(l, at, File::getPath);
+            runOnUiThread(() -> { items = l; skipped = no; first.setVisibility(halfway ? View.VISIBLE : View.GONE);
                 if (l.isEmpty() && !no.isEmpty()) { items = no; skipped = new ArrayList<>(); Toast.makeText(this, "Ya los habías conservado todos: aquí van otra vez", Toast.LENGTH_LONG).show(); }
                 if (!skipped.isEmpty()) { again.setText("Ver también " + number(skipped.size()) + (skipped.size() == 1 ? " que conservaste" : " que conservaste antes")); again.setVisibility(View.VISIBLE); }
                 show(); }); });
     }
-    @Override protected void onPause() { super.onPause(); stopPlay(); }
+    @Override protected void onPause() { super.onPause(); stopPlay(); if (clip != null) clip.stop(); }
 
     private void paintCount() { counter.setText(number(Math.min(idx + 1, items.size())) + " de " + number(items.size()) + (binned > 0 ? "  ·  " + number(binned) + " a la papelera (" + FilesActivity.size(freed) + ")" : "")); }
     private void show() {
-        if (idx >= items.size()) { if (leaving) return; leaving = true; card.setVisibility(View.INVISIBLE); back.setVisibility(View.INVISIBLE); Toast.makeText(this, binned > 0 ? "¡Listo! " + number(binned) + " a la papelera: " + FilesActivity.size(freed) : "¡Listo! Revisaste todo.", Toast.LENGTH_LONG).show(); finish(); return; }
-        File f = items.get(idx); paintCount(); name.setText(f.getName());
+        if (idx >= items.size()) { if (leaving) return; leaving = true; clip.set(null); card.setVisibility(View.INVISIBLE); back.setVisibility(View.INVISIBLE); Toast.makeText(this, binned > 0 ? "¡Listo! " + number(binned) + " a la papelera: " + FilesActivity.size(freed) : "¡Listo! Revisaste todo.", Toast.LENGTH_LONG).show(); finish(); return; }
+        File f = items.get(idx); clip.set("Videos".equals(FilesActivity.type(f.getName())) ? android.net.Uri.fromFile(f) : null); paintCount(); name.setText(f.getName());
         info.setText(new SimpleDateFormat("d MMM yyyy", new Locale("es")).format(new Date(meta(f)[1])) + " · " + FilesActivity.size(meta(f)[0]) + " · " + FilesActivity.catOf(f));
         String w = why.get(f); File other = twin.get(f); boolean alone = "Copia repetida".equals(w) && other != null && (gone.contains(other) || !other.exists()); // its original was thrown away: no longer a spare
         hint.setText(alone ? "Ojo: la otra copia ya no está" : w != null ? "✨ " + w : FilesActivity.type(f.getName())); hint.setTextColor(w != null && !alone ? RED : FG); hint.setBackground(round(w != null && !alone ? RED2 : 0xffe9e8f2, 99));
@@ -103,7 +105,7 @@ public class FileReviewActivity extends Ui {
     }
     /** 1 stays, -1 trash, 0 later. */
     private void act(int a) {
-        if (idx >= items.size() || flying) return; File f = items.get(idx); stopPlay(); flying = true;
+        if (idx >= items.size() || flying) return; File f = items.get(idx); stopPlay(); clip.stop(); flying = true;
         if (a == 1) kept(this).edit().putBoolean(key(f, meta(f)[0]), true).apply();
         if (a == -1) { long z = meta(f)[0]; binned++; freed += z; free(z); gone.add(f);
             disk.execute(() -> { boolean ok = !Bin.putFiles(this, Collections.singletonList(f)).isEmpty(); if (!ok) runOnUiThread(() -> { gone.remove(f); binned--; freed -= z; free(-z); undo.removeIf(u -> u[0] == f); paintCount(); Toast.makeText(this, "No se pudo mover «" + f.getName() + "»", Toast.LENGTH_LONG).show(); }); }); }
@@ -141,7 +143,7 @@ public class FileReviewActivity extends Ui {
     }
     private void stopPlay() { if (player != null) { player.release(); player = null; } if (playing != null) { playing = null; card.fill(card.file); } }
     private void open() {
-        File f = items.get(idx); if (!"Audios".equals(FilesActivity.type(f.getName()))) { FilesActivity.view(this, f); return; }
+        if (clip.tap()) return; File f = items.get(idx); if (!"Audios".equals(FilesActivity.type(f.getName()))) { FilesActivity.view(this, f); return; }
         boolean same = f.equals(playing); stopPlay(); if (same) return;
         try { player = new android.media.MediaPlayer(); player.setDataSource(f.getPath()); player.prepare(); player.setOnCompletionListener(m -> stopPlay()); player.start(); playing = f; card.fill(f); } catch (Exception e) { stopPlay(); Toast.makeText(this, "No se pudo reproducir", Toast.LENGTH_SHORT).show(); }
     }

@@ -17,7 +17,7 @@ teléfono. Se compilan y firman en GitHub Actions con cada cambio y se instalan 
 | ☀️ **Luma Control** | Brillo adaptativo con tu propia curva de lux, más **Luma Panel**: una persiana de notificaciones propia | `app/` ([repo propio](https://github.com/Santiagoc57/LumaPanel)) |
 | 🌤 **Luma Clima** | Clima, radar de lluvia, sismos, widget de reloj y alarma, y alarmas con YouTube | `clima/` ([repo propio](https://github.com/Santiagoc57/LumaWeather)) |
 | 🚗 **Luma Vía** | Modo manejo: burbuja de velocidad sobre Maps, avisos de fotomultas y registro de viajes | `via/` ([repo propio](https://github.com/Santiagoc57/LumaVia)) |
-| 🖼 **Luma Filtro** | Revisa las fotos de WhatsApp con IA en el teléfono y se queda solo con las buenas | `filtro/` ([repo propio](https://github.com/Santiagoc57/LumaPhoto)) |
+| 🖼 **Luma Clean** | Revisa las fotos de WhatsApp con IA en el teléfono y se queda solo con las buenas | `filtro/` ([repo propio](https://github.com/Santiagoc57/LumaPhoto)) |
 
 > [!NOTE]
 > Estas apps están hechas para un teléfono (Motorola edge+ 2022 con Android 14) y en español. Funcionan en otros
@@ -68,9 +68,9 @@ proveedor de contenido que solo pueden leer las apps firmadas con la misma clave
 | **Registro de viajes** | Los últimos 120 viajes y un resumen semanal: km, velocidad media, cámaras y veces por encima del límite. |
 | **Widget y botón rápido** | Velocidad y próxima cámara mientras manejas, botón para empezar si no; botón en Ajustes rápidos. |
 
-## 🖼 Luma Filtro
+## 🖼 Luma Clean
 
-Luma Filtro revisa las fotos y videos que WhatsApp guarda en tu teléfono con IA que corre **en el teléfono**, guarda
+Luma Clean revisa las fotos y videos que WhatsApp guarda en tu teléfono con IA que corre **en el teléfono**, guarda
 las buenas en Google Fotos y manda el resto a una papelera de 30 días. Tiene su propio repositorio con todos los
 detalles: **[Santiagoc57/LumaPhoto](https://github.com/Santiagoc57/LumaPhoto)**.
 
@@ -110,7 +110,7 @@ cd LumaBright
 gradle :app:assembleDebug      # Luma Control  → app/build/outputs/apk/debug/
 gradle :clima:assembleDebug    # Luma Clima
 gradle :via:assembleDebug      # Luma Vía
-gradle :filtro:assembleDebug   # Luma Filtro
+gradle :filtro:assembleDebug   # Luma Clean
 ```
 
 Sin los secrets de firma, los APK se firman con tu clave de depuración local; sirve para probarlos.
@@ -130,7 +130,7 @@ Sin los secrets de firma, los APK se firman con tu clave de depuración local; s
 app/      Luma Control + Luma Panel + Luma Audio (servicio de accesibilidad, widgets, servicio de brillo)
 clima/    Luma Clima (clima, radar, sismos, alarmas, widget de reloj)
 via/      Luma Vía (modo manejo, burbuja de velocidad, cámaras, viajes)
-filtro/   Luma Filtro (revisión de fotos con IA en el teléfono)
+filtro/   Luma Clean (revisión de fotos con IA en el teléfono)
 .github/  workflow que compila y firma los cuatro APK
 ```
 

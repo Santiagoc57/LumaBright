@@ -22,7 +22,7 @@ jobs:
         run: |
           echo "$LUMA_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/luma.p12"
           echo "LUMA_KEYSTORE_FILE=$RUNNER_TEMP/luma.p12" >> "$GITHUB_ENV"
-      - name: Pruebas de Luma Filtro
+      - name: Pruebas de Luma Clean
         run: gradle :filtro:testDebugUnitTest :via:testDebugUnitTest
         env:
           LUMA_KEYSTORE_PASSWORD: ${{ secrets.LUMA_KEYSTORE_PASSWORD }}
@@ -74,4 +74,4 @@ jobs:
           publicar app control "Luma Control" Luma-Control-APK LumaControl
           publicar clima clima "Luma Clima" Luma-Clima-APK LumaClima
           publicar via via "Luma Vía" Luma-Via-APK LumaVia
-          publicar filtro filtro "Luma Filtro" Luma-Filtro-APK LumaFiltro
+          publicar filtro filtro "Luma Clean" Luma-Filtro-APK LumaFiltro

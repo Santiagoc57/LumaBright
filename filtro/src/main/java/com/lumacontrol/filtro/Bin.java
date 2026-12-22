@@ -9,7 +9,7 @@ import java.io.*;
 import java.util.*;
 
 /**
- * Luma Filtro's own trash: files are moved (instant, same storage) to /LumaFiltro/.papelera (hidden from galleries)
+ * Luma Clean's own trash: files are moved (instant, same storage) to /LumaFiltro/.papelera (hidden from galleries)
  * and kept 30 days, so WhatsApp can't wipe them and they can be restored to the exact same place.
  */
 class Bin {

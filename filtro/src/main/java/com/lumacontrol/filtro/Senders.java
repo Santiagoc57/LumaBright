@@ -56,7 +56,7 @@ public class Senders extends NotificationListenerService {
             for (Rec e : add) if (seen.add(e.t + e.chat)) { l.add(e); w.write(e.t + "\t" + e.chat.replace('\t', ' ') + "\t" + e.who.replace('\t', ' ') + "\n"); }
         } catch (IOException ignored) {}
     }
-    /** Chat a received file came from, or null if it arrived before Luma Filtro was listening. */
+    /** Chat a received file came from, or null if it arrived before Luma Clean was listening. */
     static String chatFor(Context c, long fileTime) {
         Rec best = null; long bd = Long.MAX_VALUE;
         for (Rec e : all(c)) { long d = fileTime - e.t; if (d < -60_000 || d > 600_000) continue; if (Math.abs(d) < bd) { bd = Math.abs(d); best = e; } }

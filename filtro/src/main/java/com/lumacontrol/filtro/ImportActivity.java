@@ -13,7 +13,7 @@ import java.util.regex.*;
 import java.util.zip.*;
 
 /**
- * WhatsApp › chat › ⋮ › Más › Exportar chat › Incluir archivos › Luma Filtro.
+ * WhatsApp › chat › ⋮ › Más › Exportar chat › Incluir archivos › Luma Clean.
  * Only the chat's .txt is read: it says which file (IMG-…-WA0001.jpg) came in this chat. The copies WhatsApp attaches are ignored.
  * Exported «Sin archivos» (big chats), the .txt only says «<Multimedia omitido>» with the minute it was sent: each one is
  * matched to the WhatsApp file saved that minute (same day in its name, closest time). Name matches always win.

@@ -17,7 +17,7 @@ built-in version. They are built and signed in GitHub Actions on every push and 
 | ☀️ **Luma Control** | Adaptive brightness with your own lux curve, plus **Luma Panel**: a notification shade of its own | `app/` ([own repo](https://github.com/Santiagoc57/LumaPanel)) |
 | 🌤 **Luma Clima** | Weather, rain radar, earthquakes, a clock-and-alarm widget and YouTube alarms | `clima/` ([own repo](https://github.com/Santiagoc57/LumaWeather)) |
 | 🚗 **Luma Vía** | Driving mode: speed bubble over Maps, photo-radar warnings and a trip log | `via/` ([own repo](https://github.com/Santiagoc57/LumaVia)) |
-| 🖼 **Luma Filtro** | Reviews WhatsApp photos with on-device AI and keeps only the good ones | `filtro/` ([own repo](https://github.com/Santiagoc57/LumaPhoto)) |
+| 🖼 **Luma Clean** | Reviews WhatsApp photos with on-device AI and keeps only the good ones | `filtro/` ([own repo](https://github.com/Santiagoc57/LumaPhoto)) |
 
 > [!NOTE]
 > These apps are made for one phone (a Motorola edge+ 2022 on Android 14) and the Spanish language. They work on
@@ -68,9 +68,9 @@ content provider that only apps signed with the same key can read.
 | **Trip log** | The last 120 trips and a weekly summary: km, average speed, cameras passed and times over the limit. |
 | **Widget and tile** | Speed and next camera while driving, a start button otherwise; a Quick Settings tile. |
 
-## 🖼 Luma Filtro
+## 🖼 Luma Clean
 
-Luma Filtro reviews the photos and videos WhatsApp saves on your phone with AI that runs **on the phone**, saves
+Luma Clean reviews the photos and videos WhatsApp saves on your phone with AI that runs **on the phone**, saves
 the good ones to Google Photos and moves the rest to a 30-day trash. It has its own repository with all the details:
 **[Santiagoc57/LumaPhoto](https://github.com/Santiagoc57/LumaPhoto)**.
 
@@ -109,7 +109,7 @@ cd LumaBright
 gradle :app:assembleDebug      # Luma Control  → app/build/outputs/apk/debug/
 gradle :clima:assembleDebug    # Luma Clima
 gradle :via:assembleDebug      # Luma Vía
-gradle :filtro:assembleDebug   # Luma Filtro
+gradle :filtro:assembleDebug   # Luma Clean
 ```
 
 Without the signing secrets the APKs are signed with your local debug key, which is fine for trying them.
@@ -127,7 +127,7 @@ Without the signing secrets the APKs are signed with your local debug key, which
 app/      Luma Control + Luma Panel + Luma Audio (accessibility service, widgets, brightness service)
 clima/    Luma Clima (weather, radar, earthquakes, alarms, clock widget)
 via/      Luma Vía (driving mode, speed bubble, cameras, trips)
-filtro/   Luma Filtro (on-device AI photo review)
+filtro/   Luma Clean (on-device AI photo review)
 .github/  workflow that builds and signs the four APKs
 ```
 

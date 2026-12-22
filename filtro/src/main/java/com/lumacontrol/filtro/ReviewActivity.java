@@ -17,7 +17,7 @@ public class ReviewActivity extends Ui {
     private final Deque<Object[]> undo = new ArrayDeque<>(); // {item, action}
     private final Set<String> hashes = new HashSet<>();
     private ImageView img, back; private Bitmap nextShot; private String nextKey; // the following photo waits behind the card
-    private TextView counter, hint, info, play, from; private FrameLayout stage;
+    private TextView counter, hint, info, from, first; private FrameLayout stage, card; private Clip clip; private List<Media.Item> plain = new ArrayList<>(); private boolean resume; // plain: the order before starting halfway
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -29,10 +29,8 @@ public class ReviewActivity extends Ui {
         root.addView(top);
         stage = new FrameLayout(this); stage.setClipChildren(false); stage.setClipToPadding(false);
         back = new ImageView(this); back.setScaleType(ImageView.ScaleType.FIT_CENTER); back.setBackground(round(0xff000000, 32)); back.setClipToOutline(true); back.setVisibility(View.INVISIBLE);
-        img = new ImageView(this); img.setScaleType(ImageView.ScaleType.FIT_CENTER); img.setBackground(round(0xff000000, 32)); img.setClipToOutline(true); img.setElevation(dp(10));
-        FrameLayout.LayoutParams il = new FrameLayout.LayoutParams(-1, -1); il.setMargins(dp(18), dp(10), dp(18), dp(14)); stage.addView(back, new FrameLayout.LayoutParams(il)); stage.addView(img, il);
-        play = text("▶", 54, 0xffffffff, true); play.setElevation(dp(12)); play.setGravity(Gravity.CENTER); play.setVisibility(View.GONE);
-        stage.addView(play, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        img = new ImageView(this); img.setScaleType(ImageView.ScaleType.FIT_CENTER); card = new FrameLayout(this); card.setBackground(round(0xff000000, 32)); card.setClipToOutline(true); card.setElevation(dp(10)); card.addView(img, new FrameLayout.LayoutParams(-1, -1)); clip = new Clip(this, this::openItem); card.addView(clip, new FrameLayout.LayoutParams(-1, -1));
+        FrameLayout.LayoutParams il = new FrameLayout.LayoutParams(-1, -1); il.setMargins(dp(18), dp(10), dp(18), dp(14)); stage.addView(back, new FrameLayout.LayoutParams(il)); stage.addView(card, il);
         FrameLayout.LayoutParams shl = new FrameLayout.LayoutParams(dp(46), dp(46), Gravity.BOTTOM | Gravity.END); shl.rightMargin = dp(30); shl.bottomMargin = dp(26);
         stage.addView(shareButton(() -> { if (items != null && idx < items.size()) { Media.Item s0 = items.get(idx); shareWhatsApp(s0.uri, s0.video); } }), shl);
         root.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -51,7 +49,8 @@ public class ReviewActivity extends Ui {
         counter.setText("Cargando…");
         boolean oldest = Media.prefs(this).getBoolean("oldest", false);
         long[] only = getIntent().getLongArrayExtra("ids");
-        String mode = getIntent().getStringExtra("mode");
+        String mode = getIntent().getStringExtra("mode"); resume = only == null && mode == null && !Find.active() && !"Aleatorio".equals(Media.prefs(this).getString("reviewOrder", "Recientes"));
+        first = chip("⤒ Desde el principio", ACC2, ACC); first.setVisibility(View.GONE); first.setOnClickListener(v -> fromStart());
         new Thread(() -> { List<Media.Item> l = Media.pending(this, oldest);
             if (only != null) { Map<Long, Media.Item> m = new HashMap<>(); for (Media.Item it : l) m.put(it.id, it); l = new ArrayList<>(); for (long x : only) if (m.containsKey(x)) l.add(m.get(x)); }
             else if (Find.active()) l = Find.run(this, l, Find.q).items;
@@ -62,8 +61,9 @@ public class ReviewActivity extends Ui {
                 else if ("Antiguas".equals(ord)) l.sort((x, y) -> Long.compare(x.taken, y.taken));
                 else l.sort((x, y) -> Long.compare(y.taken, x.taken));
             }
+            plain = new ArrayList<>(l); boolean halfway = startAt(l, only != null ? getIntent().getStringExtra("start") : resume ? Media.prefs(this).getString("reviewAt", null) : null, Media.Item::key);
             List<Media.Item> got = l;
-            runOnUiThread(() -> { items = got;
+            runOnUiThread(() -> { items = got; first.setVisibility(halfway ? View.VISIBLE : View.GONE);
                 if (got.isEmpty() && "captures".equals(mode)) Toast.makeText(this, "No hay capturas analizadas. Usa «Analizar todas ahora» primero.", Toast.LENGTH_LONG).show();
 
                 show(); }); }).start();
@@ -81,7 +81,7 @@ public class ReviewActivity extends Ui {
         gc.setOnClickListener(v -> { if (items.isEmpty()) return; long[] x = new long[items.size() - Math.min(idx, items.size())]; for (int i = 0; i < x.length; i++) x[i] = items.get(idx + i).id;
             startActivity(new Intent(this, AllActivity.class).putExtra("ids", x).putExtra("title", title.getText().toString())); finish(); });
         LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(-2, -2); gl.leftMargin = dp(8); tl.addView(gc, gl);
-        top.addView(tl, 1, lp(-2, -2, 8));
+        top.addView(tl, 1, lp(-2, -2, 8)); top.addView(first, 2, lp(-2, -2, 8));
     }
     /** Material "glass": translucent fill, thin light border. */
     android.graphics.drawable.GradientDrawable glass(int fill) {
@@ -93,13 +93,22 @@ public class ReviewActivity extends Ui {
         t.setOnClickListener(v -> { v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); v.animate().scaleX(0.88f).scaleY(0.88f).setDuration(70).withEndAction(() -> v.animate().scaleX(1f).scaleY(1f).setDuration(120).start()).start(); r.run(); });
         LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)); l.leftMargin = l.rightMargin = dp(11); l.gravity = Gravity.CENTER_VERTICAL; t.setLayoutParams(l); return t;
     }
+    /** Turns the list so it begins at that one; what was before goes to the end, so nothing is skipped. */
+    static <T> boolean startAt(List<T> l, String key, java.util.function.Function<T, String> of) {
+        if (key == null) return false; for (int i = 1; i < l.size(); i++) if (key.equals(of.apply(l.get(i)))) { Collections.rotate(l, -i); return true; } return false;
+    }
+    private void fromStart() {
+        if (idx > items.size()) return; List<Media.Item> now = new ArrayList<>(items.subList(0, idx)); Set<Media.Item> rest = new HashSet<>(items.subList(idx, items.size())); for (Media.Item it : plain) if (rest.contains(it)) now.add(it);
+        items = now; first.setVisibility(View.GONE); show();
+    }
+    @Override protected void onPause() { super.onPause(); clip.stop(); }
     private void show() {
-        if (idx >= items.size()) { finishBatch(true); return; }
+        if (idx >= items.size()) { clip.set(null); if (resume) Media.prefs(this).edit().remove("reviewAt").apply(); finishBatch(true); return; }
         Media.Item it = items.get(idx);
         counter.setText((idx + 1) + " de " + items.size() + (toTrash.isEmpty() ? "" : "  ·  " + toTrash.size() + " para la papelera"));
         info.setText(new SimpleDateFormat("EEE d MMM yyyy · h:mm a", new Locale("es")).format(new Date(it.date)) + " · " + (it.size < 1048576 ? "<1 MB" : Media.mb(it.size))
             + (it.path.contains("Video") ? " · video" : ""));
-        play.setVisibility(it.video ? View.VISIBLE : View.GONE);
+        clip.set(it.video ? it.uri : null); if (resume) Media.prefs(this).edit().putString("reviewAt", it.key()).apply();
         boolean known = it.chat != null && !Media.NO_CHAT.equals(it.chat);
         from.setText(known ? "💬  De " + it.chat : "💬  Remitente desconocido · exporta el chat para saberlo");
         from.setTextColor(known ? FG : MUTED); from.setTextSize(known ? 15 : 12.5f);
@@ -140,7 +149,7 @@ public class ReviewActivity extends Ui {
     /** 1 keep, -1 trash, 0 later. */
     private void act(int a) {
         if (idx >= items.size()) return;
-        Media.Item it = items.get(idx);
+        Media.Item it = items.get(idx); clip.stop();
         if (a == 1) {
             if (it.wa()) toTrash.add(it); // move: the WhatsApp original goes to the trash with the batch (camera photos just stay)
             new Thread(() -> { boolean ok = Media.keep(this, it); runOnUiThread(() -> { if (!ok) { toTrash.remove(it); Toast.makeText(this, "No se pudo guardar", Toast.LENGTH_SHORT).show(); } }); }).start();
@@ -148,8 +157,8 @@ public class ReviewActivity extends Ui {
         } else if (a == -1) toTrash.add(it);
         undo.push(new Object[]{it, a});
         if (nextShot != null) { if (back.getVisibility() != View.VISIBLE) peek(0); back.animate().scaleX(1f).scaleY(1f).setDuration(160).start(); }
-        img.animate().translationX(a == 0 ? 0 : a * img.getWidth()).translationY(a == 0 ? -img.getHeight() : 0).alpha(0f).setDuration(160).withEndAction(() -> {
-            img.setTranslationX(0); img.setTranslationY(0); img.setRotation(0); img.setRotationY(0); verdict.set(0, 0); img.setAlpha(1f); back.setVisibility(View.INVISIBLE);
+        card.animate().translationX(a == 0 ? 0 : a * card.getWidth()).translationY(a == 0 ? -card.getHeight() : 0).alpha(0f).setDuration(160).withEndAction(() -> {
+            card.setTranslationX(0); card.setTranslationY(0); card.setRotation(0); card.setRotationY(0); verdict.set(0, 0); card.setAlpha(1f); back.setVisibility(View.INVISIBLE);
             idx++;
             if (toTrash.size() >= 40) finishBatch(false); else show();
         }).start();
@@ -188,7 +197,7 @@ public class ReviewActivity extends Ui {
         @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
     }
     private void swipe() {
-        verdict = new Verdict(getResources().getDisplayMetrics().density); img.setForeground(verdict);
+        verdict = new Verdict(getResources().getDisplayMetrics().density); card.setForeground(verdict);
         stage.setOnTouchListener(new View.OnTouchListener() {
             float sx, sy; boolean moved;
             @Override public boolean onTouch(View v, MotionEvent e) {
@@ -197,14 +206,14 @@ public class ReviewActivity extends Ui {
                     case MotionEvent.ACTION_MOVE: {
                         float dx = e.getRawX() - sx, dy = e.getRawY() - sy;
                         if (Math.abs(dx) > dp(8) || Math.abs(dy) > dp(8)) moved = true;
-                        img.setTranslationX(dx); img.setTranslationY(Math.min(0, dy)); img.setRotation(dx / 40f); img.setCameraDistance(9000 * getResources().getDisplayMetrics().density); img.setRotationY(Math.max(-22, Math.min(22, dx / v.getWidth() * 34))); verdict.set(dx / (v.getWidth() * 0.28f), -dy / (v.getHeight() * 0.2f)); if (moved) peek(Math.max(Math.abs(dx), -dy) / v.getWidth());
+                        card.setTranslationX(dx); card.setTranslationY(Math.min(0, dy)); card.setRotation(dx / 40f); card.setCameraDistance(9000 * getResources().getDisplayMetrics().density); card.setRotationY(Math.max(-22, Math.min(22, dx / v.getWidth() * 34))); verdict.set(dx / (v.getWidth() * 0.28f), -dy / (v.getHeight() * 0.2f)); if (moved) peek(Math.max(Math.abs(dx), -dy) / v.getWidth());
                         return true;
                     }
                     case MotionEvent.ACTION_UP: {
                         float dx = e.getRawX() - sx, dy = e.getRawY() - sy; stage.setBackgroundColor(0);
                         float w = v.getWidth() * 0.28f;
                         if (dx > w) act(1); else if (dx < -w) act(-1); else if (dy < -v.getHeight() * 0.2f) act(0);
-                        else { verdict.set(0, 0); img.animate().translationX(0).translationY(0).rotation(0).rotationY(0).setInterpolator(new android.view.animation.OvershootInterpolator(2.4f)).setDuration(380).withEndAction(() -> img.animate().setInterpolator(null)).start(); if (!moved) openItem(); else back.animate().scaleX(0.92f).scaleY(0.92f).setDuration(150).start(); }
+                        else { verdict.set(0, 0); card.animate().translationX(0).translationY(0).rotation(0).rotationY(0).setInterpolator(new android.view.animation.OvershootInterpolator(2.4f)).setDuration(380).withEndAction(() -> card.animate().setInterpolator(null)).start(); if (!moved) { if (!clip.tap()) openItem(); } else back.animate().scaleX(0.92f).scaleY(0.92f).setDuration(150).start(); }
                         return true;
                     }
                 }

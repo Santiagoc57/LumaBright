@@ -45,7 +45,7 @@ public class BackupActivity extends Ui {
     }
     private void askOld(Uri u) {
         LinearLayout f = new LinearLayout(this); f.setPadding(dp(22), dp(8), dp(22), 0); EditText a = field("Contraseña de la copia"); f.addView(a, new LinearLayout.LayoutParams(-1, -2));
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("¿Recuperar esta copia?").setMessage("Reemplaza lo que Luma Filtro sabe ahora (personas, mascotas, reglas, análisis y ajustes). No borra ninguna foto, y lo de la bóveda se suma a lo que ya tengas. La app se reinicia al terminar.").setView(f)
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("¿Recuperar esta copia?").setMessage("Reemplaza lo que Luma Clean sabe ahora (personas, mascotas, reglas, análisis y ajustes). No borra ninguna foto, y lo de la bóveda se suma a lo que ya tengas. La app se reinicia al terminar.").setView(f)
             .setPositiveButton("Recuperar", (x, w) -> { char[] p = chars(a); Vault.unlock(this, "Recuperar la copia", () -> bring(u, p), () -> Toast.makeText(this, "No se recuperó nada", Toast.LENGTH_LONG).show()); }).setNegativeButton("Cancelar", null).show();
     }
     private TextView working(String title) { busy = true; col.removeAllViews(); col.addView(largeTitle(title)); TextView s = text("No cierres esta pantalla.", 15, MUTED, false); col.addView(s, lp(-1, -2, 8)); col.addView(new ProgressBar(this), lp(-2, -2, 24)); return s; }

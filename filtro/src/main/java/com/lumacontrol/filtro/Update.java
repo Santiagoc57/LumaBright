@@ -16,7 +16,7 @@ import org.json.JSONObject;
 
 /** These apps aren't in a store: once a day this looks at the project's public releases on GitHub and offers the new version. Nothing about you or the phone is sent. */
 final class Update {
-    private static final String OWNER = "Santiagoc57", REPO = "LumaBright", TAG = "filtro", NAME = "Luma Filtro";
+    private static final String OWNER = "Santiagoc57", REPO = "LumaBright", TAG = "filtro", NAME = "Luma Clean";
     private static final long DAY = 86400_000L;
     private Update() { }
 

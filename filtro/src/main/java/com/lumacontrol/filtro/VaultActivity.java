@@ -11,7 +11,7 @@ import java.util.*;
 
 /** Opens only after fingerprint/face/PIN. Leaving the screen locks it again. */
 public class VaultActivity extends Ui {
-    static final String RISK = "Se pierden para siempre si desinstalas Luma Filtro, borras sus datos, quitas el bloqueo de pantalla o se daña el celular.";
+    static final String RISK = "Se pierden para siempre si desinstalas Luma Clean, borras sus datos, quitas el bloqueo de pantalla o se daña el celular.";
     private LinearLayout col; private boolean open;
     private final Set<String> sel = new HashSet<>();
     @Override protected void onCreate(Bundle b) {

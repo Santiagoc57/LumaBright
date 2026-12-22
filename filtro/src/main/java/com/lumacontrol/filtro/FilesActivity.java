@@ -35,7 +35,7 @@ public class FilesActivity extends Ui {
         LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
         TextView title = largeTitle(cat == ALL ? "Todos los archivos" : cat == DOWNLOADS ? "Descargas" : OtherActivity.CATS[cat][1]); title.setTextSize(26); title.setSingleLine(true); title.setEllipsize(android.text.TextUtils.TruncateAt.END); title.setPadding(0, 0, 0, 0);
         top.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        top.addView(iconButton(R.drawable.ln_grid, "Vista: lista o cuadrícula", () -> { Media.prefs(this).edit().putInt(colKey(), cols() % 4 + 1).apply(); draw(); }));
+        top.addView(iconButton(R.drawable.ln_grid, "Vista: lista o cuadrícula", () -> { Media.prefs(this).edit().putInt(colKey(), cols() % 4 + 1).apply(); keepPlace = true; draw(); }));
         chooseBtn = iconButton(R.drawable.ln_select, "Elegir: 1 toque elegir, 2 todos, 3 salir", this::chooseTap); top.addView(chooseBtn);
         top.addView(iconButton(R.drawable.ln_share, "Enviar", () -> { if (sel.isEmpty()) { choosing = true; taps = 1; redraw(); Toast.makeText(this, "Toca los archivos que quieres enviar y luego ↗", Toast.LENGTH_SHORT).show(); } else send(chosen()); }));
         head.addView(top); count = text("Cargando…", 13.5f, MUTED, false); head.addView(count, lp(-1, -2, 2));
@@ -60,14 +60,15 @@ public class FilesActivity extends Ui {
     /** One at a time: the chosen ones, or everything the search and the filters left, in the same order. */
     private void oneByOne() {
         List<File> l = chosen(); boolean picked = !l.isEmpty(); if (!picked) l = shown; if (l.isEmpty()) { Toast.makeText(this, "No hay archivos para revisar", Toast.LENGTH_SHORT).show(); return; }
-        Map<File, String> w = new HashMap<>(); for (File f : l) { String x = why(f); if (x != null) w.put(f, x); } reviewed = true; FileReviewActivity.start(this, l, picked, w, twin);
+        Map<File, String> w = new HashMap<>(); for (File f : l) { String x = why(f); if (x != null) w.put(f, x); } int top = grid.getFirstVisiblePosition(); reviewed = true; FileReviewActivity.start(this, l, picked, w, twin, !picked && top > 0 && top < l.size() ? l.get(top) : null);
     }
+    private List<File> drawn; private boolean keepPlace; // coming back or changing the view doesn't send you to the top
     private boolean reviewed; private Map<File, File> twin = new HashMap<>();
     /** Back from «Una por una»: what went to the trash leaves the list. */
     @Override protected void onRestart() {
         super.onRestart(); if (!reviewed) return; reviewed = false; List<File> was = all;
         FileReviewActivity.disk.execute(() -> { List<File> l = new ArrayList<>(); for (File f : was) if (f.exists()) l.add(f); if (l.size() == was.size()) return; Set<File> c = new HashSet<>(copies); c.removeIf(f -> !f.exists() || twin.containsKey(f) && !twin.get(f).exists());
-            runOnUiThread(() -> { if (all != was) return; all = l; copies = c; changed(); }); });
+            runOnUiThread(() -> { if (all != was) return; all = l; copies = c; keepPlace = true; changed(); }); });
     }
 
     private boolean docs() { return cat < 0 || OtherActivity.CATS[cat][0].contains("Documents"); }
@@ -81,7 +82,7 @@ public class FilesActivity extends Ui {
             for (File f : l) { meta(f); type(f.getName()); }
             runOnUiThread(() -> { all = l; loaded = true; sel.retainAll(l); refresh(); });
             Set<File> x = new HashSet<>(); Map<File, File> y = new HashMap<>(); for (List<File> g : DupFilesActivity.find(l, () -> stop)) for (File f : g.subList(1, g.size())) { x.add(f); y.put(f, g.get(0)); }
-            runOnUiThread(() -> { copies = x; twin = y; buildChips(); if (want.contains(COPY) || want.contains(JUNK) || excl.contains(COPY) || excl.contains(JUNK)) refresh(); });
+            runOnUiThread(() -> { copies = x; twin = y; buildChips(); if (getIntent().getBooleanExtra("one", false)) { getIntent().removeExtra("one"); if (!isFinishing()) oneByOne(); } if (want.contains(COPY) || want.contains(JUNK) || excl.contains(COPY) || excl.contains(JUNK)) refresh(); });
             if (!docs()) return; // text inside the documents, once (cached)
             List<File> todo = new ArrayList<>(); for (File f : l) if (DocText.readable(f) && DocText.cached(this, f) == null) todo.add(f); if (todo.isEmpty()) return;
             readTotal = todo.size(); readDone = 0; for (File f : todo) { if (stop) break; DocText.get(this, f); if (++readDone % 10 == 0) runOnUiThread(this::paintCount); }
@@ -141,7 +142,7 @@ public class FilesActivity extends Ui {
         menu(R.drawable.ln_sort, order, false, () -> new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Ordenar").setSingleChoiceItems(ORDERS, Arrays.asList(ORDERS).indexOf(order), (d, w) -> {
             order = ORDERS[w]; seed = System.nanoTime(); Media.prefs(this).edit().putString("forder", order).apply(); d.dismiss(); buildChips(); refresh(); }).show());
         menu(R.drawable.ln_tune, k == 0 ? "Filtros" : "Filtros · " + k, k > 0, this::pickFilter);
-        for (String x : new ArrayList<>(want)) chips.addView(activeChip("Solo " + label(x), true, () -> { want.remove(x); changed(); }));
+        for (String x : new ArrayList<>(want)) chips.addView(activeChip(label(x), true, () -> { want.remove(x); changed(); }));
         for (String x : new ArrayList<>(excl)) chips.addView(activeChip("Sin " + label(x), false, () -> { excl.remove(x); changed(); }));
         for (String x : new ArrayList<>(words)) chips.addView(activeChip("Sin «" + x + "»", false, () -> { words.remove(x); changed(); }));
         if (k == 0) { TextView j = chip("✨ Basura sugerida", ACC2, ACC); j.setOnClickListener(v -> { want.add(JUNK); changed(); for (File f : shown) sel.add(f); choosing = true; taps = 2; redraw(); }); chips.addView(j); }
@@ -166,7 +167,9 @@ public class FilesActivity extends Ui {
             public View getView(int i, View cv, ViewGroup p) { File f = shown.get(i); View c = n == 1 ? row(f) : card(f, size, n);
                 c.setOnClickListener(v -> { if (selecting()) { if (!sel.remove(f)) sel.add(f); v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); redraw(); } else open(f); });
                 c.setOnLongClickListener(v -> { startDrag(i); return true; }); return c; } };
-        grid.setAdapter(adapter); paintBar();
+        int at = grid.getFirstVisiblePosition(); File top = !keepPlace || drawn == null || at <= 0 || at >= drawn.size() ? null : drawn.get(at);
+        List<File> was = drawn; keepPlace = false; drawn = shown; grid.setAdapter(adapter); paintBar(); if (top == null) return;
+        int to = shown.indexOf(top); for (int i = at + 1; to < 0 && i < was.size(); i++) to = shown.indexOf(was.get(i)); if (to < 0) to = shown.size() - 1; if (to >= 0) grid.setSelection(to); // same file on top, or the next one still there
     }
     private void redraw() { if (adapter != null) adapter.notifyDataSetChanged(); paintBar(); }
     private String info(File f) { return new SimpleDateFormat("d MMM yyyy", new Locale("es")).format(new Date(mod(f))) + " · " + size(len(f)); }
@@ -216,7 +219,7 @@ public class FilesActivity extends Ui {
         new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("¿Mandar " + number(l.size()) + " a la papelera?").setMessage("Se pueden restaurar durante 30 días desde Papelera.").setNegativeButton("Cancelar", null)
             .setPositiveButton("A la papelera", (d, w) -> new Thread(() -> { Set<File> gone = new HashSet<>(Bin.putFiles(this, l)); long s = 0; for (File f : l) if (gone.contains(f)) s += len(f); long z = s;
                 runOnUiThread(() -> { Toast.makeText(this, gone.size() + " a la papelera" + (gone.size() < l.size() ? " · " + (l.size() - gone.size()) + " no se pudieron mover" : ""), Toast.LENGTH_SHORT).show();
-                    android.content.SharedPreferences p = Media.prefs(this); p.edit().putLong("freed", p.getLong("freed", 0) + z).apply(); all = new ArrayList<>(all); all.removeAll(gone); copies.removeAll(gone); sel.clear(); choosing = false; taps = 0; refresh(); }); }).start()).show();
+                    android.content.SharedPreferences p = Media.prefs(this); p.edit().putLong("freed", p.getLong("freed", 0) + z).apply(); all = new ArrayList<>(all); all.removeAll(gone); copies.removeAll(gone); keepPlace = true; sel.clear(); choosing = false; taps = 0; refresh(); }); }).start()).show();
     }
     private static Uri uri(Context a, File f) { return androidx.core.content.FileProvider.getUriForFile(a, a.getPackageName() + ".files", f); }
     private void send(List<File> fs) { send(this, fs); }
@@ -231,7 +234,9 @@ public class FilesActivity extends Ui {
             try { player = new android.media.MediaPlayer(); player.setDataSource(f.getAbsolutePath()); player.prepare(); player.setOnCompletionListener(m -> stopPlay()); player.start(); playing = f; redraw(); } catch (Exception e) { stopPlay(); Toast.makeText(this, "No se pudo reproducir", Toast.LENGTH_SHORT).show(); } return; }
         view(this, f);
     }
+    /** Pictures and videos open in the app's own viewer; the rest, in whatever app reads them. */
     static void view(Context a, File f) {
+        String t = type(f.getName()); if ("Imágenes".equals(t) || "Videos".equals(t)) { a.startActivity(new Intent(a, ViewerActivity.class).putExtra("uri", Uri.fromFile(f).toString()).putExtra("video", "Videos".equals(t))); return; }
         try { Uri u = uri(a, f); a.startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(u, a.getContentResolver().getType(u)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); } catch (Exception e) { Toast.makeText(a, "No hay app para abrir este tipo de archivo", Toast.LENGTH_SHORT).show(); }
     }
     private int anchor, last; private boolean dragOn, dragging; private Set<File> before; private int scrollBy;
