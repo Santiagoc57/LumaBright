@@ -107,6 +107,16 @@ public class PanelService extends AccessibilityService {
 
     // ---------- lifecycle ----------
     /** Home / Recents pressed (even when already on the home screen, where no app comes to the front): close the panel. */
+    /** "Rotación siempre apagada": whoever turned auto-rotate on, it goes off again when the screen turns off. */
+    private final BroadcastReceiver rotOff = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            try {
+                if (!prefs().getBoolean("rotOff", true) || !Settings.System.canWrite(PanelService.this)) return;
+                if (Settings.System.getInt(getContentResolver(), Settings.System.ACCELEROMETER_ROTATION, 0) == 1)
+                    Settings.System.putInt(getContentResolver(), Settings.System.ACCELEROMETER_ROTATION, 0);
+            } catch (Exception ignored) {}
+        }
+    };
     private final BroadcastReceiver navKeys = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
             String r = String.valueOf(i.getStringExtra("reason"));
@@ -127,6 +137,8 @@ public class PanelService extends AccessibilityService {
             IntentFilter nf = new IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS);
             if (Build.VERSION.SDK_INT >= 33) registerReceiver(navKeys, nf, Context.RECEIVER_EXPORTED); else registerReceiver(navKeys, nf);
         } catch (Exception ignored) {}
+        try { registerReceiver(rotOff, new IntentFilter(Intent.ACTION_SCREEN_OFF)); } catch (Exception ignored) {}
+        rotOff.onReceive(this, null);
         cams = getSystemService(CameraManager.class);
         try {
             for (String id : cams.getCameraIdList()) {
@@ -408,6 +420,7 @@ public class PanelService extends AccessibilityService {
     @Override public void onInterrupt() {}
     @Override public void onDestroy() {
         try { unregisterReceiver(navKeys); } catch (Exception ignored) {}
+        try { unregisterReceiver(rotOff); } catch (Exception ignored) {}
         Extras.stop();
         try { if (shotObs != null) getContentResolver().unregisterContentObserver(shotObs); } catch (Exception ignored) {}
         removePanel();
