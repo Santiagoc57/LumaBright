@@ -11,7 +11,7 @@ import android.net.Network;
 import android.net.NetworkCapabilities;
 import org.json.JSONObject;
 
-/** Every ~15 min, while the phone is on the home Wi-Fi, notes the battery so cycles and wear are counted with the app closed. */
+/** Every ~15 min, over the home Wi-Fi or the Xiaomi cloud, sees to a robot left out of its dock and notes the battery so cycles and wear are counted with the app closed. */
 public class Check extends BroadcastReceiver {
     public static void schedule(Context c) {
         Arrive.watch(c);
@@ -29,7 +29,7 @@ public class Check extends BroadcastReceiver {
             try {
                 Robot r = Home.robot(app);
                 if (r != null) leaving(app, r);
-                if (r != null && wifi(app) != null) {
+                if (r != null && (wifi(app) != null || Cloud.of(app).ready())) { // on mobile data, through the Xiaomi cloud
                     Robot.Status s = r.status();
                     Home.observe(app, r, s);
                     if (s.cleaning() || s.returning()) Watch.start(app);
