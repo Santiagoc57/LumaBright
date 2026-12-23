@@ -601,8 +601,9 @@ public class MainActivity extends Activity {
         mapView.mode = 0;
         // header like Mi Home: what it's doing, then the numbers
         LinearLayout head = new LinearLayout(this); head.setOrientation(LinearLayout.VERTICAL); head.setGravity(Gravity.CENTER_HORIZONTAL);
-        head.addView(text(this, "Aspiradora", 18, INK, SERIF));
-        head.addView(text(this, st == null ? (offline ? "Sin conexión" : "Conectando…") : Robot.stateText(st) + (robot != null && robot.viaCloud() ? " · por internet" : ""), 13, MUTED, SANS));
+        TextView hn = text(this, "Aspiradora", 18, INK, SERIF); hn.setGravity(Gravity.CENTER); head.addView(hn, lp(-1, -2, 0));
+        TextView hs2 = text(this, st == null ? (offline ? "Sin conexión" : "Conectando…") : Robot.stateText(st) + (robot != null && robot.viaCloud() ? " · por internet" : ""), 13, MUTED, SANS);
+        hs2.setGravity(Gravity.CENTER); head.addView(hs2, lp(-1, -2, 0));
         FrameLayout.LayoutParams hdl = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP); hdl.topMargin = dp(34); box.addView(head, hdl);
         FrameLayout.LayoutParams stl = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP); stl.topMargin = dp(84); stl.leftMargin = dp(14); stl.rightMargin = dp(14);
         box.addView(statStrip(), stl);
