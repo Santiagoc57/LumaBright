@@ -13,6 +13,9 @@ public class MapView extends View {
     public interface Listener { void spot(double x, double y); void zone(double a, double b, double c, double d); void wall(double x1, double y1, double x2, double y2); }
     /** 0 = clean (tap spot / drag zone), 1 = no-go zone, 2 = wall (drag a line). */
     public int mode;
+    /** In mode 0: 0 just look (drag moves the map), 1 tap picks a spot, 2 drag draws a zone. */
+    public int pick;
+    static final int FLOOR = 0xffc6d6f6, WALLC = 0xff565b63, GRID_BG = 0xffe7eaef, DOT = 0xffc9ced7;
     private org.json.JSONArray zones, walls;
     private java.util.List<double[]> other; // a past cleaning to show instead of today's path
     public void overlays(org.json.JSONArray zones, org.json.JSONArray walls) { this.zones = zones; this.walls = walls; invalidate(); }
@@ -32,9 +35,9 @@ public class MapView extends View {
             for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
                 int v = p.pixels[y * w + x] & 0xff, col;
                 if (v == 0) col = 0;
-                else if (v == Plan.WALL) col = 0xff57534b;
+                else if (v == Plan.WALL) col = WALLC;
                 else if (Plan.room(v)) { int id = Plan.roomId(v); col = id == selRoom ? 0xffcfe0d6 : ROOM_COLORS[id % ROOM_COLORS.length]; }
-                else col = 0xffefebe3;
+                else col = FLOOR;
                 px[(h - 1 - y) * w + x] = col; // flip: row 0 of the file is the lowest y
                 if (v != 0) { pMinX = Math.min(pMinX, x); pMaxX = Math.max(pMaxX, x); pMinY = Math.min(pMinY, y); pMaxY = Math.max(pMaxY, y); }
             }
@@ -64,7 +67,7 @@ public class MapView extends View {
         v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
         v.layout(0, 0, w, h);
         Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-        Canvas cv = new Canvas(b); cv.drawColor(Ui.BG); v.draw(cv);
+        Canvas cv = new Canvas(b); cv.drawColor(GRID_BG); v.draw(cv);
         return b;
     }
 
@@ -114,6 +117,11 @@ public class MapView extends View {
     @Override protected void onDraw(Canvas c) {
         if (trail == null) return;
         if (!drawing) fit();
+        // dotted grid every 25 cm (or wider when zoomed out), like a floor-plan app
+        float gs = (float) (0.25 * scale); while (gs < 14 * d) gs *= 2;
+        p.setStyle(Paint.Style.FILL); p.setColor(DOT);
+        float gx0 = sx(Math.floor(minX)) % gs, gy0 = sy(Math.floor(minY)) % gs;
+        for (float gx = gx0; gx < getWidth(); gx += gs) for (float gy = gy0; gy < getHeight(); gy += gs) c.drawCircle(gx, gy, 1.1f * d, p);
         if (planBmp != null) {
             RectF dst = new RectF(sx(Plan.toM(0) - offX), sy(Plan.toM(plan.height) - offY), sx(Plan.toM(plan.width) - offX), sy(Plan.toM(0) - offY));
             Paint bp = new Paint(); bp.setFilterBitmap(false); c.drawBitmap(planBmp, null, dst, bp);
@@ -128,7 +136,7 @@ public class MapView extends View {
                 float x = sx(Trail.cx(k) * Trail.CELL), y = sy((Trail.cy(k) + 1) * Trail.CELL); c.drawRect(x, y, x + cs, y + cs, p);
             }
         } else if (planBmp == null) {
-            p.setColor(Ui.SAGE_SOFT);
+            p.setColor(FLOOR);
             for (int k : trail.cells) { float x = sx(Trail.cx(k) * Trail.CELL), y = sy((Trail.cy(k) + 1) * Trail.CELL); c.drawRect(x, y, x + cs, y + cs, p); }
         }
         // room names on the plan
@@ -250,14 +258,14 @@ public class MapView extends View {
             case MotionEvent.ACTION_DOWN:
                 downX = e.getX(); downY = e.getY(); downAt = System.currentTimeMillis(); drawing = false;
                 getParent().requestDisallowInterceptTouchEvent(true);
-                if (mode != 0) longPress.run(); else postDelayed(longPress, 350);
+                if (mode != 0 || pick == 2) longPress.run();
                 return true;
             case MotionEvent.ACTION_MOVE:
                 if (drawing) { double[] w = world(e.getX(), e.getY()); zone[2] = w[0]; zone[3] = w[1]; invalidate(); }
                 else if (Math.hypot(e.getX() - downX, e.getY() - downY) > 12 * d) {
                     // in «Limpiar», a quick drag with one finger moves the map (keep pressed to draw a zone instead)
                     removeCallbacks(longPress);
-                    if (mode == 0) { panning = true; lastX = e.getX(); lastY = e.getY(); }
+                    if (mode == 0 && pick != 2) { panning = true; lastX = e.getX(); lastY = e.getY(); }
                 }
                 return true;
             case MotionEvent.ACTION_UP:
@@ -278,11 +286,13 @@ public class MapView extends View {
                     // double tap: zoom in there, or back to the whole house
                     lastTap = 0; removeCallbacks(pendingSpot); invalidate();
                     if (zoomed()) resetView(); else zoomBy(2.5f, e.getX(), e.getY());
-                } else if (mode == 0 && Math.hypot(e.getX() - downX, e.getY() - downY) < 12 * d && System.currentTimeMillis() - downAt < 350) {
+                } else if (mode == 0 && pick == 1 && Math.hypot(e.getX() - downX, e.getY() - downY) < 12 * d && System.currentTimeMillis() - downAt < 350) {
                     lastTap = System.currentTimeMillis();
                     double[] w = world(e.getX(), e.getY());
                     pendingSpot = () -> { spot = w; zone = null; invalidate(); if (listener != null) listener.spot(w[0], w[1]); };
                     postDelayed(pendingSpot, 290); // wait: it may be a double tap
+                } else if (mode == 0 && Math.hypot(e.getX() - downX, e.getY() - downY) < 12 * d && System.currentTimeMillis() - downAt < 350) {
+                    lastTap = System.currentTimeMillis(); // just looking: only a double tap does something
                 }
                 return true;
             case MotionEvent.ACTION_CANCEL:

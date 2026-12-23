@@ -1,3 +1,3 @@
-• Mapa con estilo nuevo: robotina y base siempre visibles, cifras arriba y botones con iconos
-• Botones grandes de Limpiar y Base bajo el mapa, también en pantalla completa
-• Modo, potencia y agua con iconos
+• Mapa rediseñado como el de Mi Home: suelo azul, cuadrícula y solo dos botones (punto y zona)
+• Paredes y zonas prohibidas en su propio editor, desde el botón de capas
+• Tocar el mapa sin querer ya no marca nada: para limpiar un sitio usa el botón del punto o de la zona
