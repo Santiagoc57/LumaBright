@@ -76,7 +76,7 @@ public class MapView extends View {
     /** A new box in the middle of what's on screen, about a thumb wide. */
     public double[] fresh(int kind) {
         double[] m = world((getWidth() - insetRight) / 2f, insetTop + (getHeight() - insetTop - insetBottom) / 2f);
-        double h = Math.max(0.4, 58 * d / Math.max(1, scale));
+        double h = Math.max(0.4, (kind == NOGO ? 34 : 46) * d / Math.max(1, scale));
         return kind == WALL ? new double[]{m[0] - h, m[1], m[0] + h, m[1]} : new double[]{m[0] - h, m[1] - h, m[0] + h, m[1] + h};
     }
     public void cleanBox() { boxObj = null; box = fresh(CLEAN); boxKind = CLEAN; spot = null; invalidate(); }
@@ -93,6 +93,10 @@ public class MapView extends View {
         if (grab == 0 || grab == 3) n[0] = Math.min(b[0] + dx, b[2] - min); else n[2] = Math.max(b[2] + dx, b[0] + min);
         if (grab == 0 || grab == 1) n[1] = Math.min(b[1] + dy, b[3] - min); else n[3] = Math.max(b[3] + dy, b[1] + min);
         return n;
+    }
+    /** A no-go area over the dock (0,0) would keep the robot from leaving or coming back. */
+    static boolean blocksDock(org.json.JSONObject o) {
+        return o != null && o.optInt("kind") == NOGO && o.optDouble("a") < 0.3 && o.optDouble("c") > -0.3 && o.optDouble("b") < 0.3 && o.optDouble("d") > -0.3;
     }
     private float[][] handles() {
         return boxKind == WALL ? new float[][]{{sx(box[0]), sy(box[1])}, {sx(box[2]), sy(box[3])}}
@@ -288,9 +292,9 @@ public class MapView extends View {
         // selection
         if (spot != null) {
             float half = (float) (0.75 * scale);
-            p.setStyle(Paint.Style.FILL); p.setColor(0x33d0704a);
+            p.setStyle(Paint.Style.FILL); p.setColor(0x553e6b5b);
             c.drawRoundRect(new RectF(sx(spot[0]) - half, sy(spot[1]) - half, sx(spot[0]) + half, sy(spot[1]) + half), 6 * d, 6 * d, p);
-            p.setColor(Ui.CLAY); c.drawCircle(sx(spot[0]), sy(spot[1]), 5 * d, p);
+            p.setColor(Ui.SAGE); c.drawCircle(sx(spot[0]), sy(spot[1]), 5 * d, p);
         }
         if (box != null) drawBox(c);
     }
