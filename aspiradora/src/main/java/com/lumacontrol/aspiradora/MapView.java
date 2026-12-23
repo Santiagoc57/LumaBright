@@ -102,8 +102,10 @@ public class MapView extends View {
         return boxKind == WALL ? new float[][]{{sx(box[0]), sy(box[1])}, {sx(box[2]), sy(box[3])}}
             : new float[][]{{sx(box[0]), sy(box[1])}, {sx(box[2]), sy(box[1])}, {sx(box[2]), sy(box[3])}, {sx(box[0]), sy(box[3])}};
     }
+    /** A saved zone is only stretched while editing; elsewhere it's just highlighted. */
+    private boolean adjustable() { return edit || boxKind == CLEAN; }
     private int grabAt(float x, float y) {
-        if (box == null) return -1;
+        if (box == null || !adjustable()) return -1;
         float[][] h = handles(); int best = -1; double bd = 26 * d;
         for (int i = 0; i < h.length; i++) { double q = Math.hypot(h[i][0] - x, h[i][1] - y); if (q < bd) { bd = q; best = i; } }
         return best >= 0 ? best : hits(box, boxKind, x, y) ? 4 : -1;
@@ -238,7 +240,7 @@ public class MapView extends View {
         // saved zones
         p.setTextSize(11 * d); p.setTypeface(Ui.SANS_MED); p.setTextAlign(Paint.Align.CENTER);
         for (int i = 0; zones != null && i < zones.length(); i++) {
-            org.json.JSONObject z = zones.optJSONObject(i); if (z == boxObj) continue;
+            org.json.JSONObject z = zones.optJSONObject(i); if (z == boxObj || boxObj != null && boxKind == NAMED && z.optLong("id") == boxObj.optLong("id")) continue;
             RectF r = new RectF(sx(z.optDouble("a")), sy(z.optDouble("d")), sx(z.optDouble("c")), sy(z.optDouble("b")));
             p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f * d); p.setColor(Ui.SAGE);
             p.setPathEffect(new DashPathEffect(new float[]{6 * d, 4 * d}, 0)); c.drawRoundRect(r, 5 * d, 5 * d, p); p.setPathEffect(null);
@@ -309,7 +311,7 @@ public class MapView extends View {
             p.setStyle(Paint.Style.FILL); p.setAlpha(60); c.drawRoundRect(r, 5 * d, 5 * d, p); p.setAlpha(255);
             p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.2f * d); c.drawRoundRect(r, 5 * d, 5 * d, p);
         }
-        for (float[] h : handles()) {
+        if (adjustable()) for (float[] h : handles()) {
             p.setStyle(Paint.Style.FILL); p.setColor(Color.WHITE); p.setShadowLayer(3 * d, 0, d, 0x40000000); c.drawCircle(h[0], h[1], 8 * d, p); p.clearShadowLayer();
             p.setColor(col); c.drawCircle(h[0], h[1], 5 * d, p);
         }
