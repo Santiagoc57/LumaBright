@@ -499,9 +499,15 @@ public class MainActivity extends Activity {
         new android.app.AlertDialog.Builder(this).setMessage("¿Salir sin guardar los cambios del mapa?")
             .setPositiveButton("Salir", (d, w) -> endEdit()).setNegativeButton("Seguir editando", null).show();
     }
-    private void saveEdit() {
+    private void saveEdit(boolean sure) {
         if (savingWalls) return;
         org.json.JSONArray w = draftWalls;
+        for (int i = 0; !sure && i < w.length(); i++) if (MapView.blocksDock(w.optJSONObject(i))) {
+            mapView.select(w.optJSONObject(i)); again();
+            new android.app.AlertDialog.Builder(this).setMessage("Esta zona prohibida tapa la base: la aspiradora no podría salir ni volver a cargar.")
+                .setPositiveButton("Corregir", null).setNegativeButton("Guardar igual", (d, x) -> saveEdit(true)).show();
+            return;
+        }
         Home.saveZones(this, draftZones); shortcuts();
         if (w.toString().equals(Home.walls(this).toString())) { endEdit(); return; }
         savingWalls = true; again();
@@ -644,15 +650,29 @@ public class MainActivity extends Activity {
     }
 
     private void editPanel() {
-        if (mapView.boxObj != null) {
-            boolean zone = mapView.boxKind == MapView.NAMED;
-            panel.addView(text(this, zone ? mapView.boxObj.optString("name") : mapView.boxKind == MapView.WALL ? "Pared virtual" : "Zona prohibida", 17, INK, SANS_MED));
-            panel.addView(text(this, zone ? "Arrástrala para moverla, o estira sus esquinas." : mapView.boxKind == MapView.WALL ? "Mueve cada punta. La aspiradora no cruza esta línea." : "La aspiradora no entra aquí. Estira las esquinas para ajustarla.", 13.5f, MUTED, SANS), lp(-1, -2, 2));
-            LinearLayout row = new LinearLayout(this);
-            if (zone) { TextView n = pill("Nombre y opciones", false); org.json.JSONObject o = mapView.boxObj; n.setOnClickListener(v -> editZone(o, null)); LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(0, dp(48), 3); nl.rightMargin = dp(10); row.addView(n, nl); }
-            TextView del = pill("Borrar", false); del.setTextColor(CLAY); del.setOnClickListener(v -> removeSelected()); row.addView(del, new LinearLayout.LayoutParams(0, dp(48), 2));
-            panel.addView(row, lp(-1, -2, 12)); panel.addView(divider(), lp(-1, dp(1), 14));
-        }
+        // same height with or without something selected, so the map doesn't jump
+        LinearLayout top = new LinearLayout(this); top.setOrientation(LinearLayout.VERTICAL); top.setGravity(Gravity.CENTER_VERTICAL);
+        panel.addView(top, new LinearLayout.LayoutParams(-1, dp(122)));
+        if (mapView.boxObj != null) editSelected(top); else editAdd(top);
+        LinearLayout row = new LinearLayout(this);
+        TextView no = pill("Cancelar", false); no.setOnClickListener(v -> cancelEdit()); row.addView(no, new LinearLayout.LayoutParams(0, dp(52), 1));
+        TextView ok = pill(savingWalls ? "Guardando…" : "Guardar", true); ok.setOnClickListener(v -> saveEdit(false));
+        LinearLayout.LayoutParams ol = new LinearLayout.LayoutParams(0, dp(52), 1); ol.leftMargin = dp(10); row.addView(ok, ol);
+        panel.addView(row, lp(-1, -2, 14));
+    }
+    private void editSelected(LinearLayout top) {
+        org.json.JSONObject o = mapView.boxObj; boolean zone = mapView.boxKind == MapView.NAMED, wall = mapView.boxKind == MapView.WALL, dock = MapView.blocksDock(o);
+        top.addView(text(this, zone ? o.optString("name") : wall ? "Pared virtual" : "Zona prohibida", 17, INK, SANS_MED));
+        TextView t = text(this, dock ? "Ojo: tapa la base. No podría salir ni volver." : zone ? "Arrástrala, o estira sus esquinas." : wall ? "Mueve cada punta. No cruzará esta línea." : "No entrará aquí. Estira las esquinas.", 13.5f, dock ? CLAY : MUTED, dock ? SANS_MED : SANS);
+        t.setMaxLines(1); t.setEllipsize(android.text.TextUtils.TruncateAt.END); top.addView(t, lp(-1, -2, 2));
+        LinearLayout row = new LinearLayout(this);
+        TextView del = pill("Borrar", false); del.setTextColor(CLAY); del.setOnClickListener(v -> removeSelected()); row.addView(del, new LinearLayout.LayoutParams(0, dp(48), 1));
+        if (zone) { TextView n = pill("Renombrar", false); n.setOnClickListener(v -> editZone(o, null)); LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(0, dp(48), 1); nl.leftMargin = dp(8); row.addView(n, nl); }
+        TextView done = pill("Listo", false); done.setTextColor(SAGE); done.setOnClickListener(v -> { mapView.clearSelection(); again(); });
+        LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(0, dp(48), 1); dl.leftMargin = dp(8); row.addView(done, dl);
+        top.addView(row, lp(-1, -2, 12));
+    }
+    private void editAdd(LinearLayout top) {
         LinearLayout add = new LinearLayout(this);
         String[] names = {"Añadir pared", "Añadir zona prohibida", "Añadir zona con nombre"}; int[] icons = {R.drawable.i_wall, R.drawable.i_block, R.drawable.i_zone}, kinds = {MapView.WALL, MapView.NOGO, MapView.NAMED};
         for (int i = 0; i < 3; i++) {
@@ -664,12 +684,7 @@ public class MainActivity extends Activity {
             TextView t = text(this, names[i], 12.5f, INK, SANS_MED); t.setGravity(Gravity.CENTER); t.setPadding(dp(6), 0, dp(6), 0); c.addView(t, lp(-1, -2, 6));
             c.setOnClickListener(v -> addItem(k)); add.addView(c, new LinearLayout.LayoutParams(0, -2, 1));
         }
-        panel.addView(add, lp(-1, -2, mapView.boxObj != null ? 14 : 0));
-        LinearLayout row = new LinearLayout(this);
-        TextView no = pill("Cancelar", false); no.setOnClickListener(v -> cancelEdit()); row.addView(no, new LinearLayout.LayoutParams(0, dp(52), 1));
-        TextView ok = pill(savingWalls ? "Guardando…" : "Guardar", true); ok.setOnClickListener(v -> saveEdit());
-        LinearLayout.LayoutParams ol = new LinearLayout.LayoutParams(0, dp(52), 1); ol.leftMargin = dp(10); row.addView(ok, ol);
-        panel.addView(row, lp(-1, -2, 16));
+        top.addView(add);
     }
 
     /** Cleaning one place: a spot, a room, a zone drawn now or a saved one. */
