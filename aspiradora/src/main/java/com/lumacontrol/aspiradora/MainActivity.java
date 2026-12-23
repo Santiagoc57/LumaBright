@@ -62,7 +62,7 @@ public class MainActivity extends Activity {
     }
 
     private void start() {
-        root.removeAllViews();
+        root.removeAllViews(); mapRoot = null; mapView = null; sheet = null; draftWalls = null; draftZones = null;
         robot = Home.robot(this);
         if (robot == null) { setup(); return; }
         scroll = new ScrollView(this); scroll.setClipToPadding(false);
@@ -247,17 +247,23 @@ public class MainActivity extends Activity {
     // ───────────────────────── screens ─────────────────────────
 
     private void render() {
-        if (page == null || full != null) { if (full != null && mapView != null) mapView.invalidate(); return; }
+        if (page == null) return;
+        if (tab == 1 && mapRoot != null && (mapView.touching || sheet.busy())) { mapView.invalidate(); return; } // not under the finger: the next poll does it
         String s = sig();
         if (s.equals(lastSig)) return;
         lastSig = s;
         page.removeAllViews(); dial = null;
+        // the map is a screen of its own: it doesn't live inside the page that scrolls
+        scroll.setVisibility(tab == 1 ? View.GONE : View.VISIBLE);
+        if (mapRoot != null) mapRoot.setVisibility(tab == 1 ? View.VISIBLE : View.GONE);
+        getWindow().setStatusBarColor(tab == 1 ? MAP_BG : BG);
+        if (tab == 1) { map(); return; }
         if (offline) {
             banner = text(this, wifi == null ? "El teléfono no está en el Wi-Fi de la casa. Conéctalo y vuelvo a intentar." : "El Wi-Fi está flojo aquí: no contesta la aspiradora. Sigo intentando…", 13.5f, CLAY, SANS_MED);
             banner.setBackground(round(CLAY_SOFT, 16)); banner.setPadding(dp(14), dp(10), dp(14), dp(10));
             page.addView(banner, lp(-1, -2, 0));
         }
-        if (tab == 0) today(); else if (tab == 1) map(); else if (tab == 2) cleaning(); else care();
+        if (tab == 0) today(); else if (tab == 2) cleaning(); else care();
     }
 
     private void today() {
@@ -415,7 +421,7 @@ public class MainActivity extends Activity {
             top.addView(ic(icons[i], i == 2 && st != null && st.battery <= 20 ? CLAY : SAGE, 16));
             TextView v = text(this, " " + cells[i][0], 21, INK, SERIF); top.addView(v);
             top.addView(text(this, " " + cells[i][1], 12, MUTED, SANS));
-            c.addView(top); c.addView(text(this, cells[i][2], 12, MUTED, SANS));
+            c.addView(top); TextView cap = text(this, cells[i][2], 12, MUTED, SANS); cap.setGravity(Gravity.CENTER); c.addView(cap);
             s.addView(c, new LinearLayout.LayoutParams(0, -2, 1));
             if (i < 2) { View dv = new View(this); dv.setBackgroundColor(LINE); s.addView(dv, new LinearLayout.LayoutParams(dp(1), -1)); }
         }
@@ -445,102 +451,94 @@ public class MainActivity extends Activity {
 
     private int histShown = -1;
     private boolean planBusy; private String planMsg;
-    private android.app.Dialog full;
 
-    /** The map on the whole screen, with the same gestures. */
-    /** The column of round tools on the map's right edge. */
-    /** Xiaomi-style: only two tools on the main map (spot, zone) and a «more» button. */
+    // ───────────────────────── the map ─────────────────────────
+
+    private static final int MAP_BG = 0xffe9e6df;
+    private FrameLayout mapRoot, over;   // over: numbers, tools and hints floating on the map
+    private Sheet sheet;                 // the controls, stuck to the bottom
+    private LinearLayout panel;          // takes the sheet's place while picking or editing
+    private org.json.JSONArray draftWalls, draftZones; // what's being edited; nothing is saved until «Guardar»
+    private String draftWas; private boolean savingWalls;
+
+    private boolean editing() { return draftWalls != null; }
+    private void again() { lastSig = ""; render(); }
+
+    /** Round tools on the right edge: spot, zone, edit, whole house. */
     private View mapTools() {
-        LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setPadding(dp(10), dp(10), dp(14), dp(10));
-        LinearLayout.LayoutParams l1 = new LinearLayout.LayoutParams(dp(46), dp(46)); l1.bottomMargin = dp(12);
-        col.addView(fab(R.drawable.i_pin, mapView.pick == 1, "Limpiar un punto", v -> {
-            int was = mapView.pick; mapView.clearSelection(); mapView.pick = was == 1 ? 0 : 1; lastSig = ""; render(); }), l1);
-        LinearLayout.LayoutParams l2 = new LinearLayout.LayoutParams(dp(46), dp(46)); l2.bottomMargin = dp(12);
-        col.addView(fab(R.drawable.i_zone, mapView.pick == 2, "Limpiar una zona", v -> {
-            int was = mapView.pick; mapView.clearSelection(); mapView.pick = was == 2 ? 0 : 2; lastSig = ""; render(); }), l2);
-        View more = fab(R.drawable.i_layers, mapView.heat, "Más opciones del mapa", null);
-        more.setOnClickListener(v -> {
-            android.widget.PopupMenu pm = new android.widget.PopupMenu(this, v);
-            pm.getMenu().add(0, 1, 0, "Paredes y zonas prohibidas");
-            pm.getMenu().add(0, 2, 0, mapView.heat ? "Ocultar mapa de calor" : "Por dónde pasa más");
-            pm.getMenu().add(0, 3, 0, "Ver toda la casa");
-            pm.getMenu().add(0, 4, 0, "Pantalla completa");
-            if (Cloud.of(this).ready()) pm.getMenu().add(0, 5, 0, planBusy ? "Bajando plano…" : "Actualizar plano de Xiaomi");
-            pm.setOnMenuItemClickListener(it -> {
-                switch (it.getItemId()) {
-                    case 1: openEditor(); break;
-                    case 2: mapView.heat = !mapView.heat; lastSig = ""; render(); break;
-                    case 3: mapView.resetView(); break;
-                    case 4: openFull(false); break;
-                    case 5: fetchPlan(); break;
-                }
-                return true;
-            });
-            pm.show();
-        });
-        col.addView(more, new LinearLayout.LayoutParams(dp(46), dp(46)));
+        LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setPadding(dp(10), dp(6), dp(14), dp(10)); col.setClipToPadding(false);
+        int[] icons = {R.drawable.i_pin, R.drawable.i_zone, R.drawable.i_edit, R.drawable.i_target};
+        String[] names = {"Limpiar un punto", "Limpiar una zona", "Editar paredes y zonas", "Ver toda la casa"};
+        View.OnClickListener[] acts = {
+            v -> { boolean was = mapView.pick == 1; stopPicking(); if (!was) mapView.pick = 1; again(); },
+            v -> { boolean was = mapView.pick == 2; stopPicking(); if (!was) { mapView.pick = 2; mapView.cleanBox(); } again(); },
+            v -> startEdit(null),
+            v -> mapView.resetView()};
+        for (int i = 0; i < 4; i++) {
+            if (editing() && i < 3) continue;
+            LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(dp(46), dp(46)); l.bottomMargin = dp(12);
+            col.addView(fab(icons[i], i < 2 && mapView.pick == i + 1, names[i], acts[i]), l);
+        }
         return col;
     }
-    private FrameLayout fullRoot; private boolean editing;
+    private void stopPicking() { mapView.clearSelection(); mapView.pick = 0; }
 
-    private void openFull() { openFull(false); }
-    /** The map on the whole screen. With edit = true it's the walls & no-go editor, like Mi Home's. */
-    private void openFull(boolean edit) {
-        if (mapView == null) return;
-        editing = edit;
-        full = new android.app.Dialog(this, android.R.style.Theme_Material_Light_NoActionBar_Fullscreen);
-        FrameLayout root = new FrameLayout(this); root.setBackgroundColor(MapView.GRID_BG);
-        if (mapView.getParent() != null) ((ViewGroup) mapView.getParent()).removeView(mapView);
-        root.addView(mapView, new FrameLayout.LayoutParams(-1, -1));
-        // top bar: back · title · done
-        LinearLayout bar = new LinearLayout(this); bar.setGravity(Gravity.CENTER_VERTICAL); bar.setBackgroundColor(SURFACE); bar.setElevation(dp(2));
-        bar.setPadding(dp(8), dp(30), dp(8), dp(8));
-        TextView back = text(this, "‹", 30, INK, SANS); back.setGravity(Gravity.CENTER); back.setOnClickListener(v -> closeFull());
-        bar.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        TextView ttl = text(this, edit ? "Paredes y zonas prohibidas" : "Mapa", 17, INK, SANS_MED); ttl.setGravity(Gravity.CENTER);
-        bar.addView(ttl, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView ok = text(this, edit ? "✓" : "", 24, SAGE, SANS_MED); ok.setGravity(Gravity.CENTER); ok.setOnClickListener(v -> closeFull());
-        bar.addView(ok, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        root.addView(bar, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
-        if (edit) {
-            mapView.clearSelection(); mapView.pick = 0; if (mapView.mode == 0) mapView.mode = 2;
-            LinearLayout bottom = new LinearLayout(this); bottom.setBackgroundColor(SURFACE); bottom.setElevation(dp(2)); bottom.setPadding(0, dp(14), 0, dp(22));
-            String[] names = {"Pared virtual", "Zona prohibida"}; int[] icons = {R.drawable.i_wall, R.drawable.i_block}; int[] modes = {2, 1};
-            TextView hint = text(this, "", 13, MUTED, SANS); hint.setGravity(Gravity.CENTER);
-            Runnable paint = () -> hint.setText(mapView.mode == 2 ? "Arrastra un dedo para trazar la pared. Dos dedos mueven el mapa." : "Arrastra un dedo para marcar el rectángulo. Dos dedos mueven el mapa.");
-            LinearLayout opts = new LinearLayout(this);
-            for (int i = 0; i < 2; i++) {
-                final int m = modes[i];
-                LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setGravity(Gravity.CENTER);
-                boolean on = mapView.mode == m;
-                FrameLayout circ = new FrameLayout(this); circ.setBackground(on ? round(SAGE, 24) : outline(SURFACE, LINE, 24));
-                circ.addView(ic(icons[i], on ? SURFACE : INK, 24), new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
-                c.addView(circ, new LinearLayout.LayoutParams(dp(48), dp(48)));
-                c.addView(text(this, names[i], 13, on ? SAGE : INK, SANS_MED), lp(-2, -2, 6));
-                c.setOnClickListener(v -> { mapView.mode = m; closeFull(); openFull(true); });
-                opts.addView(c, new LinearLayout.LayoutParams(0, -2, 1));
-            }
-            LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL);
-            col.addView(hint, lp(-1, -2, 0)); col.addView(opts, lp(-1, -2, 12)); paint.run();
-            bottom.addView(col, new LinearLayout.LayoutParams(-1, -2));
-            root.addView(bottom, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
-            mapView.insetTop = dp(90); mapView.insetBottom = dp(150); mapView.insetRight = 0;
-        } else {
-            mapView.mode = 0;
-            View tl = mapTools(); FrameLayout.LayoutParams tp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END); tp.topMargin = dp(100); root.addView(tl, tp);
-            if (st != null) {
-                FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM); cp.leftMargin = dp(14); cp.rightMargin = dp(14); cp.bottomMargin = dp(28);
-                root.addView(actionCards(), cp);
-            }
-            mapView.insetTop = dp(90); mapView.insetBottom = dp(120); mapView.insetRight = dp(56);
-        }
-        fullRoot = root;
-        full.setContentView(root);
-        full.setOnDismissListener(d -> { full = null; fullRoot = null; if (editing) { editing = false; mapView.mode = 0; } lastSig = ""; render(); });
-        full.show();
+    // ── editing: on a copy, sent to the robot in one go ──
+
+    private void startEdit(org.json.JSONObject selected) {
+        stopPicking();
+        draftWalls = Home.walls(this); draftZones = Home.zones(this); draftWas = draftWalls + "" + draftZones;
+        mapView.edit = true; mapView.heat = false; mapView.overlays(draftZones, draftWalls);
+        if (selected != null) for (int i = 0; i < draftZones.length(); i++) if (draftZones.optJSONObject(i).optLong("id") == selected.optLong("id")) mapView.select(draftZones.optJSONObject(i));
+        again();
     }
-    private void openEditor() { mapView.mode = 2; openFull(true); }
-    private void closeFull() { if (full != null) { android.app.Dialog f = full; full = null; f.dismiss(); } }
+    private void endEdit() { draftWalls = null; draftZones = null; mapView.edit = false; stopPicking(); again(); }
+    private void cancelEdit() {
+        if (savingWalls) return;
+        if ((draftWalls + "" + draftZones).equals(draftWas)) { endEdit(); return; }
+        new android.app.AlertDialog.Builder(this).setMessage("¿Salir sin guardar los cambios del mapa?")
+            .setPositiveButton("Salir", (d, w) -> endEdit()).setNegativeButton("Seguir editando", null).show();
+    }
+    private void saveEdit() {
+        if (savingWalls) return;
+        org.json.JSONArray w = draftWalls;
+        Home.saveZones(this, draftZones); shortcuts();
+        if (w.toString().equals(Home.walls(this).toString())) { endEdit(); return; }
+        savingWalls = true; again();
+        io.execute(() -> {
+            boolean ok; try { Home.sendWalls(this, robot, w); ok = true; } catch (Exception e) { ok = false; }
+            boolean fine = ok;
+            h.post(() -> {
+                savingWalls = false; if (mapView == null || !editing()) return;
+                Toast.makeText(this, fine ? "Guardado en la aspiradora" : "La aspiradora no contestó. Tus cambios siguen aquí: prueba otra vez.", Toast.LENGTH_LONG).show();
+                if (fine) endEdit(); else again();
+            });
+        });
+    }
+    private void addItem(int kind) {
+        try {
+            double[] b = mapView.fresh(kind); org.json.JSONObject o = new org.json.JSONObject();
+            if (kind == MapView.WALL) o.put("kind", 2).put("x1", b[0]).put("y1", b[1]).put("x2", b[2]).put("y2", b[3]);
+            else o.put("a", b[0]).put("b", b[1]).put("c", b[2]).put("d", b[3]);
+            if (kind == MapView.NOGO) o.put("kind", 3);
+            if (kind == MapView.NAMED) { o.put("id", System.currentTimeMillis()).put("name", "Zona " + (draftZones.length() + 1)); draftZones.put(o); } else draftWalls.put(o);
+            mapView.select(o); again();
+        } catch (Exception ignored) { }
+    }
+    private void removeSelected() {
+        for (org.json.JSONArray a : new org.json.JSONArray[]{draftWalls, draftZones})
+            for (int i = a.length() - 1; i >= 0; i--) if (a.opt(i) == mapView.boxObj) a.remove(i);
+        mapView.clearSelection(); again();
+    }
+
+    @Override public void onBackPressed() {
+        if (tab == 1 && mapView != null) {
+            if (editing()) { cancelEdit(); return; }
+            if (mapView.pick != 0 || mapView.spot != null || mapView.box != null) { stopPicking(); again(); return; }
+            if (sheet.isOpen()) { sheet.close(); return; }
+        }
+        super.onBackPressed();
+    }
 
     private void fetchPlan() {
         if (planBusy) return; planBusy = true; planMsg = null; lastSig = ""; render();
@@ -557,132 +555,212 @@ public class MainActivity extends Activity {
                 double fx = ox, fy = oy;
                 h.post(() -> { if (mapView != null) mapView.plan(p, fx, fy); });
                 msg = p.boxes.isEmpty()
-                    ? "Plano actualizado. Tu aspiradora no divide la casa en cuartos: marca tus zonas sobre el plano y guárdalas con nombre."
+                    ? "Plano actualizado. Xiaomi todavía no lo ha dividido en cuartos."
                     : "Plano actualizado: " + p.boxes.size() + (p.boxes.size() == 1 ? " cuarto" : " cuartos") + ". Toca uno para limpiarlo.";
             } catch (Exception e) { msg = e.getMessage() != null ? e.getMessage() : "No pude bajar el plano"; android.util.Log.w("LumaPlan", "fallo: " + msg); }
             String m = msg; h.post(() -> { planBusy = false; planMsg = m; lastSig = ""; render(); });
         });
     }
 
-    private void map() {
-        String[] help = {"Toca un punto para limpiar ahí, o mantén pulsado y arrastra para marcar una zona.",
-            "Arrastra para marcar un rectángulo donde no debe entrar (cables, el plato del perro…).",
-            "Arrastra para trazar una pared que no debe cruzar."};
-        if (mapView == null) {
-            mapView = new MapView(this);
-            mapView.set(trail, new MapView.Listener() {
-                public void spot(double x, double y) { closeFull(); lastSig = ""; render(); }
-                public void zone(double a, double b, double c, double d) {
-                    if (!editing) closeFull();
-                    if (mapView.mode == 1) { mapView.clearSelection(); addWall(new org.json.JSONObject(), 3, a, b, c, d); }
-                    else { lastSig = ""; render(); }
-                }
-                public void wall(double x1, double y1, double x2, double y2) { addWall(new org.json.JSONObject(), 2, x1, y1, x2, y2); }
-            });
-            Plan cp = Plan.cached(this);
-            if (cp != null) mapView.plan(cp, prefs.getFloat("planOffX", 0), prefs.getFloat("planOffY", 0));
-        }
-        org.json.JSONArray stuckRaw = Home.stuckList(this);
-        java.util.List<double[]> spots = new java.util.ArrayList<>();
-        for (int i = 0; i < stuckRaw.length(); i++) spots.add(new double[]{stuckRaw.optJSONObject(i).optDouble("x"), stuckRaw.optJSONObject(i).optDouble("y"), 1});
-        java.util.List<double[]> hot = Home.hotspots(stuckRaw); spots.addAll(hot);
-        mapView.stuck(spots);
-        mapView.overlays(Home.zones(this), Home.walls(this));
-        mapView.state(st == null ? 0 : st.cleaning() ? 1 : st.returning() ? 2 : st.docked() ? 3 : 0);
-        // the whole screen is the map; the numbers float on top and the buttons at the bottom (scroll down for the rest)
-        FrameLayout box = new FrameLayout(this); box.setBackgroundColor(0xffe9e6df);
-        if (mapView.getParent() != null) ((ViewGroup) mapView.getParent()).removeView(mapView);
-        box.addView(mapView, new FrameLayout.LayoutParams(-1, -1));
-        if (trail.cells.isEmpty() && mapView.plan == null) {
-            TextView e = text(this, "Todavía no hay mapa.\nPon a limpiar la aspiradora y verás su recorrido, aunque cierres la app.", 14, MUTED, SANS);
-            e.setGravity(Gravity.CENTER); e.setPadding(dp(24), 0, dp(24), 0);
-            box.addView(e, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
-        }
-        mapView.mode = 0;
-        // header like Mi Home: what it's doing, then the numbers
-        LinearLayout head = new LinearLayout(this); head.setOrientation(LinearLayout.VERTICAL); head.setGravity(Gravity.CENTER_HORIZONTAL);
-        TextView hn = text(this, "Aspiradora", 18, INK, SERIF); hn.setGravity(Gravity.CENTER); head.addView(hn, lp(-1, -2, 0));
-        TextView hs2 = text(this, st == null ? (offline ? "Sin conexión" : "Conectando…") : Robot.stateText(st) + (robot != null && robot.viaCloud() ? " · por internet" : ""), 13, MUTED, SANS);
-        hs2.setGravity(Gravity.CENTER); head.addView(hs2, lp(-1, -2, 0));
-        FrameLayout.LayoutParams hdl = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP); hdl.topMargin = dp(34); box.addView(head, hdl);
-        FrameLayout.LayoutParams stl = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP); stl.topMargin = dp(84); stl.leftMargin = dp(14); stl.rightMargin = dp(14);
-        box.addView(statStrip(), stl);
-        FrameLayout.LayoutParams tll = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END); tll.topMargin = dp(160);
-        box.addView(mapTools(), tll);
-        String pickHint = mapView.pick == 1 && mapView.spot == null ? "Toca el sitio que quieres limpiar" : mapView.pick == 2 && mapView.zone == null ? "Arrastra un dedo para marcar la zona" : null;
-        if (mapView.heat || planMsg != null || pickHint != null) {
-            TextView info = text(this, pickHint != null ? pickHint : mapView.heat ? "Claro: casi nunca pasa · verde oscuro: pasa siempre" : planMsg, 13, pickHint != null ? SURFACE : INK, pickHint != null ? SANS_MED : SANS);
-            if (pickHint != null) { info.setBackground(round(INK, 16)); info.setOnClickListener(v -> { mapView.pick = 0; lastSig = ""; render(); }); }
-            else info.setBackground(round(SURFACE, 14));
-            info.setPadding(dp(14), dp(9), dp(14), dp(9)); info.setElevation(dp(2));
-            if (pickHint == null && !mapView.heat) info.setOnClickListener(v -> { planMsg = null; lastSig = ""; render(); });
-            FrameLayout.LayoutParams il = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL); il.topMargin = dp(166); il.leftMargin = dp(14); il.rightMargin = dp(70);
-            box.addView(info, il);
-        }
-        mapView.insetTop = dp(180); mapView.insetBottom = dp(210); mapView.insetRight = dp(56);
-        if (histShown >= 0) {
-            TextView back = text(this, "  Ver la limpieza de hoy  ", 13, SURFACE, SANS_MED); back.setBackground(round(SAGE, 16)); back.setPadding(dp(10), dp(6), dp(10), dp(6));
-            back.setOnClickListener(v -> { histShown = -1; mapView.showPath(null); lastSig = ""; render(); });
-            FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL); bl.topMargin = dp(10); box.addView(back, bl);
-        }
-        LinearLayout.LayoutParams bxl = new LinearLayout.LayoutParams(getResources().getDisplayMetrics().widthPixels, getResources().getDisplayMetrics().heightPixels - dp(24));
-        bxl.leftMargin = -dp(20); bxl.rightMargin = -dp(20); bxl.topMargin = -dp(26);
-        page.addView(box, bxl);
-        boolean selecting = mapView.mode == 0 && (mapView.spot != null || mapView.zone != null);
-        if (!selecting) {
-            FrameLayout.LayoutParams al = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM); al.leftMargin = dp(14); al.rightMargin = dp(14); al.bottomMargin = dp(104);
-            box.addView(actionCards(), al);
-        }
-        if (st != null) page.addView(modesCard(), lp(-1, -2, 14));
-        page.addView(text(this, "Usa el botón del punto o de la zona para limpiar solo ahí. Pellizca para acercar, arrastra para moverte y toca dos veces para ver toda la casa. Las paredes y zonas prohibidas están en el botón de capas.", 13, MUTED, SANS), lp(-1, -2, 12));
+    private void buildMap() {
+        mapView = new MapView(this);
+        mapView.set(trail, new MapView.Listener() {
+            public void touched() { sheet.close(); }
+            public void spot(double x, double y) { again(); }
+            public void changed() { again(); }
+            public void selected(org.json.JSONObject o) { mapView.select(o); again(); }
+        });
+        Plan cp = Plan.cached(this);
+        if (cp != null) mapView.plan(cp, prefs.getFloat("planOffX", 0), prefs.getFloat("planOffY", 0));
+        mapRoot = new FrameLayout(this); mapRoot.setBackgroundColor(MAP_BG);
+        mapRoot.addView(mapView, new FrameLayout.LayoutParams(-1, -1));
+        over = new FrameLayout(this); mapRoot.addView(over, new FrameLayout.LayoutParams(-1, -1));
+        sheet = new Sheet(this, dp(94));
+        sheet.idle = this::render; // whatever had to wait while it moved
+        FrameLayout.LayoutParams sl = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM); sl.topMargin = dp(150); // open, it leaves the numbers in sight
+        mapRoot.addView(sheet, sl);
+        panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL); panel.setElevation(dp(6)); panel.setClickable(true);
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable(); float r = dp(26);
+        g.setColor(SURFACE); g.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0}); panel.setBackground(g); panel.setPadding(dp(18), dp(18), dp(18), dp(18));
+        mapRoot.addView(panel, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        // the house is fitted in whatever the bottom panel leaves free (an open sheet just covers it)
+        View.OnLayoutChangeListener fit = (v, l, t, rr, b, ol, ot, or, ob) -> {
+            float in = panel.getVisibility() == View.VISIBLE ? panel.getHeight() : sheet.peek();
+            if (in != mapView.insetBottom) { mapView.insetBottom = in; mapView.invalidate(); }
+        };
+        sheet.addOnLayoutChangeListener(fit); panel.addOnLayoutChangeListener(fit);
+        mapView.insetTop = dp(136); mapView.insetRight = dp(56);
+        root.addView(mapRoot, root.indexOfChild(bar), new FrameLayout.LayoutParams(-1, -1));
+    }
 
-        if (mapView.mode == 0 && (mapView.spot != null || mapView.zone != null)) {
-            LinearLayout c = card(this); c.setElevation(dp(6));
-            FrameLayout.LayoutParams scl = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM); scl.leftMargin = dp(14); scl.rightMargin = dp(14); scl.bottomMargin = dp(104);
-            box.addView(c, scl);
-            boolean isZone = mapView.zone != null;
-            if (isZone) {
-                double[] z = mapView.zone;
-                c.addView(eyebrow(this, String.format(java.util.Locale.US, "Zona de %.1f × %.1f m", z[2] - z[0], z[3] - z[1])));
-                c.addView(segmented(this, new String[]{"Una pasada", "Dos pasadas"}, zoneTimes - 1, i -> { zoneTimes = i + 1; lastSig = ""; render(); }), lp(-1, -2, 10));
-            } else {
-                int room = mapView.roomAt(mapView.spot[0], mapView.spot[1]);
-                if (room >= 0) {
-                    String rn = mapView.plan.name(room);
-                    c.addView(eyebrow(this, rn));
-                    TextView rb = pill("Limpiar todo " + rn, true);
-                    rb.setOnClickListener(v -> {
-                        if (st == null) return; int edge = st.edge; job = null; Watch.start(this);
-                        send("limpiar " + rn, r -> { Home.beforeStart(this, r); r.startRooms(edge, new int[]{room}); });
-                        st.state = 3; mapView.clearSelection(); mapView.pick = 0; mapView.selectRoom(-1); tab = 0; paintBar(); lastSig = ""; render();
-                    });
-                    c.addView(rb, lp(-1, dp(54), 10));
-                    c.addView(eyebrow(this, "o solo un cuadro de 1,5 m en el punto"), lp(-1, -2, 14));
-                } else c.addView(eyebrow(this, "Limpia un cuadro de 1,5 m alrededor del punto"));
-            }
+    private void map() {
+        if (mapRoot == null) buildMap();
+        org.json.JSONArray stuckRaw = Home.stuckList(this);
+        List<double[]> spots = new java.util.ArrayList<>();
+        for (int i = 0; i < stuckRaw.length(); i++) spots.add(new double[]{stuckRaw.optJSONObject(i).optDouble("x"), stuckRaw.optJSONObject(i).optDouble("y"), 1});
+        List<double[]> hot = Home.hotspots(stuckRaw); spots.addAll(hot);
+        mapView.stuck(spots);
+        if (editing()) mapView.overlays(draftZones, draftWalls); else mapView.overlays(Home.zones(this), Home.walls(this));
+        mapView.state(st == null ? 0 : st.cleaning() ? 1 : st.returning() ? 2 : st.docked() ? 3 : 0);
+
+        // floating on the map
+        over.removeAllViews();
+        LinearLayout head = new LinearLayout(this); head.setOrientation(LinearLayout.VERTICAL);
+        TextView hn = text(this, editing() ? "Editar mapa" : st == null ? "Conectando…" : Robot.stateText(st), 19, INK, SERIF); hn.setGravity(Gravity.CENTER); head.addView(hn, lp(-1, -2, 0));
+        String under = editing() ? "Toca algo para moverlo, estirarlo o borrarlo" : offline ? (wifi == null ? "El teléfono no está en el Wi-Fi de la casa" : "No contesta. Sigo intentando…") : robot != null && robot.viaCloud() ? "Por internet" : null;
+        if (under != null) { TextView t = text(this, under, 13, offline && !editing() ? CLAY : MUTED, SANS); t.setGravity(Gravity.CENTER); head.addView(t, lp(-1, -2, 0)); }
+        FrameLayout.LayoutParams hdl = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP); hdl.topMargin = dp(8); over.addView(head, hdl);
+        if (!editing()) {
+            FrameLayout.LayoutParams stl = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP); stl.topMargin = dp(58); stl.leftMargin = dp(14); stl.rightMargin = dp(14);
+            over.addView(statStrip(), stl);
+        }
+        FrameLayout.LayoutParams tll = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END); tll.topMargin = dp(editing() ? 58 : 132);
+        over.addView(mapTools(), tll);
+        // one note at a time; tap it to dismiss
+        String note = null; Runnable off = null;
+        if (editing() || mapView.pick != 0) { }
+        else if (histShown >= 0) { note = "Estás viendo una limpieza anterior  ✕"; off = () -> { histShown = -1; mapView.showPath(null); }; }
+        else if (mapView.heat) { note = "Claro: casi nunca pasa · verde oscuro: pasa siempre  ✕"; off = () -> mapView.heat = false; }
+        else if (planBusy) note = "Bajando el plano…";
+        else if (planMsg != null) { note = planMsg + "  ✕"; off = () -> planMsg = null; }
+        if (note != null) {
+            TextView info = text(this, note, 13, INK, SANS); info.setBackground(round(SURFACE, 16)); info.setPadding(dp(14), dp(9), dp(14), dp(9)); info.setElevation(dp(2));
+            Runnable fo = off; if (off != null) info.setOnClickListener(v -> { fo.run(); again(); });
+            FrameLayout.LayoutParams il = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START); il.topMargin = dp(140); il.leftMargin = dp(14); il.rightMargin = dp(76);
+            over.addView(info, il);
+        }
+        if (trail.cells.isEmpty() && mapView.plan == null && !editing()) {
+            TextView e = text(this, "Todavía no hay mapa.\nPon a limpiar la aspiradora y verás su recorrido, aunque cierres la app.", 14, MUTED, SANS);
+            e.setGravity(Gravity.CENTER); FrameLayout.LayoutParams el = new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER); el.leftMargin = dp(40); el.rightMargin = dp(76); over.addView(e, el);
+        }
+
+        // bottom: the sheet, or a panel for what's being picked or edited
+        boolean busyPanel = editing() || mapView.pick != 0 || mapView.spot != null || mapView.box != null;
+        panel.setVisibility(busyPanel ? View.VISIBLE : View.GONE); sheet.setVisibility(busyPanel ? View.GONE : View.VISIBLE); bar.setVisibility(busyPanel ? View.GONE : View.VISIBLE);
+        panel.removeAllViews();
+        if (editing()) editPanel(); else if (busyPanel) pickPanel();
+        fillSheet(hot);
+        mapView.invalidate();
+    }
+
+    private void editPanel() {
+        if (mapView.boxObj != null) {
+            boolean zone = mapView.boxKind == MapView.NAMED;
+            panel.addView(text(this, zone ? mapView.boxObj.optString("name") : mapView.boxKind == MapView.WALL ? "Pared virtual" : "Zona prohibida", 17, INK, SANS_MED));
+            panel.addView(text(this, zone ? "Arrástrala para moverla, o estira sus esquinas." : mapView.boxKind == MapView.WALL ? "Mueve cada punta. La aspiradora no cruza esta línea." : "La aspiradora no entra aquí. Estira las esquinas para ajustarla.", 13.5f, MUTED, SANS), lp(-1, -2, 2));
             LinearLayout row = new LinearLayout(this);
-            TextView go = pill(isZone ? "Limpiar esta zona" : "Limpiar aquí", true);
-            go.setOnClickListener(v -> {
-                if (st == null) return;
-                if (isZone) { double[] z = mapView.zone.clone(); int n = zoneTimes; job = "zone"; send("limpiar la zona", r -> r.zone(z[0], z[1], z[2], z[3], n)); }
-                else { double[] p = mapView.spot.clone(); job = "spot"; send("limpiar el punto", r -> r.spot(p[0], p[1])); }
-                Watch.start(this);
-                st.state = 3; mapView.clearSelection(); mapView.pick = 0; tab = 0; paintBar(); lastSig = ""; render();
-            });
-            row.addView(go, new LinearLayout.LayoutParams(0, dp(54), 1));
-            TextView no = pill("Cancelar", false);
-            no.setOnClickListener(v -> { mapView.clearSelection(); mapView.pick = 0; lastSig = ""; render(); });
-            LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(dp(110), dp(54)); nl.leftMargin = dp(10); row.addView(no, nl);
-            c.addView(row, lp(-1, -2, 12));
-            if (isZone) {
-                TextView save = pill("Guardar como zona con nombre", false);
-                save.setOnClickListener(v -> editZone(null, mapView.zone.clone()));
-                c.addView(save, lp(-1, dp(50), 10));
+            if (zone) { TextView n = pill("Nombre y opciones", false); org.json.JSONObject o = mapView.boxObj; n.setOnClickListener(v -> editZone(o, null)); LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(0, dp(48), 3); nl.rightMargin = dp(10); row.addView(n, nl); }
+            TextView del = pill("Borrar", false); del.setTextColor(CLAY); del.setOnClickListener(v -> removeSelected()); row.addView(del, new LinearLayout.LayoutParams(0, dp(48), 2));
+            panel.addView(row, lp(-1, -2, 12)); panel.addView(divider(), lp(-1, dp(1), 14));
+        }
+        LinearLayout add = new LinearLayout(this);
+        String[] names = {"Añadir pared", "Añadir zona prohibida", "Añadir zona con nombre"}; int[] icons = {R.drawable.i_wall, R.drawable.i_block, R.drawable.i_zone}, kinds = {MapView.WALL, MapView.NOGO, MapView.NAMED};
+        for (int i = 0; i < 3; i++) {
+            final int k = kinds[i];
+            LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setGravity(Gravity.CENTER_HORIZONTAL);
+            FrameLayout circ = new FrameLayout(this); circ.setBackground(round(i < 2 ? CLAY_SOFT : SAGE_SOFT, 26));
+            circ.addView(ic(icons[i], i < 2 ? CLAY : SAGE, 24), new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
+            c.addView(circ, new LinearLayout.LayoutParams(dp(52), dp(52)));
+            TextView t = text(this, names[i], 12.5f, INK, SANS_MED); t.setGravity(Gravity.CENTER); t.setPadding(dp(6), 0, dp(6), 0); c.addView(t, lp(-1, -2, 6));
+            c.setOnClickListener(v -> addItem(k)); add.addView(c, new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        panel.addView(add, lp(-1, -2, mapView.boxObj != null ? 14 : 0));
+        LinearLayout row = new LinearLayout(this);
+        TextView no = pill("Cancelar", false); no.setOnClickListener(v -> cancelEdit()); row.addView(no, new LinearLayout.LayoutParams(0, dp(52), 1));
+        TextView ok = pill(savingWalls ? "Guardando…" : "Guardar", true); ok.setOnClickListener(v -> saveEdit());
+        LinearLayout.LayoutParams ol = new LinearLayout.LayoutParams(0, dp(52), 1); ol.leftMargin = dp(10); row.addView(ok, ol);
+        panel.addView(row, lp(-1, -2, 16));
+    }
+
+    /** Cleaning one place: a spot, a room, a zone drawn now or a saved one. */
+    private void pickPanel() {
+        String name; String hint; Runnable go = null; String goText = "Limpiar aquí";
+        org.json.JSONObject saved = mapView.boxObj; int room = -1;
+        if (saved != null) {
+            name = saved.optString("name"); hint = mapView.sizeText() + (saved.optInt("times", 1) > 1 ? " · dos pasadas" : ""); goText = "Limpiar " + name;
+            go = () -> { job = "zone"; send("limpiar " + name(saved), r -> Home.cleanZone(r, saved)); };
+        } else if (mapView.box != null) {
+            name = "Limpiar una zona"; hint = "Arrastra el cuadro y estira sus esquinas."; goText = "Limpiar esta zona";
+            double[] z = mapView.box.clone(); int n = zoneTimes;
+            go = () -> { job = "zone"; send("limpiar la zona", r -> { Home.beforeStart(this, r); r.zone(z[0], z[1], z[2], z[3], n); }); };
+        } else if (mapView.spot != null) {
+            double[] q = mapView.spot.clone(); room = mapView.roomAt(q[0], q[1]);
+            if (mapView.pick == 1 || room < 0) {
+                name = "Limpiar un punto"; hint = "Un cuadro de 1,5 m. Toca otro sitio para cambiarlo."; room = -1;
+                go = () -> { job = "spot"; send("limpiar el punto", r -> { Home.beforeStart(this, r); r.spot(q[0], q[1]); }); };
+            } else {
+                name = mapView.plan.name(room); hint = "Limpia el cuarto entero."; goText = "Limpiar " + name;
+                int id = room, edge = st == null ? 0 : st.edge; String rn = name;
+                go = () -> { job = null; send("limpiar " + rn, r -> { Home.beforeStart(this, r); r.startRooms(edge, new int[]{id}); }); };
+            }
+        } else { name = "Limpiar un punto"; hint = "Toca en el mapa el sitio que quieres limpiar."; }
+
+        panel.addView(text(this, name, 17, INK, SANS_MED)); panel.addView(text(this, hint, 13.5f, MUTED, SANS), lp(-1, -2, 2));
+        if (mapView.boxKind == MapView.CLEAN) panel.addView(segmented(this, new String[]{"Una pasada", "Dos pasadas"}, zoneTimes - 1, i -> { zoneTimes = i + 1; again(); }), lp(-1, -2, 12));
+        LinearLayout more = new LinearLayout(this);
+        if (saved != null) {
+            TextView a = pill("Mover o estirar", false); a.setOnClickListener(v -> startEdit(saved)); more.addView(a, new LinearLayout.LayoutParams(0, dp(46), 1));
+            TextView b = pill("Nombre y opciones", false); b.setOnClickListener(v -> editZone(saved, null)); LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(0, dp(46), 1); bl.leftMargin = dp(10); more.addView(b, bl);
+        } else if (mapView.boxKind == MapView.CLEAN) {
+            TextView a = pill("Guardar con nombre", false); a.setOnClickListener(v -> editZone(null, mapView.box.clone())); more.addView(a, new LinearLayout.LayoutParams(0, dp(46), 1));
+        } else if (room >= 0) {
+            int id = room; TextView a = pill("Cambiar nombre", false); a.setOnClickListener(v -> renameRoom(id)); more.addView(a, new LinearLayout.LayoutParams(0, dp(46), 1));
+        }
+        if (more.getChildCount() > 0) panel.addView(more, lp(-1, -2, 12));
+        LinearLayout row = new LinearLayout(this);
+        TextView no = pill("Cancelar", false); no.setOnClickListener(v -> { stopPicking(); again(); }); row.addView(no, new LinearLayout.LayoutParams(0, dp(52), 2));
+        if (go != null) {
+            Runnable fg = go; TextView ok = pill(goText, true); ok.setMaxLines(1); ok.setEllipsize(android.text.TextUtils.TruncateAt.END); ok.setPadding(dp(12), 0, dp(12), 0);
+            ok.setOnClickListener(v -> { if (st == null) return; st.state = 3; stopPicking(); Watch.start(this); fg.run(); }); // stay on the map to watch it go
+            LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(0, dp(52), 3); gl.leftMargin = dp(10); row.addView(ok, gl);
+        }
+        panel.addView(row, lp(-1, -2, 14));
+    }
+    private static String name(org.json.JSONObject z) { return z.optString("name"); }
+
+    private void renameRoom(int id) {
+        EditText e = new EditText(this); e.setSingleLine(true); e.setText(mapView.plan.name(id)); e.selectAll();
+        FrameLayout f = new FrameLayout(this); f.setPadding(dp(22), dp(10), dp(22), 0); f.addView(e);
+        new android.app.AlertDialog.Builder(this).setTitle("Nombre del cuarto").setView(f)
+            .setPositiveButton("Guardar", (d, w) -> { String n = e.getText().toString().trim(); if (!n.isEmpty()) Plan.rename(this, mapView.plan, id, n); again(); })
+            .setNegativeButton("Cancelar", null).show();
+    }
+
+    private View menuRow(int icon, String t, String s, Runnable act) {
+        LinearLayout l = new LinearLayout(this); l.setGravity(Gravity.CENTER_VERTICAL); l.setPadding(0, dp(10), 0, dp(10));
+        FrameLayout circ = new FrameLayout(this); circ.setBackground(round(SAGE_SOFT, 20)); circ.addView(ic(icon, SAGE, 20), new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
+        l.addView(circ, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setPadding(dp(14), 0, 0, 0);
+        c.addView(text(this, t, 15.5f, INK, SANS_MED)); c.addView(text(this, s, 13, MUTED, SANS)); l.addView(c, new LinearLayout.LayoutParams(0, -2, 1));
+        l.addView(text(this, "›", 22, MUTED, SANS)); l.setOnClickListener(v -> act.run()); return l;
+    }
+
+    /** Always in sight: state and start. Pulled up: how it cleans, and everything about the map. */
+    private void fillSheet(List<double[]> hot) {
+        sheet.head.removeAllViews(); sheet.head.addView(actionCards());
+        LinearLayout b = sheet.body; b.removeAllViews();
+        if (st != null) b.addView(modesCard(), lp(-1, -2, 2));
+
+        org.json.JSONArray zs = Home.zones(this); int nw = Home.walls(this).length();
+        LinearLayout m = card(this); b.addView(m, lp(-1, -2, 14));
+        m.addView(eyebrow(this, "Mapa"));
+        m.addView(menuRow(R.drawable.i_edit, "Paredes y zonas", nw + (nw == 1 ? " límite" : " límites") + " · " + zs.length() + (zs.length() == 1 ? " zona con nombre" : " zonas con nombre"), () -> { sheet.close(); startEdit(null); }), lp(-1, -2, 6));
+        m.addView(menuRow(R.drawable.i_fire, mapView.heat ? "Ocultar el mapa de calor" : "Por dónde pasa más", "Descubre los rincones que se le olvidan", () -> { mapView.heat = !mapView.heat; sheet.close(); again(); }));
+        if (Cloud.of(this).ready()) m.addView(menuRow(R.drawable.i_cloud, "Actualizar el plano", "Baja de Xiaomi el de la última limpieza", () -> { sheet.close(); fetchPlan(); again(); }));
+        if (!trail.cells.isEmpty()) m.addView(menuRow(R.drawable.i_stop, "Borrar el dibujo", "Empieza de nuevo el recorrido de esta app", () ->
+            new android.app.AlertDialog.Builder(this).setMessage("¿Borrar el mapa dibujado? La aspiradora no pierde nada; solo se borra el dibujo de esta app.")
+                .setPositiveButton("Borrar", (dd, w) -> { trail.clear(); again(); }).setNegativeButton("No", null).show()));
+
+        if (zs.length() > 0) {
+            LinearLayout z = card(this); b.addView(z, lp(-1, -2, 14)); z.addView(eyebrow(this, "Tus zonas"));
+            for (int i = 0; i < zs.length(); i++) {
+                org.json.JSONObject o = zs.optJSONObject(i);
+                z.addView(menuRow(R.drawable.i_zone, o.optString("name"), "Verla en el mapa para limpiarla o cambiarla", () -> { sheet.close(); mapView.select(o); again(); }), lp(-1, -2, i == 0 ? 6 : 0));
             }
         }
 
         if (!hot.isEmpty()) {
-            LinearLayout hc = card(this); page.addView(hc, lp(-1, -2, 14));
+            LinearLayout hc = card(this); b.addView(hc, lp(-1, -2, 14));
             hc.addView(eyebrow(this, "Donde se atasca"));
             for (double[] hp : hot) {
                 LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(0, dp(8), 0, dp(4));
@@ -700,26 +778,9 @@ public class MainActivity extends Activity {
             hc.addView(text(this, "«Prohibir» pone una zona prohibida de 1,2 m alrededor.", 12.5f, MUTED, SANS), lp(-1, -2, 6));
         }
 
-        org.json.JSONArray walls = Home.walls(this);
-        if (walls.length() > 0 || mapView.mode != 0) {
-            LinearLayout w = card(this); page.addView(w, lp(-1, -2, 14));
-            w.addView(eyebrow(this, "Límites"));
-            w.addView(text(this, walls.length() == 0 ? "Aún no hay paredes ni zonas prohibidas. Se guardan en la aspiradora y reemplazan las que pusiste en Mi Home."
-                : walls.length() + (walls.length() == 1 ? " límite guardado en la aspiradora." : " límites guardados en la aspiradora."), 14, MUTED, SANS), lp(-1, -2, 6));
-            if (walls.length() > 0) {
-                TextView undo = pill("Quitar el último", false);
-                undo.setOnClickListener(v -> { org.json.JSONArray a = Home.walls(this); a.remove(a.length() - 1); pushWalls(a); });
-                w.addView(undo, lp(-1, dp(48), 10));
-                TextView all = text(this, "Quitar todos", 13.5f, CLAY, SANS_MED); all.setGravity(Gravity.CENTER); all.setPadding(0, dp(10), 0, 0);
-                all.setOnClickListener(v -> pushWalls(new org.json.JSONArray()));
-                w.addView(all);
-            }
-        }
-
-        // history
         org.json.JSONArray hist = Home.history(this);
         if (hist.length() > 0) {
-            LinearLayout hc = card(this); page.addView(hc, lp(-1, -2, 14));
+            LinearLayout hc = card(this); b.addView(hc, lp(-1, -2, 14));
             hc.addView(eyebrow(this, "Historial"));
             long weekAgo = System.currentTimeMillis() - 7L * 86400000; int wArea = 0, wMin = 0, wN = 0;
             for (int i = 0; i < hist.length(); i++) { org.json.JSONObject r = hist.optJSONObject(i); if (r.optLong("t") > weekAgo) { wArea += r.optInt("area"); wMin += r.optInt("min"); wN++; } }
@@ -731,21 +792,12 @@ public class MainActivity extends Activity {
                 row.addView(text(this, f.format(new java.util.Date(r.optLong("t"))), 14, i == histShown ? SAGE : INK, SANS), new LinearLayout.LayoutParams(0, -2, 1));
                 row.addView(text(this, r.optInt("area") + " m² · " + r.optInt("min") + " min", 14, MUTED, SANS));
                 row.setOnClickListener(v -> {
-                    java.util.List<double[]> pts = new java.util.ArrayList<>(); org.json.JSONArray p = r.optJSONArray("path");
+                    List<double[]> pts = new java.util.ArrayList<>(); org.json.JSONArray p = r.optJSONArray("path");
                     for (int k = 0; p != null && k + 1 < p.length(); k += 2) pts.add(new double[]{p.optInt(k) / 100.0, p.optInt(k + 1) / 100.0, 0});
-                    histShown = idx; mapView.showPath(pts); lastSig = ""; render(); scroll.smoothScrollTo(0, 0);
+                    histShown = idx; mapView.showPath(pts); sheet.close(); again();
                 });
                 hc.addView(row);
             }
-        }
-
-        if (!trail.cells.isEmpty()) {
-            TextView clear = text(this, "Borrar el dibujo del mapa y empezar de nuevo", 13.5f, MUTED, SANS_MED);
-            clear.setGravity(Gravity.CENTER); clear.setPadding(0, dp(14), 0, dp(14));
-            clear.setOnClickListener(v -> new android.app.AlertDialog.Builder(this).setMessage("¿Borrar el mapa dibujado? La aspiradora no pierde nada; solo se borra el dibujo de esta app.")
-                .setPositiveButton("Borrar", (dd, w) -> { trail.clear(); mapView.clearSelection(); lastSig = ""; render(); })
-                .setNegativeButton("No", null).show());
-            page.addView(clear, lp(-1, -2, 8));
         }
     }
 
@@ -786,20 +838,21 @@ public class MainActivity extends Activity {
         android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this).setTitle(z == null ? "Guardar zona" : "Editar zona").setView(f)
             .setPositiveButton("Guardar", (d, w) -> {
                 try {
-                    org.json.JSONArray all = Home.zones(this);
+                    org.json.JSONArray all = draftZones != null ? draftZones : Home.zones(this);
                     org.json.JSONObject o = z;
                     if (o == null) { o = new org.json.JSONObject().put("id", System.currentTimeMillis()).put("a", rect[0]).put("b", rect[1]).put("c", rect[2]).put("d", rect[3]); all.put(o); }
                     else for (int i = 0; i < all.length(); i++) if (all.optJSONObject(i).optLong("id") == z.optLong("id")) { o = all.optJSONObject(i); }
                     String nm = name.getText().toString().trim();
                     if (meal[0]) for (int i = 0; i < all.length(); i++) all.optJSONObject(i).remove("meal"); // only one
                     o.put("name", nm.isEmpty() ? "Zona " + all.length() : nm).put("mop", mop[0]).put("suction", suc[0]).put("times", times[0]).put("meal", meal[0]);
-                    Home.saveZones(this, all); shortcuts(); mapView.clearSelection(); lastSig = ""; render();
+                    if (draftZones == null) { Home.saveZones(this, all); shortcuts(); if (mapView != null) stopPicking(); } again();
                 } catch (Exception ignored) { }
             }).setNegativeButton("Cancelar", null);
         if (z != null) b.setNeutralButton("Borrar", (d, w) -> {
-            org.json.JSONArray all = Home.zones(this), out = new org.json.JSONArray();
+            org.json.JSONArray all = draftZones != null ? draftZones : Home.zones(this), out = new org.json.JSONArray();
             for (int i = 0; i < all.length(); i++) if (all.optJSONObject(i).optLong("id") != z.optLong("id")) out.put(all.optJSONObject(i));
-            Home.saveZones(this, out); shortcuts(); lastSig = ""; render();
+            if (draftZones != null) draftZones = out; else { Home.saveZones(this, out); shortcuts(); }
+            if (mapView != null) { mapView.clearSelection(); mapView.pick = 0; } again();
         });
         b.show();
     }
@@ -1141,7 +1194,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int rq, int res, android.content.Intent data) {
         super.onActivityResult(rq, res, data);
-        if (rq == 50) { if (res == RESULT_OK) { mapView = null; start(); h.removeCallbacks(poll); h.post(poll); } else { lastSig = ""; render(); } return; }
+        if (rq == 50) { if (res == RESULT_OK) { start(); h.removeCallbacks(poll); h.post(poll); } else { lastSig = ""; render(); } return; }
         if (res != RESULT_OK || data == null || data.getData() == null) return;
         android.net.Uri u = data.getData();
         io.execute(() -> {
@@ -1154,7 +1207,7 @@ public class MainActivity extends Activity {
                     java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
                     try (java.io.InputStream in = getContentResolver().openInputStream(u)) { byte[] k = new byte[8192]; for (int n; (n = in.read(k)) > 0; ) { b.write(k, 0, n); if (b.size() > 8 << 20) throw new Exception("Ese archivo es demasiado grande"); } }
                     msg = "Recuperado: " + Backup.read(this, b.toString("UTF-8"));
-                    h.post(() -> { trail = Trail.of(this); if (mapView != null) mapView.set(trail, null); mapView = null; start(); h.removeCallbacks(poll); h.post(poll); });
+                    h.post(() -> { trail = Trail.of(this); start(); h.removeCallbacks(poll); h.post(poll); });
                 }
             } catch (Exception e) { msg = e.getMessage() != null ? e.getMessage() : "No se pudo"; }
             String m = msg; h.post(() -> Toast.makeText(this, m, Toast.LENGTH_LONG).show());

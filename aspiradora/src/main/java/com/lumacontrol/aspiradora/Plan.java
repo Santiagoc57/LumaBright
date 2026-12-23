@@ -104,13 +104,28 @@ public class Plan {
     // ───────────── download & cache ─────────────
 
     static File file(Context c) { return new File(c.getFilesDir(), "plano.zlib"); }
-    static Plan cached(Context c) { try { File f = file(c); return f.exists() ? parse(Files.readAllBytes(f.toPath())) : null; } catch (Exception e) { return null; } }
+    static Plan cached(Context c) { try { File f = file(c); return f.exists() ? named(c, parse(Files.readAllBytes(f.toPath()))) : null; } catch (Exception e) { return null; } }
 
     /** Downloads the current plan through the cloud and keeps a copy. */
     static Plan download(Context c) throws Exception {
         byte[] z = Cloud.of(c).mapFile();
         Plan p = parse(z);
         Files.write(file(c).toPath(), z);
+        return named(c, p);
+    }
+
+    /** Room names given in this app win over Xiaomi's. */
+    private static Plan named(Context c, Plan p) {
+        try {
+            org.json.JSONObject o = new org.json.JSONObject(Home.prefs(c).getString("roomNames", "{}"));
+            for (java.util.Iterator<String> it = o.keys(); it.hasNext(); ) { String k = it.next(); p.names.put(Integer.parseInt(k), o.getString(k)); }
+        } catch (Exception ignored) { }
         return p;
+    }
+    static void rename(Context c, Plan p, int id, String name) {
+        try {
+            org.json.JSONObject o = new org.json.JSONObject(Home.prefs(c).getString("roomNames", "{}")).put(String.valueOf(id), name);
+            Home.prefs(c).edit().putString("roomNames", o.toString()).apply(); p.names.put(id, name);
+        } catch (Exception ignored) { }
     }
 }

@@ -7,14 +7,24 @@ import android.view.View;
 
 /**
  * Draws the Trail: visited cells as a soft sage floor, today's path in ink, the dock and the robot.
- * Tap = pick a spot. Long press and drag = draw a zone.
+ * One finger moves the map, two zoom. A selected wall or zone (the «box») is dragged whole or by its handles.
  */
 public class MapView extends View {
-    public interface Listener { void spot(double x, double y); void zone(double a, double b, double c, double d); void wall(double x1, double y1, double x2, double y2); }
-    /** 0 = clean (tap spot / drag zone), 1 = no-go zone, 2 = wall (drag a line). */
-    public int mode;
-    /** In mode 0: 0 just look (drag moves the map), 1 tap picks a spot, 2 drag draws a zone. */
+    public interface Listener {
+        /** The map was touched. */ void touched();
+        /** A spot was picked (or a room was tapped). */ void spot(double x, double y);
+        /** The box was moved or resized. */ void changed();
+        /** A saved wall or zone was tapped (null = empty floor, only while editing). */ void selected(org.json.JSONObject o);
+    }
+    public static final int CLEAN = 1, WALL = 2, NOGO = 3, NAMED = 4;
+    /** 0 just look, 1 a tap picks a spot, 2 adjusting a zone to clean. */
     public int pick;
+    /** Editing walls, no-go areas and named zones. */
+    public boolean edit;
+    /** What's being adjusted: x1,y1,x2,y2 in metres (rectangles always x1<x2, y1<y2). boxObj is the saved item it belongs to. */
+    public double[] box; public int boxKind; public org.json.JSONObject boxObj;
+    /** A finger is on the map: don't rebuild the screen now. */
+    public boolean touching;
     static final int FLOOR = 0xffc6d6f6, WALLC = 0xff565b63, GRID_BG = 0xffe7eaef, DOT = 0xffc9ced7;
     private org.json.JSONArray zones, walls;
     private java.util.List<double[]> other; // a past cleaning to show instead of today's path
@@ -53,9 +63,65 @@ public class MapView extends View {
     private Trail trail;
     private Listener listener;
     private double minX, minY, maxX, maxY, scale; private float ox, oy;
-    public double[] spot, zone; // selection in metres
-    private float downX, downY; private boolean drawing; private long downAt;
-    private final Runnable longPress = () -> { drawing = true; double[] w = world(downX, downY); zone = new double[]{w[0], w[1], w[0], w[1]}; spot = null; performHapticFeedback(HAPTIC_FEEDBACK_ENABLED); invalidate(); };
+    public double[] spot; // metres
+    private float downX, downY; private long downAt;
+
+    // ── the box ──
+    static double[] boxOf(org.json.JSONObject o) {
+        return o.optInt("kind") == WALL ? new double[]{o.optDouble("x1"), o.optDouble("y1"), o.optDouble("x2"), o.optDouble("y2")}
+            : new double[]{o.optDouble("a"), o.optDouble("b"), o.optDouble("c"), o.optDouble("d")};
+    }
+    static int kindOf(org.json.JSONObject o) { int k = o.optInt("kind"); return k == WALL || k == NOGO ? k : NAMED; }
+    public void select(org.json.JSONObject o) { boxObj = o; box = o == null ? null : boxOf(o); boxKind = o == null ? 0 : kindOf(o); spot = null; invalidate(); }
+    /** A new box in the middle of what's on screen, about a thumb wide. */
+    public double[] fresh(int kind) {
+        double[] m = world((getWidth() - insetRight) / 2f, insetTop + (getHeight() - insetTop - insetBottom) / 2f);
+        double h = Math.max(0.4, 58 * d / Math.max(1, scale));
+        return kind == WALL ? new double[]{m[0] - h, m[1], m[0] + h, m[1]} : new double[]{m[0] - h, m[1] - h, m[0] + h, m[1] + h};
+    }
+    public void cleanBox() { boxObj = null; box = fresh(CLEAN); boxKind = CLEAN; spot = null; invalidate(); }
+
+    /** Moves the whole box (grab 4) or one handle of it by dx,dy metres. */
+    static double[] dragged(double[] b, int kind, int grab, double dx, double dy) {
+        double[] n = b.clone();
+        if (grab == 4) { n[0] += dx; n[2] += dx; n[1] += dy; n[3] += dy; return n; }
+        if (kind == WALL) {
+            if (grab == 0) { n[0] += dx; n[1] += dy; } else { n[2] += dx; n[3] += dy; }
+            return Math.hypot(n[2] - n[0], n[3] - n[1]) < 0.3 ? null : n;
+        }
+        double min = 0.5; // the robot is 35 cm wide: smaller areas make no sense
+        if (grab == 0 || grab == 3) n[0] = Math.min(b[0] + dx, b[2] - min); else n[2] = Math.max(b[2] + dx, b[0] + min);
+        if (grab == 0 || grab == 1) n[1] = Math.min(b[1] + dy, b[3] - min); else n[3] = Math.max(b[3] + dy, b[1] + min);
+        return n;
+    }
+    private float[][] handles() {
+        return boxKind == WALL ? new float[][]{{sx(box[0]), sy(box[1])}, {sx(box[2]), sy(box[3])}}
+            : new float[][]{{sx(box[0]), sy(box[1])}, {sx(box[2]), sy(box[1])}, {sx(box[2]), sy(box[3])}, {sx(box[0]), sy(box[3])}};
+    }
+    private int grabAt(float x, float y) {
+        if (box == null) return -1;
+        float[][] h = handles(); int best = -1; double bd = 26 * d;
+        for (int i = 0; i < h.length; i++) { double q = Math.hypot(h[i][0] - x, h[i][1] - y); if (q < bd) { bd = q; best = i; } }
+        return best >= 0 ? best : hits(box, boxKind, x, y) ? 4 : -1;
+    }
+    private boolean hits(double[] b, int kind, float x, float y) {
+        float x1 = sx(b[0]), y1 = sy(b[1]), x2 = sx(b[2]), y2 = sy(b[3]);
+        if (kind != WALL) return x >= x1 && x <= x2 && y >= y2 && y <= y1;
+        double l2 = (x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1), t = l2 == 0 ? 0 : Math.max(0, Math.min(1, ((x - x1) * (x2 - x1) + (y - y1) * (y2 - y1)) / l2));
+        return Math.hypot(x1 + t * (x2 - x1) - x, y1 + t * (y2 - y1) - y) < 20 * d;
+    }
+    private org.json.JSONObject itemAt(float x, float y) {
+        for (int kind : new int[]{WALL, NOGO}) for (int i = 0; edit && walls != null && i < walls.length(); i++) {
+            org.json.JSONObject o = walls.optJSONObject(i); if (kindOf(o) == kind && hits(boxOf(o), kind, x, y)) return o;
+        }
+        for (int i = 0; zones != null && i < zones.length(); i++) { org.json.JSONObject o = zones.optJSONObject(i); if (hits(boxOf(o), NAMED, x, y)) return o; }
+        return null;
+    }
+    private void writeBack() {
+        if (boxObj == null) return;
+        String[] k = boxKind == WALL ? new String[]{"x1", "y1", "x2", "y2"} : new String[]{"a", "b", "c", "d"};
+        try { for (int i = 0; i < 4; i++) boxObj.put(k[i], box[i]); } catch (org.json.JSONException ignored) { }
+    }
 
     /** The map as a picture (for the notification and the widget). Null if there's nothing drawn yet. */
     public static Bitmap snapshot(Context c, int w, int h) {
@@ -73,7 +139,7 @@ public class MapView extends View {
 
     public MapView(Context c) { super(c); d = c.getResources().getDisplayMetrics().density; }
     public void set(Trail t, Listener l) { trail = t; listener = l; invalidate(); }
-    public void clearSelection() { spot = null; zone = null; invalidate(); }
+    public void clearSelection() { spot = null; box = null; boxObj = null; boxKind = 0; invalidate(); }
 
     private void fit() {
         minX = -1; minY = -1; maxX = 1; maxY = 1;
@@ -93,16 +159,23 @@ public class MapView extends View {
         ox = pad + (float) ((w - (maxX - minX) * scale) / 2); oy = pad + insetTop + (float) ((h - (maxY - minY) * scale) / 2);
         // the user's pinch and drag on top of the fitted view: screen' = screen × zoom + t
         scale *= zoom; ox = ox * zoom + tx; oy = oy * zoom + ty;
+        // never lose the house off the screen
+        float m = 90 * d, cw = (float) ((maxX - minX) * scale), ch = (float) ((maxY - minY) * scale), fx = 0, fy = 0;
+        if (zoomed()) {
+            if (ox + cw < m) fx = m - ox - cw; else if (ox > getWidth() - m) fx = getWidth() - m - ox;
+            if (oy + ch < insetTop + m) fy = insetTop + m - oy - ch; else if (oy > getHeight() - insetBottom - m) fy = getHeight() - insetBottom - m - oy;
+            ox += fx; tx += fx; oy += fy; ty += fy;
+        }
     }
 
     // ── zoom & pan ──
-    private Runnable pendingSpot;
+    private Runnable pendingTap;
     /** Room taken by things floating over the map (px), so the house is fitted in what's left. */
     public float insetTop, insetBottom, insetRight;
     /** 0 idle, 1 cleaning, 2 going home, 3 charging. */
     public int state;
     public void state(int s) { if (s != state) { state = s; invalidate(); } }
-    private float zoom = 1, tx, ty, lastDist, lastMx, lastMy, lastX, lastY; private boolean gesture, panning; private long lastTap;
+    private float zoom = 1, tx, ty, lastDist, lastMx, lastMy, lastX, lastY; private boolean gesture, panning, dragging; private int grab = -1; private double[] grabBox; private long lastTap;
     public boolean zoomed() { return zoom != 1 || tx != 0 || ty != 0; }
     public void resetView() { zoom = 1; tx = 0; ty = 0; invalidate(); }
     private void zoomBy(float k, float fx, float fy) {
@@ -117,7 +190,7 @@ public class MapView extends View {
 
     @Override protected void onDraw(Canvas c) {
         if (trail == null) return;
-        if (!drawing) fit();
+        if (!dragging) fit();
         // dotted grid every 25 cm (or wider when zoomed out), like a floor-plan app
         float gs = (float) (0.25 * scale); while (gs < 14 * d) gs *= 2;
         p.setStyle(Paint.Style.FILL); p.setColor(DOT);
@@ -161,7 +234,7 @@ public class MapView extends View {
         // saved zones
         p.setTextSize(11 * d); p.setTypeface(Ui.SANS_MED); p.setTextAlign(Paint.Align.CENTER);
         for (int i = 0; zones != null && i < zones.length(); i++) {
-            org.json.JSONObject z = zones.optJSONObject(i);
+            org.json.JSONObject z = zones.optJSONObject(i); if (z == boxObj) continue;
             RectF r = new RectF(sx(z.optDouble("a")), sy(z.optDouble("d")), sx(z.optDouble("c")), sy(z.optDouble("b")));
             p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f * d); p.setColor(Ui.SAGE);
             p.setPathEffect(new DashPathEffect(new float[]{6 * d, 4 * d}, 0)); c.drawRoundRect(r, 5 * d, 5 * d, p); p.setPathEffect(null);
@@ -169,7 +242,7 @@ public class MapView extends View {
         }
         // no-go zones and walls
         for (int i = 0; walls != null && i < walls.length(); i++) {
-            org.json.JSONObject w = walls.optJSONObject(i);
+            org.json.JSONObject w = walls.optJSONObject(i); if (w == boxObj) continue;
             if (w.optInt("kind") == 2) {
                 p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(4 * d); p.setStrokeCap(Paint.Cap.ROUND); p.setColor(Ui.CLAY);
                 c.drawLine(sx(w.optDouble("x1")), sy(w.optDouble("y1")), sx(w.optDouble("x2")), sy(w.optDouble("y2")), p);
@@ -219,14 +292,33 @@ public class MapView extends View {
             c.drawRoundRect(new RectF(sx(spot[0]) - half, sy(spot[1]) - half, sx(spot[0]) + half, sy(spot[1]) + half), 6 * d, 6 * d, p);
             p.setColor(Ui.CLAY); c.drawCircle(sx(spot[0]), sy(spot[1]), 5 * d, p);
         }
-        if (zone != null && mode == 2) {
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(4 * d); p.setStrokeCap(Paint.Cap.ROUND); p.setColor(Ui.CLAY);
-            c.drawLine(sx(zone[0]), sy(zone[1]), sx(zone[2]), sy(zone[3]), p);
-        } else if (zone != null) {
-            RectF r = new RectF(sx(Math.min(zone[0], zone[2])), sy(Math.max(zone[1], zone[3])), sx(Math.max(zone[0], zone[2])), sy(Math.min(zone[1], zone[3])));
-            p.setStyle(Paint.Style.FILL); p.setColor(0x33d0704a); c.drawRoundRect(r, 6 * d, 6 * d, p);
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2 * d); p.setColor(Ui.CLAY); c.drawRoundRect(r, 6 * d, 6 * d, p);
+        if (box != null) drawBox(c);
+    }
+
+    private void drawBox(Canvas c) {
+        boolean stop = boxKind == WALL || boxKind == NOGO; int col = stop ? Ui.CLAY : Ui.SAGE;
+        float x1 = sx(box[0]), y1 = sy(box[1]), x2 = sx(box[2]), y2 = sy(box[3]);
+        p.setStrokeCap(Paint.Cap.ROUND); p.setColor(col);
+        if (boxKind == WALL) { p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(5 * d); c.drawLine(x1, y1, x2, y2, p); }
+        else {
+            RectF r = new RectF(x1, y2, x2, y1);
+            p.setStyle(Paint.Style.FILL); p.setAlpha(60); c.drawRoundRect(r, 5 * d, 5 * d, p); p.setAlpha(255);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.2f * d); c.drawRoundRect(r, 5 * d, 5 * d, p);
         }
+        for (float[] h : handles()) {
+            p.setStyle(Paint.Style.FILL); p.setColor(Color.WHITE); p.setShadowLayer(3 * d, 0, d, 0x40000000); c.drawCircle(h[0], h[1], 8 * d, p); p.clearShadowLayer();
+            p.setColor(col); c.drawCircle(h[0], h[1], 5 * d, p);
+        }
+        // name and size on a chip above it
+        String t = sizeText(); if (boxObj != null && boxKind == NAMED) t = boxObj.optString("name") + "  ·  " + t;
+        p.setTypeface(Ui.SANS_MED); p.setTextSize(12 * d); p.setTextAlign(Paint.Align.CENTER);
+        float w = p.measureText(t) / 2 + 9 * d, cx = Math.max(w + 4 * d, Math.min(getWidth() - w - 4 * d, (x1 + x2) / 2)), cy = Math.min(y1, y2) - 26 * d;
+        p.setColor(col); c.drawRoundRect(new RectF(cx - w, cy - 12 * d, cx + w, cy + 12 * d), 12 * d, 12 * d, p);
+        p.setColor(Color.WHITE); c.drawText(t, cx, cy + 4.3f * d, p);
+    }
+    public String sizeText() {
+        java.util.Locale es = new java.util.Locale("es");
+        return boxKind == WALL ? String.format(es, "%.1f m", Math.hypot(box[2] - box[0], box[3] - box[1])) : String.format(es, "%.1f × %.1f m", box[2] - box[0], box[3] - box[1]);
     }
 
     @Override public boolean onTouchEvent(MotionEvent e) {
@@ -235,8 +327,9 @@ public class MapView extends View {
         if (e.getPointerCount() >= 2) {
             float mx = (e.getX(0) + e.getX(1)) / 2, my = (e.getY(0) + e.getY(1)) / 2, dist = (float) Math.hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1));
             if (!gesture || e.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN) {
-                gesture = true; removeCallbacks(longPress);
-                if (drawing) { drawing = false; zone = null; }
+                gesture = true;
+                if (dragging) { dragging = false; box = grabBox; writeBack(); } // it was a pinch, not a drag
+                grab = -1; panning = false;
                 lastDist = dist; lastMx = mx; lastMy = my; return true;
             }
             if (e.getActionMasked() == MotionEvent.ACTION_MOVE) {
@@ -244,61 +337,54 @@ public class MapView extends View {
                 if (lastDist > 10 * d) zoomBy(dist / lastDist, mx, my);
                 lastDist = dist; lastMx = mx; lastMy = my; invalidate();
             }
-            if (e.getActionMasked() == MotionEvent.ACTION_POINTER_UP) { lastX = -1; }
             return true;
         }
         if (gesture) { // the last finger of a pinch: wait for it to lift
-            if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) gesture = false;
+            if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) { gesture = false; touching = false; }
             return true;
         }
         if (panning && e.getActionMasked() == MotionEvent.ACTION_MOVE) {
             tx += e.getX() - lastX; ty += e.getY() - lastY; lastX = e.getX(); lastY = e.getY(); invalidate(); return true;
         }
-        if (panning && (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL)) { panning = false; return true; }
+        if (panning && (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL)) { panning = false; touching = false; return true; }
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                downX = e.getX(); downY = e.getY(); downAt = System.currentTimeMillis(); drawing = false;
-                getParent().requestDisallowInterceptTouchEvent(true);
-                if (mode != 0 || pick == 2) longPress.run();
+                touching = true; gesture = panning = dragging = false;
+                downX = e.getX(); downY = e.getY(); downAt = e.getEventTime();
+                grab = grabAt(downX, downY); grabBox = box == null ? null : box.clone();
+                if (listener != null) listener.touched();
                 return true;
-            case MotionEvent.ACTION_MOVE:
-                if (drawing) { double[] w = world(e.getX(), e.getY()); zone[2] = w[0]; zone[3] = w[1]; invalidate(); }
-                else if (Math.hypot(e.getX() - downX, e.getY() - downY) > 12 * d) {
-                    // in «Limpiar», a quick drag with one finger moves the map (keep pressed to draw a zone instead)
-                    removeCallbacks(longPress);
-                    if (mode == 0 && pick != 2) { panning = true; lastX = e.getX(); lastY = e.getY(); }
+            case MotionEvent.ACTION_MOVE: {
+                float mx = e.getX() - downX, my = e.getY() - downY;
+                if (!dragging && Math.hypot(mx, my) > (grab >= 0 ? 4 : 10) * d) {
+                    if (grab >= 0) dragging = true; else { panning = true; lastX = e.getX(); lastY = e.getY(); }
                 }
+                if (dragging) { double[] n = dragged(grabBox, boxKind, grab, mx / scale, -my / scale); if (n != null) { box = n; invalidate(); } }
                 return true;
+            }
             case MotionEvent.ACTION_UP:
-                removeCallbacks(longPress);
-                if (drawing && mode == 2) {
-                    drawing = false; double[] z = zone; zone = null; invalidate();
-                    if (Math.hypot(z[2] - z[0], z[3] - z[1]) >= 0.3 && listener != null) listener.wall(z[0], z[1], z[2], z[3]);
-                    return true;
-                }
-                if (drawing) {
-                    drawing = false;
-                    double a = Math.min(zone[0], zone[2]), b = Math.min(zone[1], zone[3]), c2 = Math.max(zone[0], zone[2]), d2 = Math.max(zone[1], zone[3]);
-                    if (c2 - a < 0.5 || d2 - b < 0.5) { zone = null; invalidate(); return true; }
-                    zone = new double[]{a, b, c2, d2}; invalidate();
-                    if (listener != null) listener.zone(a, b, c2, d2);
-                } else if (mode == 0 && Math.hypot(e.getX() - downX, e.getY() - downY) < 12 * d && System.currentTimeMillis() - downAt < 350
-                        && System.currentTimeMillis() - lastTap < 280) {
-                    // double tap: zoom in there, or back to the whole house
-                    lastTap = 0; removeCallbacks(pendingSpot); invalidate();
-                    if (zoomed()) resetView(); else zoomBy(2.5f, e.getX(), e.getY());
-                } else if (mode == 0 && pick == 1 && Math.hypot(e.getX() - downX, e.getY() - downY) < 12 * d && System.currentTimeMillis() - downAt < 350) {
-                    lastTap = System.currentTimeMillis();
-                    double[] w = world(e.getX(), e.getY());
-                    pendingSpot = () -> { spot = w; zone = null; invalidate(); if (listener != null) listener.spot(w[0], w[1]); };
-                    postDelayed(pendingSpot, 290); // wait: it may be a double tap
-                } else if (mode == 0 && Math.hypot(e.getX() - downX, e.getY() - downY) < 12 * d && System.currentTimeMillis() - downAt < 350) {
-                    lastTap = System.currentTimeMillis(); // just looking: only a double tap does something
-                }
+                touching = false;
+                if (dragging) { dragging = false; writeBack(); invalidate(); if (listener != null) listener.changed(); return true; }
+                if (e.getEventTime() - downAt < 400 && listener != null) tap(e.getX(), e.getY(), e.getEventTime());
                 return true;
             case MotionEvent.ACTION_CANCEL:
-                removeCallbacks(longPress); drawing = false; return true;
+                touching = false; if (dragging) { dragging = false; box = grabBox; invalidate(); } return true;
         }
         return false;
+    }
+
+    private void tap(float x, float y, long now) {
+        if (pick == 1) { spot = world(x, y); invalidate(); listener.spot(spot[0], spot[1]); return; }
+        if (pick == 2) return;
+        if (edit) { if (grab < 0) listener.selected(itemAt(x, y)); return; }
+        if (now - lastTap < 300) { // double tap: zoom in there, or back to the whole house
+            lastTap = 0; removeCallbacks(pendingTap);
+            if (zoomed()) resetView(); else zoomBy(2.5f, x, y);
+            return;
+        }
+        lastTap = now;
+        org.json.JSONObject o = itemAt(x, y); double[] w = world(x, y);
+        pendingTap = o != null ? () -> listener.selected(o) : roomAt(w[0], w[1]) >= 0 ? () -> { spot = w; invalidate(); listener.spot(w[0], w[1]); } : null;
+        if (pendingTap != null) postDelayed(pendingTap, 310); // wait: it may be a double tap
     }
 }

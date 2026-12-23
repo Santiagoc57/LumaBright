@@ -1,3 +1,3 @@
-• Mapa rediseñado como el de Mi Home: suelo azul, cuadrícula y solo dos botones (punto y zona)
-• Paredes y zonas prohibidas en su propio editor, desde el botón de capas
-• Tocar el mapa sin querer ya no marca nada: para limpiar un sitio usa el botón del punto o de la zona
+• El mapa ya no se mueve con la página: los controles van en una hoja que subes y bajas
+• Paredes, zonas prohibidas y zonas con nombre en el mismo mapa: tócalas para moverlas, estirarlas o borrarlas
+• Toca una zona guardada para limpiarla, renombrarla o ajustarla
