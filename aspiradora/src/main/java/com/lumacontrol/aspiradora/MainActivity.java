@@ -66,7 +66,7 @@ public class MainActivity extends Activity {
         robot = Home.robot(this);
         if (robot == null) { setup(); return; }
         scroll = new ScrollView(this); scroll.setClipToPadding(false);
-        page = new LinearLayout(this); page.setOrientation(LinearLayout.VERTICAL); page.setPadding(dp(20), dp(26), dp(20), dp(120));
+        page = new LinearLayout(this); page.setOrientation(LinearLayout.VERTICAL); page.setPadding(dp(20), dp(26), dp(20), dp(120)); page.setClipToPadding(false); page.setClipChildren(false);
         scroll.addView(page); root.addView(scroll);
         tabBar();
         render();
@@ -402,7 +402,12 @@ public class MainActivity extends Activity {
     /** Area · time · battery, each with its icon. */
     private View statStrip() {
         LinearLayout s = new LinearLayout(this); s.setBackground(round(SURFACE, 22)); s.setElevation(dp(1)); s.setPadding(dp(8), dp(12), dp(8), dp(12));
-        String[][] cells = {{st == null ? "–" : String.valueOf(st.area), "m²", "Área"}, {st == null ? "–" : String.valueOf(st.minutes), "min", "Tiempo"}, {st == null ? "–" : String.valueOf(st.battery), "%", "Batería"}};
+        int area = st == null ? 0 : st.area, min = st == null ? 0 : st.minutes;
+        if (st != null && area == 0 && min == 0) { // like Mi Home: show the last cleaning when it's resting
+            org.json.JSONArray hh = Home.history(this);
+            if (hh.length() > 0) { org.json.JSONObject last = hh.optJSONObject(hh.length() - 1); area = last.optInt("area"); min = last.optInt("min"); }
+        }
+        String[][] cells = {{st == null ? "–" : String.valueOf(area), "m²", "Área"}, {st == null ? "–" : String.valueOf(min), "min", "Tiempo"}, {st == null ? "–" : String.valueOf(st.battery), "%", "Batería"}};
         int[] icons = {R.drawable.i_area, R.drawable.i_timer, st != null && st.docked() && st.battery < 100 ? R.drawable.i_bolt : R.drawable.i_battery};
         for (int i = 0; i < 3; i++) {
             LinearLayout c = new LinearLayout(this); c.setGravity(Gravity.CENTER); c.setOrientation(LinearLayout.VERTICAL);
@@ -619,7 +624,7 @@ public class MainActivity extends Activity {
             back.setOnClickListener(v -> { histShown = -1; mapView.showPath(null); lastSig = ""; render(); });
             FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL); bl.topMargin = dp(10); box.addView(back, bl);
         }
-        LinearLayout.LayoutParams bxl = new LinearLayout.LayoutParams(-1, getResources().getDisplayMetrics().heightPixels - dp(24));
+        LinearLayout.LayoutParams bxl = new LinearLayout.LayoutParams(getResources().getDisplayMetrics().widthPixels, getResources().getDisplayMetrics().heightPixels - dp(24));
         bxl.leftMargin = -dp(20); bxl.rightMargin = -dp(20); bxl.topMargin = -dp(26);
         page.addView(box, bxl);
         boolean selecting = mapView.mode == 0 && (mapView.spot != null || mapView.zone != null);

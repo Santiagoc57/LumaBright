@@ -88,7 +88,8 @@ public class MapView extends View {
         }
         float pad = 18 * d, w = getWidth() - 2 * pad - insetRight, h = getHeight() - 2 * pad - insetTop - insetBottom;
         scale = Math.min(w / (maxX - minX), h / (maxY - minY));
-        if (scale > 140 * d) scale = 140 * d; // a tiny map shouldn't fill the screen with giant pixels
+        scale *= 0.72f;                       // like Mi Home: the house sits in the middle with floor grid around it
+        if (scale > 90 * d) scale = 90 * d;   // a tiny map shouldn't fill the screen with giant pixels
         ox = pad + (float) ((w - (maxX - minX) * scale) / 2); oy = pad + insetTop + (float) ((h - (maxY - minY) * scale) / 2);
         // the user's pinch and drag on top of the fitted view: screen' = screen × zoom + t
         scale *= zoom; ox = ox * zoom + tx; oy = oy * zoom + ty;
