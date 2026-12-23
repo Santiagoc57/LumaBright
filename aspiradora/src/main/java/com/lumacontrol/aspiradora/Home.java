@@ -55,6 +55,7 @@ public final class Home {
         }
         if (s.error > 0 && s.error < 2000 && s.error != prefs(c).getInt("lastErr", 0) && t.robot != null && s.error != 502) stuck(c, t.robot[0], t.robot[1], s.error);
         lowBattery(c, r, s);
+        idle(c, r, s);
         bins(c, s);
         if (s.error > 0 && s.error < 2000 && s.error != prefs(c).getInt("lastErr", 0)) {
             String e = Robot.errorText(s.error);
@@ -120,6 +121,22 @@ public final class Home {
             try { beforeStart(c, r); r.start(s.edge); notify(c, 7, "Sigo limpiando", "Ya cargué " + s.battery + " %.", false); } catch (Exception ignored) { }
         }
     }
+
+    // ───────────── still, away from the dock ─────────────
+
+    static final int IDLE_MIN = 10;
+    static void idle(Context c, Robot r, Robot.Status s) {
+        SharedPreferences p = prefs(c);
+        int limit = p.getInt("idleLimit", IDLE_MIN);
+        Idle i = Idle.read(p.getString("idle", ""));
+        int what = i.step(s, System.currentTimeMillis(), limit);
+        if (what == Idle.GO_HOME) {
+            try { r.home(); notify(c, 9, "La mandé a la base", "Llevaba un rato quieta fuera de la base, con " + s.battery + " % de batería.", false); }
+            catch (Exception e) { i.notSent(limit); }
+        } else if (what == Idle.NOT_BACK) notify(c, 9, "Sigue fuera de la base", "La mandé a cargar y no llegó. Le queda " + s.battery + " %: quizá tengas que llevarla tú.", true);
+        p.edit().putString("idle", i.save()).apply();
+    }
+    static boolean idleWaiting(Context c) { return prefs(c).getInt("idleLimit", IDLE_MIN) > 0 && Idle.read(prefs(c).getString("idle", "")).waiting(); }
 
     // ───────────── dust bin and water tank ─────────────
     // m² since the bin was last emptied; mopping minutes since the tank was last filled.

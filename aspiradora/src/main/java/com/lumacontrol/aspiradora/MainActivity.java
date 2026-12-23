@@ -1088,6 +1088,12 @@ public class MainActivity extends Activity {
         if (lim > 0) c.addView(row("Seguir cuando cargue", "Al llegar al 80 % retoma la limpieza", prefs.getBoolean("resumeAfter", true),
             () -> { prefs.edit().putBoolean("resumeAfter", !prefs.getBoolean("resumeAfter", true)).apply(); lastSig = ""; render(); }), lp(-1, -2, 6));
         c.addView(divider());
+        c.addView(eyebrow(this, "Quieta fuera de la base"), lp(-1, -2, 6));
+        int still = prefs.getInt("idleLimit", Home.IDLE_MIN);
+        int[] mins = {0, 5, 10, 20, 30}; int at = 2; for (int i = 0; i < mins.length; i++) if (mins[i] == still) at = i;
+        c.addView(text(this, "Si se queda parada o en pausa este tiempo, vuelve sola a cargar y te avisa.", 13.5f, MUTED, SANS), lp(-1, -2, 4));
+        c.addView(segmented(this, new String[]{"No", "5 min", "10 min", "20 min", "30 min"}, at, i -> { prefs.edit().putInt("idleLimit", mins[i]).apply(); lastSig = ""; render(); }), lp(-1, -2, 10));
+        c.addView(divider());
         boolean night = prefs.getBoolean("night", false);
         c.addView(row("Modo noche", "Al empezar de noche: potencia Silencio y voz baja", night,
             () -> { prefs.edit().putBoolean("night", !prefs.getBoolean("night", false)).apply(); lastSig = ""; render(); }), lp(-1, -2, 6));
