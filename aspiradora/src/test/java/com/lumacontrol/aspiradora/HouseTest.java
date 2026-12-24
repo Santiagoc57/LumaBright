@@ -43,11 +43,11 @@ public class HouseTest {
         assertNull(p.center(11));
     }
 
-    private static JSONArray runs(int... areaMin) {
+    private static JSONArray runs(int... areaMin) throws Exception {
         JSONArray a = new JSONArray(); for (int i = 0; i < areaMin.length; i += 2) a.put(new JSONObject().put("area", areaMin[i]).put("min", areaMin[i + 1])); return a;
     }
-    @Test public void aWholeCleaningTakesTheUsualTime() { assertEquals(30, Say.usual(runs(22, 28, 3, 4, 21, 30, 22, 60))); }
-    @Test public void withoutCleaningsThereIsNoGuess() { assertEquals(-1, Say.usual(runs())); assertEquals(-1, Say.usual(runs(1, 1))); }
+    @Test public void aWholeCleaningTakesTheUsualTime() throws Exception { assertEquals(30, Say.usual(runs(22, 28, 3, 4, 21, 30, 22, 60))); }
+    @Test public void withoutCleaningsThereIsNoGuess() throws Exception { assertEquals(-1, Say.usual(runs())); assertEquals(-1, Say.usual(runs(1, 1))); }
     @Test public void careOnlyAsksForWhatIsNeeded() {
         assertTrue(Say.needs(12, 0, new int[]{10, 10, 10, 10}).isEmpty()); assertTrue(Say.needs(12, 0, null).isEmpty());
         assertEquals(java.util.List.of("Vacía el depósito", "Cambia: filtro"), Say.needs(95, 0, new int[]{10, 10, 175, 10}));
