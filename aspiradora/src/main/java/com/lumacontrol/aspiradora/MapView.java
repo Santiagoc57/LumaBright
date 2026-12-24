@@ -420,7 +420,7 @@ public class MapView extends View {
         String t = sizeText(); if (boxObj != null && boxKind == NAMED) t = boxObj.optString("name") + "  ·  " + t;
         p.setTypeface(Ui.SANS_MED); p.setTextSize(12 * d); p.setTextAlign(Paint.Align.CENTER);
         float w = p.measureText(t) / 2 + 9 * d, cx = Math.max(w + 4 * d, Math.min(getWidth() - w - 4 * d, (x1 + x2) / 2)), cy = Math.min(y1, y2) - 26 * d;
-        p.setColor(col); c.drawRoundRect(new RectF(cx - w, cy - 12 * d, cx + w, cy + 12 * d), 12 * d, 12 * d, p);
+        p.setStyle(Paint.Style.FILL); p.setColor(col); c.drawRoundRect(new RectF(cx - w, cy - 12 * d, cx + w, cy + 12 * d), 12 * d, 12 * d, p);
         p.setColor(Ui.ON); c.drawText(t, cx, cy + 4.3f * d, p);
     }
     public String sizeText() {
@@ -483,6 +483,11 @@ public class MapView extends View {
         return false;
     }
 
+    /** A zone bigger than the room under the finger would never let anyone pick that room. */
+    static boolean covers(double[] zone, int[] room) {
+        double cell = Plan.toM(1) - Plan.toM(0);
+        return Math.abs((zone[2] - zone[0]) * (zone[3] - zone[1])) > (room[2] - room[0] + 1) * (room[3] - room[1] + 1) * cell * cell;
+    }
     private void tap(float x, float y, long now) {
         if (pick == 1) { spot = world(x, y); invalidate(); listener.spot(spot[0], spot[1]); return; }
         if (pick == 2) return;
@@ -493,8 +498,9 @@ public class MapView extends View {
             return;
         }
         lastTap = now;
-        float[] q = tilt.back(x, y); org.json.JSONObject o = itemAt(q[0], q[1]); double[] w = world(x, y);
-        pendingTap = o != null ? () -> listener.selected(o) : roomAt(w[0], w[1]) >= 0 ? () -> { selectRoom(roomAt(w[0], w[1])); spot = w; invalidate(); listener.spot(w[0], w[1]); } : null;
+        float[] q = tilt.back(x, y); org.json.JSONObject at = itemAt(q[0], q[1]); double[] w = world(x, y); int room = roomAt(w[0], w[1]);
+        org.json.JSONObject o = at != null && room >= 0 && covers(boxOf(at), plan.boxes.get(room)) ? null : at;
+        pendingTap = o != null ? () -> listener.selected(o) : room >= 0 ? () -> { selectRoom(room); spot = w; invalidate(); listener.spot(w[0], w[1]); } : null;
         if (pendingTap != null) postDelayed(pendingTap, 310); // wait: it may be a double tap
     }
 }

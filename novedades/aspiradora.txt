@@ -1,3 +1,7 @@
-• Si se queda parada o en pausa fuera de la base unos 10 minutos, vuelve sola a cargar y te avisa
-• Si no logra llegar, también te lo dice
-• Elige el tiempo, o quítalo, en Cuidado
+• Tu casa en 3D, hecha con el plano real: gírala con un dedo y mira cómo se ilumina el suelo por donde ya limpió
+• Cambia al mapa normal cuando quieras; la app recuerda cuál prefieres
+• Todo en una pantalla: toca Limpiar, o toca un cuarto, y elige entre cuatro botones: Silencio, Normal, Media o Turbo
+• Te dice cuánto le falta para terminar
+• Cuidado enseña primero lo que hay que hacer hoy, y los ajustes van aparte
+• Sin conexión ves lo último que se supo, desde cuándo y por qué no contesta
+• Diseño nuevo, oscuro con verde menta, y aviso, widget e icono a juego

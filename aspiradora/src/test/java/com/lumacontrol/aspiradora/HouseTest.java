@@ -46,6 +46,10 @@ public class HouseTest {
         assertArrayEquals(new float[]{50, 24, 150, 44}, MapView.place(taken, new float[]{50, 4, 150, 24}, 20), 1e-3f);
         assertArrayEquals(new float[]{200, 4, 300, 24}, MapView.place(taken, new float[]{200, 4, 300, 24}, 20), 1e-3f);
     }
+    @Test public void aZoneOverTheWholeHouseLeavesTheRoomsWithinReach() {
+        int[] room = {400, 400, 439, 459}; // 2 × 3 m
+        assertTrue(MapView.covers(new double[]{-1, -1, 3, 2.6}, room)); assertFalse(MapView.covers(new double[]{0, 0, 1, 1}, room));
+    }
     @Test public void xiaomiRoomNamesInSpanish() {
         Plan p = new Plan(); p.names.put(10, "room1"); p.names.put(12, "Cocina");
         assertEquals("Cuarto 1", p.name(10)); assertEquals("Cuarto 2", p.name(11)); assertEquals("Cocina", p.name(12));
