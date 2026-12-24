@@ -48,7 +48,8 @@ public final class Home {
         if (run) try { moved = t.add(r.positions()); } catch (Exception ignored) { }
         if ((moved && System.currentTimeMillis() - savedAt > 30000) || (wasRun && !run)) { t.save(); savedAt = System.currentTimeMillis(); }
         if (wasRun && !run) finished(c, r, s, t);
-        prefs(c).edit().putString("lastText", Robot.stateText(s)).putInt("lastBattery", s.battery).putBoolean("lastRun", s.cleaning()).apply();
+        prefs(c).edit().putString("lastText", Robot.stateText(s)).putInt("lastBattery", s.battery).putBoolean("lastRun", s.cleaning())
+            .putString("lastStatus", s.save()).putLong("lastAt", System.currentTimeMillis()).apply();
         if (s.state != prevState) {
             Widget.paint(c);
             try { android.service.quicksettings.TileService.requestListeningState(c, new android.content.ComponentName(c, QuickTile.class)); } catch (Exception ignored) { }
@@ -122,6 +123,8 @@ public final class Home {
         }
     }
 
+    static Robot.Status lastStatus(Context c) { return Robot.Status.read(prefs(c).getString("lastStatus", "")); }
+
     // ───────────── still, away from the dock ─────────────
 
     static final int IDLE_MIN = 10;
@@ -170,7 +173,7 @@ public final class Home {
     }
     /** Call right before any start: at night, quiet power and low voice; by day, the voice goes back to how it was. */
     static void beforeStart(Context c, Robot r) {
-        SharedPreferences p = prefs(c);
+        SharedPreferences p = prefs(c); p.edit().putBoolean("part", false).apply();
         try {
             if (night(c)) {
                 Robot.Status s = r.status();
@@ -179,6 +182,9 @@ public final class Home {
             } else if (p.contains("dayVolume")) { r.volume(p.getInt("dayVolume", 5)); p.edit().remove("dayVolume").apply(); }
         } catch (Exception ignored) { }
     }
+
+    /** The same for a room, a zone or a spot: the usual time of the whole house says nothing about it. */
+    static void beforePart(Context c, Robot r) { beforeStart(c, r); prefs(c).edit().putBoolean("part", true).apply(); }
 
     static JSONArray history(Context c) {
         try { return new JSONArray(prefs(c).getString("history", "[]")); } catch (Exception e) { return new JSONArray(); }
@@ -195,7 +201,7 @@ public final class Home {
 
     /** Applies the zone's own power and mode, then cleans it. */
     static void cleanZone(Robot r, JSONObject z) throws Exception {
-        if (appContext != null) beforeStart(appContext, r);
+        if (appContext != null) beforePart(appContext, r);
         if (z.optInt("mop", -1) >= 0) r.mopMode(z.optInt("mop"));
         if (z.optInt("suction", -1) >= 0) r.suction(z.optInt("suction"));
         r.zone(z.getDouble("a"), z.getDouble("b"), z.getDouble("c"), z.getDouble("d"), Math.max(1, z.optInt("times", 1)));

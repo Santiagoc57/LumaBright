@@ -28,12 +28,12 @@ public class MainActivity extends Activity {
     private int[] parts, dnd;
     private boolean offline, busy;
     private String lastSig = "";
-    private int tab;
+    /** 0 the house; the rest are pages over it. */
+    private static final int HOUSE = 0, CARE = 1, CLEANING = 2, SCHEDULES = 3, HABITS = 4, LINK = 5, BOXES = 6, PARTS = 7, BATTERY = 8, STATS = 9;
+    private int screen; private boolean choosing; // choosing: the «Limpiar» panel for the whole house is open
     private FrameLayout root;
-    private LinearLayout page, bar;
+    private LinearLayout page;
     private ScrollView scroll;
-    private DialView dial;
-    private TextView title, sub, banner;
 
     private final Runnable poll = new Runnable() { @Override public void run() { refresh(); h.postDelayed(this, offline ? 8000 : robot != null && robot.viaCloud() ? 6000 : st != null && (st.cleaning() || st.returning()) ? 2000 : 3000); } };
     private Trail trail;
@@ -51,7 +51,6 @@ public class MainActivity extends Activity {
         String ip = getIntent().getStringExtra("ip");
         if (ip != null && !ip.trim().isEmpty()) prefs.edit().putString("ip", ip.trim()).apply();
         getWindow().setStatusBarColor(BG); getWindow().setNavigationBarColor(BG);
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         root = new FrameLayout(this); root.setBackgroundColor(BG); setContentView(root);
         pinWifi();
         trail = Trail.of(this);
@@ -62,13 +61,15 @@ public class MainActivity extends Activity {
     }
 
     private void start() {
-        root.removeAllViews(); mapRoot = null; mapView = null; sheet = null; draftWalls = null; draftZones = null;
+        root.removeAllViews(); mapRoot = null; mapView = null; sheet = null; draftWalls = null; draftZones = null; screen = HOUSE; choosing = false;
         robot = Home.robot(this);
         if (robot == null) { setup(); return; }
-        scroll = new ScrollView(this); scroll.setClipToPadding(false);
-        page = new LinearLayout(this); page.setOrientation(LinearLayout.VERTICAL); page.setPadding(dp(20), dp(26), dp(20), dp(120)); page.setClipToPadding(false); page.setClipChildren(false);
+        heard = false; if (st == null) st = Home.lastStatus(this); // what it was doing last time, until it answers
+        if (parts == null) parts = ints("parts"); if (dnd == null) dnd = ints("dnd");
+        buildMap();
+        scroll = new ScrollView(this); scroll.setClipToPadding(false); scroll.setBackgroundColor(BG);
+        page = new LinearLayout(this); page.setOrientation(LinearLayout.VERTICAL); page.setPadding(dp(20), dp(10), dp(20), dp(32)); page.setClipToPadding(false); page.setClipChildren(false);
         scroll.addView(page); root.addView(scroll);
-        tabBar();
         render();
     }
 
@@ -89,7 +90,7 @@ public class MainActivity extends Activity {
         Miio.binder = s -> { android.net.Network n = wifi; if (n != null) n.bindSocket(s); };
         wifiCb = new android.net.ConnectivityManager.NetworkCallback() {
             @Override public void onAvailable(android.net.Network n) { wifi = n; h.post(() -> { if (robot != null && offline) refresh(); }); }
-            @Override public void onLost(android.net.Network n) { if (n.equals(wifi)) wifi = null; h.post(() -> { lastSig = ""; render(); }); }
+            @Override public void onLost(android.net.Network n) { if (n.equals(wifi)) wifi = null; h.post(() -> { again(); }); }
         };
         try {
             cm.requestNetwork(new android.net.NetworkRequest.Builder()
@@ -104,9 +105,9 @@ public class MainActivity extends Activity {
         ScrollView sv = new ScrollView(this);
         LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setPadding(dp(24), dp(48), dp(24), dp(40));
         sv.addView(col); root.addView(sv);
-        DialView d = new DialView(this); d.set(-1, 0);
-        col.addView(d, new LinearLayout.LayoutParams(-1, dp(220)));
-        TextView t = text(this, "Hola, vamos a\nconocer tu aspiradora", 30, INK, SERIF); col.addView(t, lp(-1, -2, 18));
+        ImageView d = new ImageView(this); d.setImageResource(R.drawable.ic_robot);
+        col.addView(d, new LinearLayout.LayoutParams(-1, dp(150)));
+        TextView t = text(this, "Hola, vamos a\nconocer tu aspiradora", 30, INK, SANS_MED); col.addView(t, lp(-1, -2, 18));
         col.addView(text(this, "La app habla directo con la Mop P por tu Wi-Fi, sin pasar por Xiaomi. Solo necesita su token: los 32 caracteres que te dio el extractor.", 15, MUTED, SANS), lp(-1, -2, 10));
 
         LinearLayout c = card(this); col.addView(c, lp(-1, -2, 22));
@@ -166,29 +167,9 @@ public class MainActivity extends Activity {
     private static android.graphics.Typeface Typeface_mono() { return android.graphics.Typeface.MONOSPACE; }
 
     private TextView pill(String s, boolean primary) {
-        TextView t = text(this, s, 15.5f, primary ? SURFACE : INK, SANS_MED);
-        t.setGravity(Gravity.CENTER); t.setBackground(primary ? round(INK, 28) : outline(SURFACE, LINE, 28));
+        TextView t = text(this, s, 15.5f, primary ? ON : INK, SANS_MED);
+        t.setGravity(Gravity.CENTER); t.setBackground(primary ? round(SAGE, 28) : outline(SURFACE, LINE, 28));
         return t;
-    }
-
-    // ───────────────────────── tabs ─────────────────────────
-
-    private void tabBar() {
-        bar = new LinearLayout(this); bar.setBackground(round(INK, 30)); bar.setPadding(dp(5), dp(5), dp(5), dp(5)); bar.setElevation(dp(8));
-        FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(-1, dp(60), Gravity.BOTTOM);
-        l.setMargins(dp(40), 0, dp(40), dp(22)); root.addView(bar, l);
-        paintBar();
-    }
-    private void paintBar() {
-        bar.removeAllViews();
-        String[] names = {"Hoy", "Mapa", "Limpieza", "Cuidado"};
-        for (int i = 0; i < names.length; i++) {
-            final int k = i;
-            TextView t = text(this, names[i], 14, i == tab ? INK : 0xffb9b3a8, SANS_MED); t.setGravity(Gravity.CENTER);
-            if (i == tab) t.setBackground(round(BG, 26));
-            t.setOnClickListener(v -> { if (tab != k) { tab = k; paintBar(); lastSig = ""; render(); scroll.scrollTo(0, 0); if (k == 3) loadCare(); } });
-            bar.addView(t, new LinearLayout.LayoutParams(0, -1, 1));
-        }
     }
 
     // ───────────────────────── data ─────────────────────────
@@ -214,7 +195,7 @@ public class MainActivity extends Activity {
                 if (s.cleaning() || s.returning()) h.post(() -> Watch.start(this));
             }
             Robot.Status fs = s; boolean fm = moved;
-            h.post(() -> { busy = false; offline = fs == null; if (fs != null) st = fs; render(); if (fm && mapView != null) mapView.invalidate(); });
+            h.post(() -> { busy = false; offline = fs == null; if (fs != null) { st = fs; heard = true; } render(); if (fm && mapView != null) mapView.invalidate(); });
         });
     }
 
@@ -224,140 +205,105 @@ public class MainActivity extends Activity {
             try { p = robot.consumables(); } catch (Exception ignored) { }
             try { d = robot.dnd(); } catch (Exception ignored) { }
             int[] fp = p, fd = d;
-            h.post(() -> { if (fp != null) parts = fp; if (fd != null) dnd = fd; lastSig = ""; render(); });
+            h.post(() -> { if (fp != null) { parts = fp; prefs.edit().putString("parts", java.util.Arrays.toString(fp)).apply(); } if (fd != null) { dnd = fd; prefs.edit().putString("dnd", java.util.Arrays.toString(fd)).apply(); } again(); });
         });
+    }
+
+    private int[] ints(String key) {
+        try { org.json.JSONArray a = new org.json.JSONArray(prefs.getString(key, "")); int[] v = new int[a.length()]; for (int i = 0; i < v.length; i++) v[i] = a.getInt(i); return v; }
+        catch (Exception e) { return null; }
     }
 
     /** Runs a command off the main thread; the screen already shows the new value. */
     private interface Cmd { void run(Robot r) throws Exception; }
     private void send(String what, Cmd c) {
-        lastSig = ""; render();
+        again();
         io.execute(() -> {
             try { c.run(robot); h.postDelayed(this::refresh, 900); }
-            catch (Exception e) { h.post(() -> { Toast.makeText(this, "No se pudo: " + what, Toast.LENGTH_SHORT).show(); refresh(); }); }
+            catch (Exception e) { h.post(() -> {
+                Toast.makeText(this, "No se pudo: " + what, Toast.LENGTH_SHORT).show();
+                Robot.Status was = Home.lastStatus(this); if (was != null) st = was; // take back what the screen had assumed
+                again(); refresh();
+            }); }
         });
     }
 
     private String sig() {
-        if (st == null) return "none" + offline + tab + (wifi != null);
-        return tab + "|" + offline + (wifi != null) + "|" + st.state + st.error + st.battery + st.suction + st.water + st.mopMode + st.area + st.minutes
-            + st.edge + st.volume + st.light + st.repeat + st.route + st.mopType + "|" + java.util.Arrays.toString(parts) + java.util.Arrays.toString(dnd);
+        String s = screen + "|" + stateTitle() + stateLine() + java.util.Arrays.toString(parts) + java.util.Arrays.toString(dnd);
+        return st == null ? s : s + st.save();
     }
 
     // ───────────────────────── screens ─────────────────────────
 
+    private boolean heard; // it has answered since the app opened
+    private void go(int s) {
+        screen = s; again(); scroll.scrollTo(0, 0);
+        if (s == CARE || s == PARTS || s == HABITS) loadCare();
+    }
     private void render() {
         if (page == null) return;
-        if (tab == 1 && mapRoot != null && (mapView.touching || sheet.busy())) { mapView.invalidate(); return; } // not under the finger: the next poll does it
+        if (screen == HOUSE && (mapView.touching || sheet.busy())) { mapView.invalidate(); return; } // not under the finger: the next poll does it
         String s = sig();
         if (s.equals(lastSig)) return;
         lastSig = s;
-        page.removeAllViews(); dial = null;
-        // the map is a screen of its own: it doesn't live inside the page that scrolls
-        scroll.setVisibility(tab == 1 ? View.GONE : View.VISIBLE);
-        if (mapRoot != null) mapRoot.setVisibility(tab == 1 ? View.VISIBLE : View.GONE);
-        getWindow().setStatusBarColor(tab == 1 ? MAP_BG : BG);
-        if (tab == 1) { map(); return; }
+        page.removeAllViews();
+        scroll.setVisibility(screen == HOUSE ? View.GONE : View.VISIBLE); mapRoot.setVisibility(screen == HOUSE ? View.VISIBLE : View.GONE);
+        switch (screen) {
+            case HOUSE: map(); break;
+            case CARE: header("Cuidado", null); care(); break;
+            case CLEANING: header("Limpieza y sonido", "Se guarda en la aspiradora y vale para la próxima vez."); cleaning(); break;
+            case SCHEDULES: header("Programaciones", null); page.addView(schedules(), lp(-1, -2, 16)); break;
+            case HABITS: header("Hábitos y silencio", null); page.addView(quiet(), lp(-1, -2, 16)); page.addView(habits(), lp(-1, -2, 14)); break;
+            case LINK: header("Conexión y copia", null); link(); break;
+            case BOXES: header("Depósito y agua", null); page.addView(boxes(), lp(-1, -2, 16)); break;
+            case PARTS: header("Piezas", null); page.addView(pieces(), lp(-1, -2, 16)); break;
+            case BATTERY: header("Batería", null); page.addView(battery(), lp(-1, -2, 16)); break;
+            default: header("Tus limpiezas", null); page.addView(stats(), lp(-1, -2, 16));
+        }
+    }
+    /** Title of a page with its way back; says so when what's below is not live. */
+    private void header(String name, String under) {
+        LinearLayout r = new LinearLayout(this); r.setGravity(Gravity.CENTER_VERTICAL);
+        TextView back = text(this, "‹", 34, INK, SANS); back.setGravity(Gravity.CENTER); back.setPadding(0, 0, 0, dp(6)); back.setContentDescription("Volver"); back.setOnClickListener(v -> onBackPressed());
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(dp(44), dp(48)); bl.leftMargin = -dp(14); r.addView(back, bl);
+        r.addView(text(this, name, 24, INK, SANS_MED)); page.addView(r);
+        if (under != null) page.addView(text(this, under, 14, MUTED, SANS), lp(-1, -2, 2));
         if (offline) {
-            banner = text(this, wifi == null ? "El teléfono no está en el Wi-Fi de la casa. Conéctalo y vuelvo a intentar." : "El Wi-Fi está flojo aquí: no contesta la aspiradora. Sigo intentando…", 13.5f, CLAY, SANS_MED);
-            banner.setBackground(round(CLAY_SOFT, 16)); banner.setPadding(dp(14), dp(10), dp(14), dp(10));
-            page.addView(banner, lp(-1, -2, 0));
+            TextView b = note((wifi == null ? "El teléfono no está en el Wi-Fi de la casa. " : "La aspiradora no contesta. ") + (st == null ? "Sigo intentando." : "Ves lo último que se supo, " + Say.ago(System.currentTimeMillis() - prefs.getLong("lastAt", 0)) + "."));
+            page.addView(b, lp(-1, -2, 12));
         }
-        if (tab == 0) today(); else if (tab == 2) cleaning(); else care();
     }
 
-    private void today() {
-        LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
-        top.addView(text(this, greeting(), 14, MUTED, SANS), new LinearLayout.LayoutParams(0, -2, 1));
-        if (!offline && robot != null && robot.viaCloud()) {
-            TextView net = text(this, "Por internet", 12, SAGE, SANS_MED); net.setBackground(round(SAGE_SOFT, 12)); net.setPadding(dp(10), dp(4), dp(10), dp(4));
-            top.addView(net);
+    /** What it's doing, in a few words. */
+    private String stateTitle() {
+        if (st == null) return offline ? "Sin conexión" : "Conectando";
+        if (st.cleaning() && !(st.error > 0 && st.error < 2000)) {
+            double[] at = trail.robot; int room = at == null ? -1 : mapView.roomAt(at[0], at[1]);
+            return (st.mopMode == 2 ? "Trapeando" : "Limpiando") + (room >= 0 ? " " + mapView.plan.name(room) : "");
         }
-        page.addView(top, lp(-1, -2, offline ? 14 : 0));
-        title = text(this, st == null ? "Conectando…" : Robot.stateText(st), 32, INK, SERIF);
-        page.addView(title, lp(-1, -2, 2));
-
-        dial = new DialView(this);
-        int mode = st == null ? 5 : offline ? 5 : (st.error > 0 && st.error < 2000) ? 4 : st.cleaning() ? 1 : st.returning() ? 2 : st.docked() && st.battery < 100 ? 3 : 0;
-        dial.set(st == null ? -1 : st.battery, mode);
-        page.addView(dial, lp(-1, dp(290), 8));
-
-        if (st != null) {
-            String line = st.area > 0 || st.minutes > 0 ? "Última limpieza: " + st.area + " m² en " + st.minutes + " min" : "Sin limpiezas recientes";
-            sub = text(this, line, 14, MUTED, SANS); sub.setGravity(Gravity.CENTER);
-            page.addView(sub, lp(-1, -2, 0));
+        return Robot.stateText(st);
+    }
+    private String stateLine() {
+        if (!heard && !offline) return "Conectando";
+        if (offline) return (wifi == null ? "Sin el Wi-Fi de la casa" : "No contesta") + (st == null ? "" : ", visto " + Say.ago(System.currentTimeMillis() - prefs.getLong("lastAt", 0)));
+        String net = robot != null && robot.viaCloud() ? ", por internet" : "";
+        if (st.cleaning()) {
+            int left = prefs.getBoolean("part", false) ? 0 : Say.usual(Home.history(this)) - st.minutes;
+            return (left > 0 ? "Termina en unos " + left + " min" : st.area + " m² en " + st.minutes + " min") + ", batería " + st.battery + " %" + net;
         }
-
-        // big actions
-        LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL);
-        boolean on = st != null && st.cleaning(), paused = st != null && st.paused();
-        TextView main = pill(on ? "Pausar" : paused ? "Seguir" : "Limpiar", true);
-        main.setTextSize(17);
-        if (on) main.setBackground(round(CLAY, 30));
-        main.setOnClickListener(v -> mainAction());
-        row.addView(main, new LinearLayout.LayoutParams(0, dp(62), 1));
-        View home = iconRound(R.drawable.i_home, "Base");
-        home.setOnClickListener(v -> { if (st == null) return; st.state = 4; send("volver a la base", Robot::home); });
-        LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(dp(62), dp(62)); hl.leftMargin = dp(10); row.addView(home, hl);
-        if (on || paused) {
-            View stop = iconRound(R.drawable.i_stop, "Parar");
-            stop.setOnClickListener(v -> {
-                int edge = st.edge; String j = job; job = null; st.state = 1;
-                send("parar", r -> { if ("zone".equals(j)) r.stopZone(); else if ("spot".equals(j)) r.stopSpot(); else r.stop(edge); });
-            });
-            LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(dp(62), dp(62)); sl.leftMargin = dp(10); row.addView(stop, sl);
-        }
-        page.addView(row, lp(-1, -2, 22));
-
-        org.json.JSONArray zs = Home.zones(this);
-        for (int i = 0; i < zs.length(); i++) if (zs.optJSONObject(i).optBoolean("meal")) {
-            org.json.JSONObject z = zs.optJSONObject(i);
-            TextView meal = text(this, "Después de comer  ·  " + z.optString("name"), 15.5f, SAGE, SANS_MED);
-            meal.setGravity(Gravity.CENTER); meal.setBackground(round(SAGE_SOFT, 26));
-            meal.setOnClickListener(v -> { if (st == null) return; job = "zone"; st.state = 3; Watch.start(this); send("limpiar " + z.optString("name"), r -> Home.cleanZone(r, z)); });
-            page.addView(meal, lp(-1, dp(54), 12));
-        }
-        if (zs.length() > 0) {
-            page.addView(eyebrow(this, "Tus zonas"), lp(-1, -2, 20));
-            HorizontalScrollView hs = new HorizontalScrollView(this); hs.setHorizontalScrollBarEnabled(false); hs.setClipToPadding(false);
-            LinearLayout chips = new LinearLayout(this); hs.addView(chips);
-            for (int i = 0; i < zs.length(); i++) {
-                org.json.JSONObject z = zs.optJSONObject(i);
-                String extra = z.optInt("suction", -1) == 3 ? " · turbo" : z.optInt("mop", -1) == 2 ? " · trapear" : z.optInt("times", 1) > 1 ? " · ×2" : "";
-                TextView ch = text(this, z.optString("name") + extra, 14.5f, INK, SANS_MED);
-                ch.setBackground(outline(SURFACE, LINE, 22)); ch.setPadding(dp(18), dp(12), dp(18), dp(12));
-                ch.setOnClickListener(v -> { if (st == null) return; job = "zone"; st.state = 3; Watch.start(this); send("limpiar " + z.optString("name"), r -> Home.cleanZone(r, z)); });
-                ch.setOnLongClickListener(v -> { editZone(z, null); return true; });
-                LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-2, -2); cl.rightMargin = dp(8); chips.addView(ch, cl);
-            }
-            page.addView(hs, lp(-1, -2, 8));
-        }
-
-        if (st == null) return;
-        page.addView(modesCard(), lp(-1, -2, 18));
-
-        TextView find = pill("Hacer sonar la aspiradora", false);
-        find.setOnClickListener(v -> send("buscarla", Robot::find));
-        page.addView(find, lp(-1, dp(52), 14));
+        return "Batería " + st.battery + " %" + net;
     }
 
-    /** What it will do: mode, power and water, as round icons. */
-    private View modesCard() {
-        LinearLayout c = card(this);
-        c.addView(eyebrow(this, "Qué hace"));
-        c.addView(iconChoice(new String[]{"Aspirar", "Aspirar y trapear", "Trapear"}, new int[]{R.drawable.i_fan3, R.drawable.i_vacmop, R.drawable.i_drop3}, st.mopMode,
-            i -> { st.mopMode = i; send("cambiar el modo", r -> r.mopMode(i)); lastSig = ""; render(); }), lp(-1, -2, 14));
-        if (st.mopMode != 0 && !st.mopAttached())
-            c.addView(note("Para trapear, pon el tanque de agua con la mopa."), lp(-1, -2, 10));
-        c.addView(eyebrow(this, "Potencia"), lp(-1, -2, 16));
-        c.addView(iconChoice(Robot.SUCTION, new int[]{R.drawable.i_moon, R.drawable.i_fan1, R.drawable.i_fan2, R.drawable.i_fan3}, clamp(st.suction, 0, 3),
-            i -> { st.suction = i; send("cambiar la potencia", r -> r.suction(i)); lastSig = ""; render(); }), lp(-1, -2, 14));
-        if (st.mopMode != 0) {
-            c.addView(eyebrow(this, "Agua"), lp(-1, -2, 16));
-            c.addView(iconChoice(Robot.WATER, new int[]{R.drawable.i_drop1, R.drawable.i_drop2, R.drawable.i_drop3}, clamp(st.water - 11, 0, 2),
-                i -> { st.water = 11 + i; send("cambiar el agua", r -> r.water(11 + i)); lastSig = ""; render(); }), lp(-1, -2, 14));
-        }
-        return c;
+    /** How it cleans: power, what it does and water. */
+    private void modes(LinearLayout c) {
+        c.addView(eyebrow(this, "Potencia"));
+        c.addView(buttons(Robot.SUCTION, new int[]{R.drawable.i_moon, R.drawable.i_fan1, R.drawable.i_fan2, R.drawable.i_fan3}, clamp(st.suction, 0, 3),
+            i -> { st.suction = i; send("cambiar la potencia", r -> r.suction(i)); }), lp(-1, -2, 8));
+        c.addView(segmented(this, new String[]{"Aspirar", "Ambos", "Trapear"}, clamp(st.mopMode, 0, 2), i -> { st.mopMode = i; send("cambiar el modo", r -> r.mopMode(i)); }), lp(-1, -2, 12));
+        if (st.mopMode == 0) return;
+        if (!st.mopAttached()) c.addView(note("Para trapear, pon el tanque de agua con la mopa."), lp(-1, -2, 10));
+        c.addView(eyebrow(this, "Agua"), lp(-1, -2, 12));
+        c.addView(segmented(this, Robot.WATER, clamp(st.water - 11, 0, 2), i -> { st.water = 11 + i; send("cambiar el agua", r -> r.water(11 + i)); }), lp(-1, -2, 8));
     }
 
     /** Start, pause or carry on, whatever fits now. */
@@ -368,8 +314,8 @@ public class MainActivity extends Activity {
         else if (st.cleaning() && "zone".equals(job)) { st.state = 2; send("pausar", Robot::pauseZone); }
         else if (st.paused() && "zone".equals(job)) { st.state = 3; send("seguir", r -> r.m.call("set_mode", new org.json.JSONArray().put(3).put(1))); }
         else if (st.cleaning()) { st.state = 2; send("pausar", r -> r.pause(edge)); }
-        else { st.state = st.mopMode == 0 ? 3 : st.mopMode == 2 ? 7 : 6; Watch.start(this); send("empezar", r -> { Home.beforeStart(this, r); r.start(edge); }); }
-        lastSig = ""; render();
+        else { boolean more = st.paused(); st.state = st.mopMode == 0 ? 3 : st.mopMode == 2 ? 7 : 6; Watch.start(this); send("empezar", r -> { if (!more) Home.beforeStart(this, r); r.start(edge); }); }
+        again();
     }
 
     // ───────────── icons ─────────────
@@ -378,75 +324,29 @@ public class MainActivity extends Activity {
         ImageView v = new ImageView(this); v.setImageResource(res); v.setColorFilter(color);
         v.setLayoutParams(new LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))); return v;
     }
-    /** A round floating button with an icon (the map's side tools). */
+    /** A round floating button with an icon (the map's tools). */
     private View fab(int res, boolean on, String label, View.OnClickListener l) {
         FrameLayout f = new FrameLayout(this);
         f.setBackground(on ? round(SAGE, 22) : round(SURFACE, 22)); f.setElevation(dp(on ? 4 : 3));
-        ImageView i = ic(res, on ? SURFACE : INK, 22);
-        f.addView(i, new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
+        ImageView i = ic(res, on ? ON : INK, 20);
+        f.addView(i, new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
         f.setContentDescription(label); f.setOnClickListener(l);
         f.setOnLongClickListener(v -> { Toast.makeText(this, label, Toast.LENGTH_SHORT).show(); return true; });
         return f;
     }
-    /** Xiaomi-style choice: round icons with a label under each; the chosen one filled. */
-    private View iconChoice(String[] labels, int[] icons, int sel, Ui.Pick pick) {
+    /** A row of plain buttons, one chosen. */
+    private View buttons(String[] labels, int[] icons, int sel, Ui.Pick pick) {
         LinearLayout row = new LinearLayout(this);
         for (int i = 0; i < labels.length; i++) {
             final int k = i; boolean on = i == sel;
-            LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setGravity(Gravity.CENTER_HORIZONTAL);
-            FrameLayout circle = new FrameLayout(this);
-            circle.setBackground(on ? round(SAGE, 29) : outline(SURFACE, LINE, 29)); if (on) circle.setElevation(dp(3));
-            circle.addView(ic(icons[i], on ? SURFACE : MUTED, 26), new FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER));
-            col.addView(circle, new LinearLayout.LayoutParams(dp(58), dp(58)));
-            TextView t = text(this, labels[i], 12.5f, on ? SAGE : MUTED, on ? SANS_MED : SANS); t.setGravity(Gravity.CENTER); t.setMaxLines(2);
-            col.addView(t, lp(-1, -2, 6));
-            col.setOnClickListener(v -> { if (k != sel) pick.on(k); });
-            row.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
+            LinearLayout b = new LinearLayout(this); b.setOrientation(LinearLayout.VERTICAL); b.setGravity(Gravity.CENTER);
+            b.setBackground(on ? round(SAGE, 18) : outline(BG, LINE, 18));
+            b.addView(ic(icons[i], on ? ON : MUTED, 24));
+            TextView t = text(this, labels[i], 13.5f, on ? ON : INK, SANS_MED); t.setGravity(Gravity.CENTER); t.setMaxLines(1); b.addView(t, lp(-1, -2, 4));
+            b.setOnClickListener(v -> { if (k != sel) pick.on(k); });
+            LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, dp(70), 1); if (i > 0) l.leftMargin = dp(8); row.addView(b, l);
         }
         return row;
-    }
-    /** Area · time · battery, each with its icon. */
-    private View statStrip() {
-        LinearLayout s = new LinearLayout(this); s.setBackground(round(SURFACE, 22)); s.setElevation(dp(1)); s.setPadding(dp(8), dp(12), dp(8), dp(12));
-        int area = st == null ? 0 : st.area, min = st == null ? 0 : st.minutes;
-        if (st != null && area == 0 && min == 0) { // like Mi Home: show the last cleaning when it's resting
-            org.json.JSONArray hh = Home.history(this);
-            if (hh.length() > 0) { org.json.JSONObject last = hh.optJSONObject(hh.length() - 1); area = last.optInt("area"); min = last.optInt("min"); }
-        }
-        String[][] cells = {{st == null ? "–" : String.valueOf(area), "m²", "Área"}, {st == null ? "–" : String.valueOf(min), "min", "Tiempo"}, {st == null ? "–" : String.valueOf(st.battery), "%", "Batería"}};
-        int[] icons = {R.drawable.i_area, R.drawable.i_timer, st != null && st.docked() && st.battery < 100 ? R.drawable.i_bolt : R.drawable.i_battery};
-        for (int i = 0; i < 3; i++) {
-            LinearLayout c = new LinearLayout(this); c.setGravity(Gravity.CENTER); c.setOrientation(LinearLayout.VERTICAL);
-            LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL | Gravity.CENTER_HORIZONTAL);
-            top.addView(ic(icons[i], i == 2 && st != null && st.battery <= 20 ? CLAY : SAGE, 16));
-            TextView v = text(this, " " + cells[i][0], 21, INK, SERIF); top.addView(v);
-            top.addView(text(this, " " + cells[i][1], 12, MUTED, SANS));
-            c.addView(top); TextView cap = text(this, cells[i][2], 12, MUTED, SANS); cap.setGravity(Gravity.CENTER); c.addView(cap);
-            s.addView(c, new LinearLayout.LayoutParams(0, -2, 1));
-            if (i < 2) { View dv = new View(this); dv.setBackgroundColor(LINE); s.addView(dv, new LinearLayout.LayoutParams(dp(1), -1)); }
-        }
-        return s;
-    }
-    /** Two big cards under the map: what it's doing (tap → base), and start / pause. */
-    private View actionCards() {
-        LinearLayout row = new LinearLayout(this);
-        boolean on = st != null && st.cleaning(), paused = st != null && st.paused(), home = st != null && st.returning(), dock = st != null && st.docked();
-        int sIcon = dock ? R.drawable.i_bolt : home ? R.drawable.i_home : on ? R.drawable.i_fan3 : R.drawable.i_home;
-        int sColor = dock ? 0xff3fae6a : home ? 0xff3fae6a : on ? SAGE : INK;
-        String sText = st == null ? "Conectando" : dock ? (st.battery < 100 ? "Cargando" : "En la base") : home ? "Volviendo" : on ? "Limpiando" : "A la base";
-        row.addView(bigCard(sIcon, sColor, sText, v -> { if (st == null || st.docked()) return; st.state = 4; send("volver a la base", Robot::home); lastSig = ""; render(); }), new LinearLayout.LayoutParams(0, dp(78), 1));
-        View gap = new View(this); row.addView(gap, new LinearLayout.LayoutParams(dp(10), 1));
-        row.addView(bigCard(on ? R.drawable.i_pause : R.drawable.i_play, on ? CLAY : SAGE, on ? "Pausar" : paused ? "Seguir" : "Limpiar", v -> mainAction()), new LinearLayout.LayoutParams(0, dp(78), 1));
-        return row;
-    }
-    private View bigCard(int res, int color, String label, View.OnClickListener l) {
-        LinearLayout c = new LinearLayout(this); c.setGravity(Gravity.CENTER_VERTICAL); c.setPadding(dp(16), 0, dp(12), 0);
-        c.setBackground(round(SURFACE, 22)); c.setElevation(dp(1));
-        FrameLayout circle = new FrameLayout(this); circle.setBackground(round(color, 22));
-        circle.addView(ic(res, SURFACE, 22), new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
-        c.addView(circle, new LinearLayout.LayoutParams(dp(44), dp(44)));
-        TextView t = text(this, label, 17, INK, SANS_MED); t.setPadding(dp(12), 0, 0, 0); c.addView(t);
-        c.setOnClickListener(l); return c;
     }
 
     private int histShown = -1;
@@ -454,19 +354,18 @@ public class MainActivity extends Activity {
 
     // ───────────────────────── the map ─────────────────────────
 
-    private static final int MAP_BG = 0xffe9e6df;
-    private FrameLayout mapRoot, over;   // over: numbers, tools and hints floating on the map
+    private FrameLayout mapRoot, over;   // over: state, tools and hints floating on the map
     private Sheet sheet;                 // the controls, stuck to the bottom
-    private LinearLayout panel;          // takes the sheet's place while picking or editing
+    private LinearLayout panel; private ScrollView panelBox; // takes the sheet's place while choosing, picking or editing
     private org.json.JSONArray draftWalls, draftZones; // what's being edited; nothing is saved until «Guardar»
     private String draftWas; private boolean savingWalls;
 
     private boolean editing() { return draftWalls != null; }
     private void again() { lastSig = ""; render(); }
 
-    /** Round tools on the right edge: spot, zone, edit, whole house. */
+    /** Round tools under the state: spot, zone, edit, whole house. */
     private View mapTools() {
-        LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setPadding(dp(10), dp(6), dp(14), dp(10)); col.setClipToPadding(false);
+        LinearLayout col = new LinearLayout(this);
         int[] icons = {R.drawable.i_pin, R.drawable.i_zone, R.drawable.i_edit, R.drawable.i_target};
         String[] names = {"Limpiar un punto", "Limpiar una zona", "Editar paredes y zonas", "Ver toda la casa"};
         View.OnClickListener[] acts = {
@@ -476,12 +375,12 @@ public class MainActivity extends Activity {
             v -> mapView.resetView()};
         for (int i = 0; i < 4; i++) {
             if (editing() && i < 3) continue;
-            LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(dp(46), dp(46)); l.bottomMargin = dp(12);
+            LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(dp(40), dp(40)); l.leftMargin = dp(6);
             col.addView(fab(icons[i], i < 2 && mapView.pick == i + 1, names[i], acts[i]), l);
         }
         return col;
     }
-    private void stopPicking() { mapView.clearSelection(); mapView.pick = 0; }
+    private void stopPicking() { choosing = false; mapView.clearSelection(); mapView.pick = 0; }
 
     // ── editing: on a copy, sent to the robot in one go ──
 
@@ -538,16 +437,17 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
-        if (tab == 1 && mapView != null) {
+        if (page != null && screen != HOUSE) { go(screen == CARE ? HOUSE : CARE); return; }
+        if (page != null) {
             if (editing()) { cancelEdit(); return; }
-            if (mapView.pick != 0 || mapView.spot != null || mapView.box != null) { stopPicking(); again(); return; }
+            if (choosing || mapView.pick != 0 || mapView.spot != null || mapView.box != null) { stopPicking(); again(); return; }
             if (sheet.isOpen()) { sheet.close(); return; }
         }
         super.onBackPressed();
     }
 
     private void fetchPlan() {
-        if (planBusy) return; planBusy = true; planMsg = null; lastSig = ""; render();
+        if (planBusy) return; planBusy = true; planMsg = null; again();
         io.execute(() -> {
             String msg;
             try {
@@ -564,12 +464,12 @@ public class MainActivity extends Activity {
                     ? "Plano actualizado. Xiaomi todavía no lo ha dividido en cuartos."
                     : "Plano actualizado: " + p.boxes.size() + (p.boxes.size() == 1 ? " cuarto" : " cuartos") + ". Toca uno para limpiarlo.";
             } catch (Exception e) { msg = e.getMessage() != null ? e.getMessage() : "No pude bajar el plano"; android.util.Log.w("LumaPlan", "fallo: " + msg); }
-            String m = msg; h.post(() -> { planBusy = false; planMsg = m; lastSig = ""; render(); });
+            String m = msg; h.post(() -> { planBusy = false; planMsg = m; again(); });
         });
     }
 
     private void buildMap() {
-        mapView = new MapView(this);
+        mapView = new MapView(this); mapView.view3d(prefs.getBoolean("view3d", true), true);
         mapView.set(trail, new MapView.Listener() {
             public void touched() { sheet.close(); }
             public void spot(double x, double y) { again(); }
@@ -578,29 +478,27 @@ public class MainActivity extends Activity {
         });
         Plan cp = Plan.cached(this);
         if (cp != null) mapView.plan(cp, prefs.getFloat("planOffX", 0), prefs.getFloat("planOffY", 0));
-        mapRoot = new FrameLayout(this); mapRoot.setBackgroundColor(MAP_BG);
+        mapRoot = new FrameLayout(this); mapRoot.setBackgroundColor(BG);
         mapRoot.addView(mapView, new FrameLayout.LayoutParams(-1, -1));
         over = new FrameLayout(this); mapRoot.addView(over, new FrameLayout.LayoutParams(-1, -1));
-        sheet = new Sheet(this, dp(94));
+        sheet = new Sheet(this, dp(6));
         sheet.idle = this::render; // whatever had to wait while it moved
-        FrameLayout.LayoutParams sl = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM); sl.topMargin = dp(150); // open, it leaves the numbers in sight
+        FrameLayout.LayoutParams sl = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM); sl.topMargin = dp(66); // open, it leaves the state in sight
         mapRoot.addView(sheet, sl);
-        panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL); panel.setElevation(dp(6)); panel.setClickable(true);
+        panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL); panel.setClickable(true);
         android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable(); float r = dp(26);
-        g.setColor(SURFACE); g.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0}); panel.setBackground(g); panel.setPadding(dp(18), dp(18), dp(18), dp(18));
-        mapRoot.addView(panel, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        g.setColor(PANEL); g.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0}); panel.setBackground(g); panel.setPadding(dp(18), dp(18), dp(18), dp(18));
+        panelBox = new ScrollView(this); panelBox.setElevation(dp(6)); panelBox.addView(panel); mapRoot.addView(panelBox, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         // the house is fitted in whatever the bottom panel leaves free (an open sheet just covers it)
         View.OnLayoutChangeListener fit = (v, l, t, rr, b, ol, ot, or, ob) -> {
-            float in = panel.getVisibility() == View.VISIBLE ? panel.getHeight() : sheet.peek();
-            if (in != mapView.insetBottom) { mapView.insetBottom = in; mapView.invalidate(); }
+            mapView.bottom(panelBox.getVisibility() == View.VISIBLE ? panelBox.getHeight() : sheet.peek());
         };
-        sheet.addOnLayoutChangeListener(fit); panel.addOnLayoutChangeListener(fit);
-        mapView.insetTop = dp(136); mapView.insetRight = dp(56);
-        root.addView(mapRoot, root.indexOfChild(bar), new FrameLayout.LayoutParams(-1, -1));
+        sheet.addOnLayoutChangeListener(fit); panelBox.addOnLayoutChangeListener(fit);
+        mapView.insetTop = dp(118);
+        root.addView(mapRoot, new FrameLayout.LayoutParams(-1, -1));
     }
 
     private void map() {
-        if (mapRoot == null) buildMap();
         org.json.JSONArray stuckRaw = Home.stuckList(this);
         List<double[]> spots = new java.util.ArrayList<>();
         for (int i = 0; i < stuckRaw.length(); i++) spots.add(new double[]{stuckRaw.optJSONObject(i).optDouble("x"), stuckRaw.optJSONObject(i).optDouble("y"), 1});
@@ -611,40 +509,43 @@ public class MainActivity extends Activity {
 
         // floating on the map
         over.removeAllViews();
-        LinearLayout head = new LinearLayout(this); head.setOrientation(LinearLayout.VERTICAL);
-        TextView hn = text(this, editing() ? "Editar mapa" : st == null ? "Conectando…" : Robot.stateText(st), 19, INK, SERIF); hn.setGravity(Gravity.CENTER); head.addView(hn, lp(-1, -2, 0));
-        String under = editing() ? "Toca algo para moverlo, estirarlo o borrarlo" : offline ? (wifi == null ? "El teléfono no está en el Wi-Fi de la casa" : "No contesta. Sigo intentando…") : robot != null && robot.viaCloud() ? "Por internet" : null;
-        if (under != null) { TextView t = text(this, under, 13, offline && !editing() ? CLAY : MUTED, SANS); t.setGravity(Gravity.CENTER); head.addView(t, lp(-1, -2, 0)); }
-        FrameLayout.LayoutParams hdl = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP); hdl.topMargin = dp(8); over.addView(head, hdl);
-        if (!editing()) {
-            FrameLayout.LayoutParams stl = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP); stl.topMargin = dp(58); stl.leftMargin = dp(14); stl.rightMargin = dp(14);
-            over.addView(statStrip(), stl);
+        LinearLayout head = new LinearLayout(this); head.setOrientation(LinearLayout.VERTICAL); head.setPadding(dp(18), dp(8), dp(14), 0);
+        for (int i = 0; i < 2; i++) {
+            TextView t = i == 0 ? text(this, editing() ? "Editar mapa" : stateTitle(), 22, INK, SANS_MED)
+                : text(this, editing() ? "Toca algo para moverlo, estirarlo o borrarlo" : stateLine(), 14, offline && !editing() ? CLAY : MUTED, SANS);
+            t.setMaxLines(1); t.setEllipsize(android.text.TextUtils.TruncateAt.END); head.addView(t);
         }
-        FrameLayout.LayoutParams tll = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END); tll.topMargin = dp(editing() ? 58 : 132);
-        over.addView(mapTools(), tll);
+        LinearLayout tools = new LinearLayout(this); tools.setGravity(Gravity.CENTER_VERTICAL);
+        View views = new View(this);
+        if (!editing()) {
+            LinearLayout sg = segmented(this, new String[]{"Casa 3D", "Normal"}, mapView.view3d() ? 0 : 1, i -> { prefs.edit().putBoolean("view3d", i == 0).apply(); mapView.view3d(i == 0, false); again(); });
+            sg.setBackground(round(SURFACE, 22)); views = sg;
+        }
+        tools.addView(views, new LinearLayout.LayoutParams(0, editing() ? 1 : -2, 1)); tools.addView(mapTools()); head.addView(tools, lp(-1, -2, 8));
+        over.addView(head, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
         // one note at a time; tap it to dismiss
         String note = null; Runnable off = null;
-        if (editing() || mapView.pick != 0) { }
+        if (editing() || choosing || mapView.pick != 0) { }
         else if (histShown >= 0) { note = "Estás viendo una limpieza anterior  ✕"; off = () -> { histShown = -1; mapView.showPath(null); }; }
-        else if (mapView.heat) { note = "Claro: casi nunca pasa · verde oscuro: pasa siempre  ✕"; off = () -> mapView.heat = false; }
+        else if (mapView.heat) { note = "Oscuro: casi nunca pasa. Brillante: pasa siempre  ✕"; off = () -> mapView.heat = false; }
         else if (planBusy) note = "Bajando el plano…";
         else if (planMsg != null) { note = planMsg + "  ✕"; off = () -> planMsg = null; }
         if (note != null) {
             TextView info = text(this, note, 13, INK, SANS); info.setBackground(round(SURFACE, 16)); info.setPadding(dp(14), dp(9), dp(14), dp(9)); info.setElevation(dp(2));
             Runnable fo = off; if (off != null) info.setOnClickListener(v -> { fo.run(); again(); });
-            FrameLayout.LayoutParams il = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START); il.topMargin = dp(140); il.leftMargin = dp(14); il.rightMargin = dp(76);
+            FrameLayout.LayoutParams il = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START); il.topMargin = dp(120); il.leftMargin = dp(14); il.rightMargin = dp(14);
             over.addView(info, il);
         }
         if (trail.cells.isEmpty() && mapView.plan == null && !editing()) {
             TextView e = text(this, "Todavía no hay mapa.\nPon a limpiar la aspiradora y verás su recorrido, aunque cierres la app.", 14, MUTED, SANS);
-            e.setGravity(Gravity.CENTER); FrameLayout.LayoutParams el = new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER); el.leftMargin = dp(40); el.rightMargin = dp(76); over.addView(e, el);
+            e.setGravity(Gravity.CENTER); FrameLayout.LayoutParams el = new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER); el.leftMargin = dp(40); el.rightMargin = dp(40); over.addView(e, el);
         }
 
         // bottom: the sheet, or a panel for what's being picked or edited
-        boolean busyPanel = editing() || mapView.pick != 0 || mapView.spot != null || mapView.box != null;
-        panel.setVisibility(busyPanel ? View.VISIBLE : View.GONE); sheet.setVisibility(busyPanel ? View.GONE : View.VISIBLE); bar.setVisibility(busyPanel ? View.GONE : View.VISIBLE);
+        boolean busyPanel = editing() || choosing || mapView.pick != 0 || mapView.spot != null || mapView.box != null;
+        panelBox.setVisibility(busyPanel ? View.VISIBLE : View.GONE); sheet.setVisibility(busyPanel ? View.GONE : View.VISIBLE);
         panel.removeAllViews();
-        if (editing()) editPanel(); else if (busyPanel) pickPanel();
+        if (editing()) editPanel(); else if (choosing) cleanPanel(-1); else if (busyPanel) pickPanel();
         fillSheet(hot);
         mapView.invalidate();
     }
@@ -687,27 +588,47 @@ public class MainActivity extends Activity {
         top.addView(add);
     }
 
-    /** Cleaning one place: a spot, a room, a zone drawn now or a saved one. */
+    /** Ready to clean the whole house, or one room of it. */
+    private void cleanPanel(int room) {
+        LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
+        top.addView(text(this, room < 0 ? "Toda la casa" : mapView.plan.name(room), 22, INK, SANS_MED), new LinearLayout.LayoutParams(0, -2, 1));
+        if (room >= 0) { TextView n = text(this, "Cambiar nombre", 14, SAGE, SANS_MED); n.setPadding(dp(10), dp(8), 0, dp(8)); n.setOnClickListener(v -> renameRoom(room)); top.addView(n); }
+        panel.addView(top);
+        int usual = room < 0 ? Say.usual(Home.history(this)) : -1; String bat = st == null ? "" : st.battery + " % de batería";
+        panel.addView(text(this, st == null ? "Todavía no hay conexión con la aspiradora" : usual > 0 ? "Unos " + usual + " min, con " + bat : room < 0 ? "Con " + bat : "Solo este cuarto, con " + bat, 14, MUTED, SANS), lp(-1, -2, 2));
+        if (st != null) { LinearLayout m = new LinearLayout(this); m.setOrientation(LinearLayout.VERTICAL); modes(m); panel.addView(m, lp(-1, -2, 16)); }
+        LinearLayout row = new LinearLayout(this);
+        TextView no = pill("Cancelar", false); no.setOnClickListener(v -> { stopPicking(); again(); }); row.addView(no, new LinearLayout.LayoutParams(0, dp(56), 2));
+        TextView ok = pill("Empezar a limpiar", true);
+        ok.setOnClickListener(v -> {
+            if (st == null) return;
+            stopPicking();
+            if (room < 0) { job = null; mainAction(); return; }
+            int edge = st.edge; job = null; st.state = 3; Watch.start(this);
+            send("limpiar el cuarto", r -> { Home.beforePart(this, r); r.startRooms(edge, new int[]{room}); });
+        });
+        LinearLayout.LayoutParams ol = new LinearLayout.LayoutParams(0, dp(56), 3); ol.leftMargin = dp(10); row.addView(ok, ol);
+        panel.addView(row, lp(-1, -2, 18));
+    }
+
+    /** Cleaning one place: a spot, a zone drawn now or a saved one. */
     private void pickPanel() {
+        if (mapView.pick == 0 && mapView.box == null && mapView.spot != null) {
+            int room = mapView.roomAt(mapView.spot[0], mapView.spot[1]); if (room >= 0) { cleanPanel(room); return; }
+        }
         String name; String hint; Runnable go = null; String goText = "Limpiar aquí";
-        org.json.JSONObject saved = mapView.boxObj; int room = -1;
+        org.json.JSONObject saved = mapView.boxObj;
         if (saved != null) {
-            name = saved.optString("name"); hint = mapView.sizeText() + (saved.optInt("times", 1) > 1 ? " · dos pasadas" : ""); goText = "Limpiar " + name;
+            name = saved.optString("name"); hint = mapView.sizeText() + (saved.optInt("times", 1) > 1 ? ", dos pasadas" : ""); goText = "Limpiar " + name;
             go = () -> { job = "zone"; send("limpiar " + name(saved), r -> Home.cleanZone(r, saved)); };
         } else if (mapView.box != null) {
             name = "Limpiar una zona"; hint = "Arrastra el cuadro y estira sus esquinas."; goText = "Limpiar esta zona";
             double[] z = mapView.box.clone(); int n = zoneTimes;
-            go = () -> { job = "zone"; send("limpiar la zona", r -> { Home.beforeStart(this, r); r.zone(z[0], z[1], z[2], z[3], n); }); };
+            go = () -> { job = "zone"; send("limpiar la zona", r -> { Home.beforePart(this, r); r.zone(z[0], z[1], z[2], z[3], n); }); };
         } else if (mapView.spot != null) {
-            double[] q = mapView.spot.clone(); room = mapView.roomAt(q[0], q[1]);
-            if (mapView.pick == 1 || room < 0) {
-                name = "Limpiar un punto"; hint = "Un cuadro de 1,5 m. Toca otro sitio para cambiarlo."; room = -1;
-                go = () -> { job = "spot"; send("limpiar el punto", r -> { Home.beforeStart(this, r); r.spot(q[0], q[1]); }); };
-            } else {
-                name = mapView.plan.name(room); hint = "Limpia el cuarto entero."; goText = "Limpiar " + name;
-                int id = room, edge = st == null ? 0 : st.edge; String rn = name;
-                go = () -> { job = null; send("limpiar " + rn, r -> { Home.beforeStart(this, r); r.startRooms(edge, new int[]{id}); }); };
-            }
+            double[] q = mapView.spot.clone();
+            name = "Limpiar un punto"; hint = "Un cuadro de 1,5 m. Toca otro sitio para cambiarlo.";
+            go = () -> { job = "spot"; send("limpiar el punto", r -> { Home.beforePart(this, r); r.spot(q[0], q[1]); }); };
         } else { name = "Limpiar un punto"; hint = "Toca en el mapa el sitio que quieres limpiar."; }
 
         panel.addView(text(this, name, 17, INK, SANS_MED)); panel.addView(text(this, hint, 13.5f, MUTED, SANS), lp(-1, -2, 2));
@@ -718,8 +639,6 @@ public class MainActivity extends Activity {
             TextView b = pill("Nombre y opciones", false); b.setOnClickListener(v -> editZone(saved, null)); LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(0, dp(46), 1); bl.leftMargin = dp(10); more.addView(b, bl);
         } else if (mapView.boxKind == MapView.CLEAN) {
             TextView a = pill("Guardar con nombre", false); a.setOnClickListener(v -> editZone(null, mapView.box.clone())); more.addView(a, new LinearLayout.LayoutParams(0, dp(46), 1));
-        } else if (room >= 0) {
-            int id = room; TextView a = pill("Cambiar nombre", false); a.setOnClickListener(v -> renameRoom(id)); more.addView(a, new LinearLayout.LayoutParams(0, dp(46), 1));
         }
         if (more.getChildCount() > 0) panel.addView(more, lp(-1, -2, 12));
         LinearLayout row = new LinearLayout(this);
@@ -750,16 +669,44 @@ public class MainActivity extends Activity {
         l.addView(text(this, "›", 22, MUTED, SANS)); l.setOnClickListener(v -> act.run()); return l;
     }
 
-    /** Always in sight: state and start. Pulled up: how it cleans, and everything about the map. */
+    /** Always in sight: start or pause. Pulled up: zones, care, the map and the history. */
     private void fillSheet(List<double[]> hot) {
-        sheet.head.removeAllViews(); sheet.head.addView(actionCards());
+        sheet.head.removeAllViews();
+        boolean on = st != null && st.cleaning(), paused = st != null && st.paused();
+        LinearLayout acts = new LinearLayout(this); acts.setGravity(Gravity.CENTER_VERTICAL);
+        TextView main = pill(on ? "Pausar" : paused ? "Seguir" : "Limpiar", true); main.setTextSize(17);
+        main.setOnClickListener(v -> { if (on || paused) { mainAction(); return; } stopPicking(); choosing = true; sheet.close(); again(); });
+        acts.addView(main, new LinearLayout.LayoutParams(0, dp(58), 1));
+        if (st != null && !st.docked() && !st.returning()) {
+            View home = iconRound(R.drawable.i_home, "Base"); home.setOnClickListener(v -> { st.state = 4; send("volver a la base", Robot::home); });
+            LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(dp(58), dp(58)); l.leftMargin = dp(10); acts.addView(home, l);
+        }
+        if (on || paused) {
+            View stop = iconRound(R.drawable.i_stop, "Parar");
+            stop.setOnClickListener(v -> {
+                int edge = st.edge; String j = job; job = null; st.state = 1;
+                send("parar", r -> { if ("zone".equals(j)) r.stopZone(); else if ("spot".equals(j)) r.stopSpot(); else r.stop(edge); });
+            });
+            LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(dp(58), dp(58)); l.leftMargin = dp(10); acts.addView(stop, l);
+        }
+        sheet.head.addView(acts);
         LinearLayout b = sheet.body; b.removeAllViews();
-        if (st != null) b.addView(modesCard(), lp(-1, -2, 2));
-
         org.json.JSONArray zs = Home.zones(this); int nw = Home.walls(this).length();
+        if (st != null) for (int i = 0; i < zs.length(); i++) if (zs.optJSONObject(i).optBoolean("meal")) {
+            org.json.JSONObject z = zs.optJSONObject(i);
+            TextView meal = text(this, "Después de comer: " + z.optString("name"), 15.5f, SAGE, SANS_MED); meal.setGravity(Gravity.CENTER); meal.setBackground(round(SAGE_SOFT, 26));
+            meal.setOnClickListener(v -> { job = "zone"; st.state = 3; Watch.start(this); sheet.close(); send("limpiar " + z.optString("name"), r -> Home.cleanZone(r, z)); });
+            b.addView(meal, lp(-1, dp(54), 2));
+        }
+        if (on || paused) { LinearLayout how = card(this); modes(how); b.addView(how, lp(-1, -2, 12)); } // still or docked, the «Limpiar» panel has them
+        LinearLayout g = card(this); b.addView(g, lp(-1, -2, 12));
+        List<String> needs = needs();
+        g.addView(menuRow(R.drawable.i_timer, "Cuidado y ajustes", needs.isEmpty() ? "Todo en orden" : needs.get(0), () -> go(CARE)));
+        g.addView(menuRow(R.drawable.i_sound, "Hacerla sonar", "Para encontrarla si se perdió", () -> send("buscarla", Robot::find)));
+
         LinearLayout m = card(this); b.addView(m, lp(-1, -2, 14));
         m.addView(eyebrow(this, "Mapa"));
-        m.addView(menuRow(R.drawable.i_edit, "Paredes y zonas", nw + (nw == 1 ? " límite" : " límites") + " · " + zs.length() + (zs.length() == 1 ? " zona con nombre" : " zonas con nombre"), () -> { sheet.close(); startEdit(null); }), lp(-1, -2, 6));
+        m.addView(menuRow(R.drawable.i_edit, "Paredes y zonas", nw + (nw == 1 ? " límite" : " límites") + " y " + zs.length() + (zs.length() == 1 ? " zona con nombre" : " zonas con nombre"), () -> { sheet.close(); startEdit(null); }), lp(-1, -2, 6));
         m.addView(menuRow(R.drawable.i_fire, mapView.heat ? "Ocultar el mapa de calor" : "Por dónde pasa más", "Descubre los rincones que se le olvidan", () -> { mapView.heat = !mapView.heat; sheet.close(); again(); }));
         if (Cloud.of(this).ready()) m.addView(menuRow(R.drawable.i_cloud, "Actualizar el plano", "Baja de Xiaomi el de la última limpieza", () -> { sheet.close(); fetchPlan(); again(); }));
         if (!trail.cells.isEmpty()) m.addView(menuRow(R.drawable.i_stop, "Borrar el dibujo", "Empieza de nuevo el recorrido de esta app", () ->
@@ -800,12 +747,12 @@ public class MainActivity extends Activity {
             long weekAgo = System.currentTimeMillis() - 7L * 86400000; int wArea = 0, wMin = 0, wN = 0;
             for (int i = 0; i < hist.length(); i++) { org.json.JSONObject r = hist.optJSONObject(i); if (r.optLong("t") > weekAgo) { wArea += r.optInt("area"); wMin += r.optInt("min"); wN++; } }
             hc.addView(text(this, "Esta semana: " + wN + (wN == 1 ? " limpieza, " : " limpiezas, ") + wArea + " m² en " + (wMin / 60 > 0 ? wMin / 60 + " h " : "") + wMin % 60 + " min", 15, INK, SANS_MED), lp(-1, -2, 8));
-            java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("EEE d MMM · HH:mm", new java.util.Locale("es"));
+            java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("EEE d MMM, HH:mm", new java.util.Locale("es"));
             for (int i = hist.length() - 1; i >= Math.max(0, hist.length() - 12); i--) {
                 org.json.JSONObject r = hist.optJSONObject(i); final int idx = i;
                 LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(0, dp(10), 0, dp(10));
                 row.addView(text(this, f.format(new java.util.Date(r.optLong("t"))), 14, i == histShown ? SAGE : INK, SANS), new LinearLayout.LayoutParams(0, -2, 1));
-                row.addView(text(this, r.optInt("area") + " m² · " + r.optInt("min") + " min", 14, MUTED, SANS));
+                row.addView(text(this, r.optInt("area") + " m² en " + r.optInt("min") + " min", 14, MUTED, SANS));
                 row.setOnClickListener(v -> {
                     List<double[]> pts = new java.util.ArrayList<>(); org.json.JSONArray p = r.optJSONArray("path");
                     for (int k = 0; p != null && k + 1 < p.length(); k += 2) pts.add(new double[]{p.optInt(k) / 100.0, p.optInt(k + 1) / 100.0, 0});
@@ -825,8 +772,8 @@ public class MainActivity extends Activity {
     }
     private void pushWalls(org.json.JSONArray w) {
         io.execute(() -> {
-            try { Home.sendWalls(this, robot, w); h.post(() -> { lastSig = ""; render(); }); }
-            catch (Exception e) { h.post(() -> { Toast.makeText(this, "La aspiradora no aceptó los límites", Toast.LENGTH_SHORT).show(); lastSig = ""; render(); }); }
+            try { Home.sendWalls(this, robot, w); h.post(() -> { again(); }); }
+            catch (Exception e) { h.post(() -> { Toast.makeText(this, "La aspiradora no aceptó los límites", Toast.LENGTH_SHORT).show(); again(); }); }
         });
     }
 
@@ -847,7 +794,7 @@ public class MainActivity extends Activity {
             opts.addView(segmented(this, new String[]{"Igual", "Silencio", "Normal", "Media", "Turbo"}, suc[0] + 1, i -> { suc[0] = i - 1; paint[0].run(); }), lp(-1, -2, 6));
             opts.addView(eyebrow(this, "Pasadas"), lp(-1, -2, 14));
             opts.addView(segmented(this, new String[]{"Una", "Dos"}, times[0] - 1, i -> { times[0] = i + 1; paint[0].run(); }), lp(-1, -2, 6));
-            opts.addView(row("Botón «Después de comer»", "Un botón grande en Hoy y en el icono para esta zona", meal[0], () -> { meal[0] = !meal[0]; paint[0].run(); }), lp(-1, -2, 10));
+            opts.addView(row("Botón «Después de comer»", "Un botón propio en el panel de abajo y en el icono de la app", meal[0], () -> { meal[0] = !meal[0]; paint[0].run(); }), lp(-1, -2, 10));
         };
         paint[0].run();
         android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this).setTitle(z == null ? "Guardar zona" : "Editar zona").setView(f)
@@ -891,8 +838,6 @@ public class MainActivity extends Activity {
     }
 
     private void cleaning() {
-        page.addView(text(this, "Limpieza", 32, INK, SERIF), lp(-1, -2, offline ? 14 : 0));
-        page.addView(text(this, "Se guarda en la aspiradora y vale para la próxima vez.", 14, MUTED, SANS), lp(-1, -2, 4));
         if (st == null) return;
 
         LinearLayout c = card(this); page.addView(c, lp(-1, -2, 20));
@@ -926,16 +871,46 @@ public class MainActivity extends Activity {
         d.addView(pad(), lp(-1, -2, 12));
     }
 
+    /** What asks for a hand today. */
+    private List<String> needs() { return Say.needs(prefs.getInt("binArea", 0) * 100 / Home.BIN_M2, prefs.getInt("tankMin", 0) * 100 / Home.TANK_MIN, parts); }
+
+    /** First what needs doing, then how each thing is, then the settings. */
     private void care() {
-        page.addView(text(this, "Cuidado", 32, INK, SERIF), lp(-1, -2, offline ? 14 : 0));
-        page.addView(text(this, "Batería, piezas y cuándo puede hacer ruido.", 14, MUTED, SANS), lp(-1, -2, 4));
-        page.addView(battery(), lp(-1, -2, 20));
-        page.addView(boxes(), lp(-1, -2, 14));
-        page.addView(habits(), lp(-1, -2, 14));
-        page.addView(stats(), lp(-1, -2, 14));
+        List<String> needs = needs();
+        LinearLayout top = card(this); page.addView(top, lp(-1, -2, 16));
+        if (needs.isEmpty()) { top.addView(text(this, "Todo en orden", 20, SAGE, SANS_MED)); top.addView(text(this, "Nada que hacer hoy", 14, MUTED, SANS), lp(-1, -2, 2)); }
+        else for (int i = 0; i < needs.size(); i++) top.addView(text(this, needs.get(i), i == 0 ? 20 : 16, CLAY, SANS_MED), lp(-1, -2, i == 0 ? 0 : 6));
+
+        int bin = Math.min(100, prefs.getInt("binArea", 0) * 100 / Home.BIN_M2), tank = Math.min(100, prefs.getInt("tankMin", 0) * 100 / Home.TANK_MIN);
+        org.json.JSONArray runs = Check.read(this).optJSONArray("runs"), hist = Home.history(this); int health = Tracker.health(runs);
+        org.json.JSONObject last = hist.length() == 0 ? null : hist.optJSONObject(hist.length() - 1);
         LinearLayout c = card(this); page.addView(c, lp(-1, -2, 14));
-        c.addView(eyebrow(this, "Piezas"));
-        if (parts == null) c.addView(text(this, "Leyendo…", 14, MUTED, SANS), lp(-1, -2, 10));
+        c.addView(careRow(R.drawable.i_stop, "Depósito", bin == 0 ? "Vacío" : bin + " % lleno", bin >= 90, BOXES));
+        c.addView(careRow(R.drawable.i_drop2, "Agua", tank == 0 ? "Sin usar" : tank + " % usada", tank >= 90, BOXES));
+        c.addView(careRow(R.drawable.i_mop, "Piezas", parts == null ? "Sin datos" : Say.worn(parts) >= 0 ? "Cambiar una" : "Bien", parts != null && Say.worn(parts) >= 0, PARTS));
+        c.addView(careRow(R.drawable.i_battery, "Batería", health >= 0 ? "Salud " + health + " %" : "Midiendo, " + Math.min(6, runs == null ? 0 : runs.length()) + " de 6", health >= 0 && health < 75, BATTERY));
+        c.addView(careRow(R.drawable.i_area, "Última limpieza", last == null ? "Ninguna" : last.optInt("area") + " m², " + Say.ago(System.currentTimeMillis() - last.optLong("t")), false, STATS));
+
+        page.addView(eyebrow(this, "Ajustes"), lp(-1, -2, 22));
+        LinearLayout s = card(this); page.addView(s, lp(-1, -2, 8));
+        int on = 0; org.json.JSONArray sch = Sched.all(this); for (int i = 0; i < sch.length(); i++) if (sch.optJSONObject(i).optBoolean("on", true)) on++;
+        s.addView(careRow(R.drawable.i_vacmop, "Limpieza y sonido", "", false, CLEANING));
+        s.addView(careRow(R.drawable.i_timer, "Programaciones", on == 0 ? "Ninguna" : on + (on == 1 ? " activa" : " activas"), false, SCHEDULES));
+        s.addView(careRow(R.drawable.i_moon, "Hábitos y silencio", "", false, HABITS));
+        s.addView(careRow(R.drawable.i_cloud, "Conexión y copia", "", false, LINK));
+    }
+    private View careRow(int icon, String name, String value, boolean warn, int to) {
+        LinearLayout l = new LinearLayout(this); l.setGravity(Gravity.CENTER_VERTICAL); l.setMinimumHeight(dp(52));
+        l.addView(ic(icon, warn ? CLAY : SAGE, 20));
+        TextView n = text(this, name, 16, INK, SANS_MED); n.setPadding(dp(14), 0, dp(8), 0); l.addView(n);
+        TextView v = text(this, value, 14.5f, warn ? CLAY : MUTED, SANS); v.setGravity(Gravity.END); l.addView(v, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView go = text(this, "›", 22, MUTED, SANS); go.setPadding(dp(10), 0, 0, dp(3)); l.addView(go);
+        l.setOnClickListener(x -> go(to)); return l;
+    }
+
+    private View pieces() {
+        LinearLayout c = card(this);
+        if (parts == null) c.addView(text(this, offline ? "Se verán cuando la aspiradora conteste." : "Leyendo…", 14, MUTED, SANS));
         else for (int i = 0; i < 4; i++) {
             int left = Math.max(0, Robot.LIFE[i] - parts[i]), pct = Math.round(100f * left / Robot.LIFE[i]);
             LinearLayout r = new LinearLayout(this); r.setGravity(Gravity.CENTER_VERTICAL);
@@ -948,11 +923,14 @@ public class MainActivity extends Activity {
                 .setNegativeButton("No", null).show());
             r.addView(reset);
             c.addView(r, lp(-1, -2, 14));
-            c.addView(bar(pct), lp(-1, dp(8), 8));
+            c.addView(bar(pct, pct < 10), lp(-1, dp(8), 8));
         }
+        return c;
+    }
 
-        LinearLayout d = card(this); page.addView(d, lp(-1, -2, 14));
-        if (dnd == null) { d.addView(eyebrow(this, "No molestar")); d.addView(text(this, "Leyendo…", 14, MUTED, SANS), lp(-1, -2, 10)); }
+    private View quiet() {
+        LinearLayout d = card(this);
+        if (dnd == null) { d.addView(eyebrow(this, "No molestar")); d.addView(text(this, offline ? "Se verá cuando la aspiradora conteste." : "Leyendo…", 14, MUTED, SANS), lp(-1, -2, 10)); }
         else {
             d.addView(row("No molestar", "Sin voz ni seguir limpiando tras cargar en esas horas", dnd[0] == 1, () -> {
                 dnd[0] = dnd[0] == 1 ? 0 : 1; int[] x = dnd.clone(); send("cambiar no molestar", r -> r.setDnd(x)); }));
@@ -965,8 +943,10 @@ public class MainActivity extends Activity {
             }
         }
 
-        page.addView(schedules(), lp(-1, -2, 14));
+        return d;
+    }
 
+    private void link() {
         LinearLayout bk = card(this); page.addView(bk, lp(-1, -2, 14));
         bk.addView(eyebrow(this, "Copia de seguridad"));
         bk.addView(text(this, "Zonas, límites, programaciones, historial, batería, el dibujo del mapa y la clave de tu aspiradora, en un archivo. Guárdalo en un lugar privado.", 13.5f, MUTED, SANS), lp(-1, -2, 6));
@@ -982,7 +962,7 @@ public class MainActivity extends Activity {
 
         LinearLayout s = card(this); page.addView(s, lp(-1, -2, 14));
         s.addView(eyebrow(this, "Conexión"));
-        s.addView(text(this, "Wi-Fi: IP " + prefs.getString("ip", "?") + (offline ? "  ·  sin respuesta" : robot != null && robot.viaCloud() ? "  ·  no contesta, uso internet" : "  ·  conectada"), 14, INK, SANS), lp(-1, -2, 8));
+        s.addView(text(this, (offline ? "No contesta" : robot != null && robot.viaCloud() ? "No contesta por Wi-Fi, uso internet" : "Conectada") + ". Dirección " + prefs.getString("ip", "?"), 14, INK, SANS), lp(-1, -2, 8));
         Cloud cl = Cloud.of(this);
         s.addView(divider());
         s.addView(text(this, "Desde cualquier lugar", 16, INK, SANS_MED), lp(-1, -2, 4));
@@ -990,11 +970,11 @@ public class MainActivity extends Activity {
             : "Entra con tu cuenta de Xiaomi para manejarla desde la calle y para el aviso al salir de casa.", 13.5f, MUTED, SANS), lp(-1, -2, 2));
         if (cl.ready()) {
             s.addView(row("Preguntar al llegar a casa", "Si sigue limpiando cuando vuelves, te ofrece mandarla a la base", prefs.getBoolean("askOnArrive", true),
-                () -> { prefs.edit().putBoolean("askOnArrive", !prefs.getBoolean("askOnArrive", true)).apply(); lastSig = ""; render(); }), lp(-1, -2, 6));
+                () -> { prefs.edit().putBoolean("askOnArrive", !prefs.getBoolean("askOnArrive", true)).apply(); again(); }), lp(-1, -2, 6));
             s.addView(row("Preguntar al salir de casa", "Al irte, te ofrece ponerla a limpiar (se revisa cada 15 min)", prefs.getBoolean("askOnLeave", true),
-                () -> { prefs.edit().putBoolean("askOnLeave", !prefs.getBoolean("askOnLeave", true)).apply(); lastSig = ""; render(); }), lp(-1, -2, 6));
+                () -> { prefs.edit().putBoolean("askOnLeave", !prefs.getBoolean("askOnLeave", true)).apply(); again(); }), lp(-1, -2, 6));
             TextView out = text(this, "Cerrar sesión de Xiaomi", 13.5f, CLAY, SANS_MED); out.setPadding(0, dp(10), 0, dp(4));
-            out.setOnClickListener(v -> { cl.logout(); lastSig = ""; render(); });
+            out.setOnClickListener(v -> { cl.logout(); again(); });
             s.addView(out);
         } else {
             TextView in = pill("Entrar con Xiaomi", true);
@@ -1011,13 +991,12 @@ public class MainActivity extends Activity {
         org.json.JSONArray runs = t.optJSONArray("runs"), ch = t.optJSONArray("charges");
         int nr = runs == null ? 0 : runs.length(), nc = ch == null ? 0 : ch.length();
         LinearLayout c = card(this);
-        c.addView(eyebrow(this, "Batería"));
         LinearLayout big = new LinearLayout(this); big.setGravity(Gravity.BOTTOM);
-        big.addView(text(this, String.format(java.util.Locale.US, "%.1f", t.optDouble("cycles", 0)).replace('.', ','), 40, INK, SERIF));
+        big.addView(text(this, String.format(java.util.Locale.US, "%.1f", t.optDouble("cycles", 0)).replace('.', ','), 40, INK, SANS_MED));
         big.addView(text(this, "  ciclos de carga contados", 14, MUTED, SANS), new LinearLayout.LayoutParams(-2, -2));
         c.addView(big, lp(-1, -2, 6));
         int health = Tracker.health(runs);
-        String hText = health >= 0 ? "Salud estimada: " + health + " %" + (health < 75 ? "  ·  ya rinde bastante menos" : health < 90 ? "  ·  empieza a gastarse" : "  ·  como nueva")
+        String hText = health >= 0 ? "Salud estimada: " + health + " %" + (health < 75 ? ", ya rinde bastante menos" : health < 90 ? ", empieza a gastarse" : ", como nueva")
             : "Para estimar la salud necesito 6 limpiezas de al menos 3 m² (llevo " + nr + ").";
         c.addView(text(this, hText, 14.5f, health >= 0 && health < 75 ? CLAY : INK, SANS_MED), lp(-1, -2, 8));
         if (nr > 0) {
@@ -1057,21 +1036,20 @@ public class MainActivity extends Activity {
 
     private View boxes() {
         LinearLayout c = card(this);
-        c.addView(eyebrow(this, "Depósito y tanque"));
         int bin = prefs.getInt("binArea", 0), tank = prefs.getInt("tankMin", 0);
         int bp = Math.min(100, bin * 100 / Home.BIN_M2), tp = Math.min(100, tank * 100 / Home.TANK_MIN);
         LinearLayout r1 = new LinearLayout(this); r1.setGravity(Gravity.CENTER_VERTICAL);
         r1.addView(text(this, "Depósito de polvo", 15, INK, SANS_MED), new LinearLayout.LayoutParams(0, -2, 1));
-        r1.addView(text(this, "~" + bp + " % · " + bin + " m²", 14, bp >= 90 ? CLAY : MUTED, SANS));
-        c.addView(r1, lp(-1, -2, 10)); c.addView(bar(100 - bp), lp(-1, dp(8), 8));
+        r1.addView(text(this, bin == 0 ? "Vacío" : bp + " % lleno, " + bin + " m²", 14, bp >= 90 ? CLAY : MUTED, SANS));
+        c.addView(r1); if (bin > 0) c.addView(bar(bp, bp >= 90), lp(-1, dp(8), 8));
         LinearLayout r2 = new LinearLayout(this); r2.setGravity(Gravity.CENTER_VERTICAL);
-        r2.addView(text(this, "Agua usada", 15, INK, SANS_MED), new LinearLayout.LayoutParams(0, -2, 1));
-        r2.addView(text(this, "~" + tp + " % · " + tank + " min", 14, tp >= 90 ? CLAY : MUTED, SANS));
-        c.addView(r2, lp(-1, -2, 14)); c.addView(bar(100 - tp), lp(-1, dp(8), 8));
+        r2.addView(text(this, "Agua del tanque", 15, INK, SANS_MED), new LinearLayout.LayoutParams(0, -2, 1));
+        r2.addView(text(this, tank == 0 ? "Sin usar" : tp + " % usada, " + tank + " min", 14, tp >= 90 ? CLAY : MUTED, SANS));
+        c.addView(r2, lp(-1, -2, 14)); if (tank > 0) c.addView(bar(tp, tp >= 90), lp(-1, dp(8), 8));
         LinearLayout br = new LinearLayout(this);
-        TextView e1 = pill("Lo vacié", false); e1.setOnClickListener(v -> { prefs.edit().putInt("binArea", 0).putBoolean("binTold", false).apply(); lastSig = ""; render(); });
+        TextView e1 = pill("Lo vacié", false); e1.setOnClickListener(v -> { prefs.edit().putInt("binArea", 0).putBoolean("binTold", false).apply(); again(); });
         br.addView(e1, new LinearLayout.LayoutParams(0, dp(46), 1));
-        TextView e2 = pill("Lo llené", false); e2.setOnClickListener(v -> { prefs.edit().putInt("tankMin", 0).putBoolean("tankTold", false).apply(); lastSig = ""; render(); });
+        TextView e2 = pill("Lo llené", false); e2.setOnClickListener(v -> { prefs.edit().putInt("tankMin", 0).putBoolean("tankTold", false).apply(); again(); });
         LinearLayout.LayoutParams l2 = new LinearLayout.LayoutParams(0, dp(46), 1); l2.leftMargin = dp(10); br.addView(e2, l2);
         c.addView(br, lp(-1, -2, 14));
         c.addView(text(this, "Es una estimación por m² y minutos de trapeo. Sacar y volver a poner el depósito también lo pone a cero.", 12.5f, MUTED, SANS), lp(-1, -2, 8));
@@ -1084,19 +1062,19 @@ public class MainActivity extends Activity {
         int lim = prefs.getInt("lowLimit", 15);
         int[] opts = {0, 10, 15, 20, 25}; int sel = 2; for (int i = 0; i < opts.length; i++) if (opts[i] == lim) sel = i;
         c.addView(text(this, "Si limpiando baja de este nivel, vuelve a la base y te avisa.", 13.5f, MUTED, SANS), lp(-1, -2, 4));
-        c.addView(segmented(this, new String[]{"No", "10 %", "15 %", "20 %", "25 %"}, sel, i -> { prefs.edit().putInt("lowLimit", opts[i]).apply(); lastSig = ""; render(); }), lp(-1, -2, 10));
+        c.addView(segmented(this, new String[]{"No", "10 %", "15 %", "20 %", "25 %"}, sel, i -> { prefs.edit().putInt("lowLimit", opts[i]).apply(); again(); }), lp(-1, -2, 10));
         if (lim > 0) c.addView(row("Seguir cuando cargue", "Al llegar al 80 % retoma la limpieza", prefs.getBoolean("resumeAfter", true),
-            () -> { prefs.edit().putBoolean("resumeAfter", !prefs.getBoolean("resumeAfter", true)).apply(); lastSig = ""; render(); }), lp(-1, -2, 6));
+            () -> { prefs.edit().putBoolean("resumeAfter", !prefs.getBoolean("resumeAfter", true)).apply(); again(); }), lp(-1, -2, 6));
         c.addView(divider());
         c.addView(eyebrow(this, "Quieta fuera de la base"), lp(-1, -2, 6));
         int still = prefs.getInt("idleLimit", Home.IDLE_MIN);
         int[] mins = {0, 5, 10, 20, 30}; int at = 2; for (int i = 0; i < mins.length; i++) if (mins[i] == still) at = i;
         c.addView(text(this, "Si se queda parada o en pausa este tiempo, vuelve sola a cargar y te avisa.", 13.5f, MUTED, SANS), lp(-1, -2, 4));
-        c.addView(segmented(this, new String[]{"No", "5 min", "10 min", "20 min", "30 min"}, at, i -> { prefs.edit().putInt("idleLimit", mins[i]).apply(); lastSig = ""; render(); }), lp(-1, -2, 10));
+        c.addView(segmented(this, new String[]{"No", "5 min", "10 min", "20 min", "30 min"}, at, i -> { prefs.edit().putInt("idleLimit", mins[i]).apply(); again(); }), lp(-1, -2, 10));
         c.addView(divider());
         boolean night = prefs.getBoolean("night", false);
         c.addView(row("Modo noche", "Al empezar de noche: potencia Silencio y voz baja", night,
-            () -> { prefs.edit().putBoolean("night", !prefs.getBoolean("night", false)).apply(); lastSig = ""; render(); }), lp(-1, -2, 6));
+            () -> { prefs.edit().putBoolean("night", !prefs.getBoolean("night", false)).apply(); again(); }), lp(-1, -2, 6));
         if (night) {
             LinearLayout times = new LinearLayout(this);
             times.addView(hourChip("Desde", "nightFrom", 21), new LinearLayout.LayoutParams(0, dp(64), 1));
@@ -1110,8 +1088,8 @@ public class MainActivity extends Activity {
     private View hourChip(String label, String key, int def) {
         LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); l.setGravity(Gravity.CENTER); l.setBackground(round(BG, 18));
         l.addView(text(this, label, 12, MUTED, SANS));
-        l.addView(text(this, String.format(java.util.Locale.US, "%02d:00", prefs.getInt(key, def)), 20, INK, SERIF));
-        l.setOnClickListener(v -> new TimePickerDialog(this, (tp, hh, mm) -> { prefs.edit().putInt(key, hh).apply(); lastSig = ""; render(); }, prefs.getInt(key, def), 0, true).show());
+        l.addView(text(this, String.format(java.util.Locale.US, "%02d:00", prefs.getInt(key, def)), 20, INK, SANS_MED));
+        l.setOnClickListener(v -> new TimePickerDialog(this, (tp, hh, mm) -> { prefs.edit().putInt(key, hh).apply(); again(); }, prefs.getInt(key, def), 0, true).show());
         return l;
     }
 
@@ -1140,20 +1118,19 @@ public class MainActivity extends Activity {
     }
     private View statCell(String big, String small) {
         LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL);
-        l.addView(text(this, big, 24, INK, SERIF)); l.addView(text(this, small, 12.5f, MUTED, SANS)); return l;
+        l.addView(text(this, big, 24, INK, SANS_MED)); l.addView(text(this, small, 12.5f, MUTED, SANS)); return l;
     }
 
     private View schedules() {
         LinearLayout c = card(this);
-        c.addView(eyebrow(this, "Programaciones"));
-        c.addView(text(this, "Las lanza el teléfono, así que solo funcionan si estás en el Wi-Fi de la casa a esa hora.", 13.5f, MUTED, SANS), lp(-1, -2, 6));
+        c.addView(text(this, "Las lanza el teléfono, así que solo funcionan si estás en el Wi-Fi de la casa a esa hora.", 13.5f, MUTED, SANS));
         org.json.JSONArray a = Sched.all(this);
         for (int i = 0; i < a.length(); i++) {
             org.json.JSONObject o = a.optJSONObject(i); final int idx = i;
             org.json.JSONObject z = o.optLong("zone") == 0 ? null : Home.zone(this, o.optLong("zone"));
             String what = o.optLong("zone") == 0 ? "Toda la casa" : z == null ? "Zona borrada" : z.optString("name");
-            View r = row(String.format(java.util.Locale.US, "%02d:%02d  ·  %s", o.optInt("h"), o.optInt("m"), what), Sched.label(o) + "  ·  mantén pulsado para cambiar", o.optBoolean("on", true), () -> {
-                try { org.json.JSONArray all = Sched.all(this); all.getJSONObject(idx).put("on", !all.getJSONObject(idx).optBoolean("on", true)); Sched.save(this, all); lastSig = ""; render(); } catch (Exception ignored) { }
+            View r = row(String.format(java.util.Locale.US, "%02d:%02d, %s", o.optInt("h"), o.optInt("m"), what), Sched.label(o) + ". Mantén pulsado para cambiar", o.optBoolean("on", true), () -> {
+                try { org.json.JSONArray all = Sched.all(this); all.getJSONObject(idx).put("on", !all.getJSONObject(idx).optBoolean("on", true)); Sched.save(this, all); again(); } catch (Exception ignored) { }
             });
             r.setOnLongClickListener(v -> { editSched(idx); return true; });
             c.addView(r, lp(-1, -2, 8));
@@ -1175,13 +1152,13 @@ public class MainActivity extends Activity {
         Runnable[] paint = new Runnable[1];
         paint[0] = () -> {
             f.removeAllViews();
-            TextView time = text(this, String.format(java.util.Locale.US, "%02d:%02d", hm[0], hm[1]), 34, INK, SERIF); time.setGravity(Gravity.CENTER);
+            TextView time = text(this, String.format(java.util.Locale.US, "%02d:%02d", hm[0], hm[1]), 34, INK, SANS_MED); time.setGravity(Gravity.CENTER);
             time.setOnClickListener(v -> new TimePickerDialog(this, (tp, hh, mm) -> { hm[0] = hh; hm[1] = mm; paint[0].run(); }, hm[0], hm[1], true).show());
             f.addView(time);
             LinearLayout dr = new LinearLayout(this);
             for (int i = 0; i < 7; i++) {
                 final int bit = 1 << i; boolean on = (days[0] & bit) != 0;
-                TextView d = text(this, Sched.DAYS[i], 14, on ? SURFACE : INK, SANS_MED); d.setGravity(Gravity.CENTER);
+                TextView d = text(this, Sched.DAYS[i], 14, on ? ON : INK, SANS_MED); d.setGravity(Gravity.CENTER);
                 d.setBackground(on ? round(SAGE, 18) : outline(SURFACE, LINE, 18));
                 d.setOnClickListener(v -> { days[0] ^= bit; paint[0].run(); });
                 LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, dp(38), 1); l.setMargins(dp(2), 0, dp(2), 0); dr.addView(d, l);
@@ -1203,19 +1180,19 @@ public class MainActivity extends Activity {
                     org.json.JSONObject n = new org.json.JSONObject().put("id", o == null ? System.currentTimeMillis() : o.optLong("id")).put("days", days[0])
                         .put("h", hm[0]).put("m", hm[1]).put("zone", zone[0]).put("suction", suc[0]).put("on", true);
                     if (idx >= 0) all.put(idx, n); else all.put(n);
-                    Sched.save(this, all); lastSig = ""; render();
+                    Sched.save(this, all); again();
                     android.app.AlarmManager am = getSystemService(android.app.AlarmManager.class);
                     if (android.os.Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms())
                         Toast.makeText(this, "Puede empezar unos minutos tarde: Android no dio permiso de alarmas exactas", Toast.LENGTH_LONG).show();
                 } catch (Exception ignored) { }
             }).setNegativeButton("Cancelar", null);
-        if (o != null) b.setNeutralButton("Borrar", (d, w) -> { all.remove(idx); Sched.save(this, all); lastSig = ""; render(); });
+        if (o != null) b.setNeutralButton("Borrar", (d, w) -> { all.remove(idx); Sched.save(this, all); again(); });
         b.show();
     }
 
     @Override protected void onActivityResult(int rq, int res, android.content.Intent data) {
         super.onActivityResult(rq, res, data);
-        if (rq == 50) { if (res == RESULT_OK) { start(); h.removeCallbacks(poll); h.post(poll); } else { lastSig = ""; render(); } return; }
+        if (rq == 50) { if (res == RESULT_OK) { start(); h.removeCallbacks(poll); h.post(poll); } else { again(); } return; }
         if (res != RESULT_OK || data == null || data.getData() == null) return;
         android.net.Uri u = data.getData();
         io.execute(() -> {
@@ -1241,7 +1218,7 @@ public class MainActivity extends Activity {
         LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); l.setGravity(Gravity.CENTER);
         l.setBackground(round(BG, 18));
         l.addView(text(this, label, 12, MUTED, SANS));
-        l.addView(text(this, String.format("%02d:%02d", dnd[idx], dnd[idx + 1]), 20, INK, SERIF));
+        l.addView(text(this, String.format("%02d:%02d", dnd[idx], dnd[idx + 1]), 20, INK, SANS_MED));
         l.setOnClickListener(v -> new TimePickerDialog(this, (tp, hh, mm) -> {
             dnd[idx] = hh; dnd[idx + 1] = mm; int[] x = dnd.clone(); send("cambiar la hora", r -> r.setDnd(x));
         }, dnd[idx], dnd[idx + 1], true).show());
@@ -1296,9 +1273,9 @@ public class MainActivity extends Activity {
 
     private View divider() { View v = new View(this); v.setBackgroundColor(LINE); v.setLayoutParams(lp(-1, dp(1), 10)); return v; }
 
-    private View bar(int pct) {
+    private View bar(int pct, boolean warn) {
         FrameLayout f = new FrameLayout(this); f.setBackground(round(BG, 4));
-        View fill = new View(this); fill.setBackground(round(pct < 10 ? CLAY : SAGE, 4));
+        View fill = new View(this); fill.setBackground(round(warn ? CLAY : SAGE, 4));
         f.addView(fill, new FrameLayout.LayoutParams(0, -1));
         f.post(() -> { ViewGroup.LayoutParams l = fill.getLayoutParams(); l.width = f.getWidth() * Math.max(2, pct) / 100; fill.setLayoutParams(l); });
         return f;
@@ -1314,16 +1291,6 @@ public class MainActivity extends Activity {
         l.addView(ic(res, INK, 22)); TextView t = text(this, label, 11.5f, INK, SANS_MED); t.setGravity(Gravity.CENTER); l.addView(t);
         l.setContentDescription(label); return l;
     }
-    private TextView roundBtn(String icon, String label) { Context c = this;
-        TextView t = text(c, icon + "\n" + label, 12, INK, SANS_MED); t.setGravity(Gravity.CENTER);
-        t.setBackground(outline(SURFACE, LINE, 31)); t.setLineSpacing(0, 0.9f);
-        return t;
-    }
-
     private static String volText(int v) { return v == 0 ? "Muda" : "Nivel " + v; }
     private static int clamp(int v, int a, int b) { return Math.max(a, Math.min(b, v)); }
-    private static String greeting() {
-        int hr = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
-        return hr < 12 ? "Buenos días" : hr < 19 ? "Buenas tardes" : "Buenas noches";
-    }
 }

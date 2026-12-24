@@ -99,7 +99,23 @@ public class Plan {
         if (px < 0 || py < 0 || px >= width || py >= height) return -1;
         int v = pixels[py * width + px] & 0xff; return room(v) ? roomId(v) : -1;
     }
-    public String name(int id) { String n = names.get(id); return n != null && !n.isEmpty() ? n : "Cuarto " + (id - 9); }
+    public String name(int id) {
+        String n = names.get(id);
+        if (n == null || n.isEmpty()) return "Cuarto " + (id - 9);
+        return n.matches("(?i)room\\s*\\d+") ? "Cuarto " + n.replaceAll("\\D", "") : n; // Xiaomi's own default names
+    }
+    /** The pixel of a room closest to its middle (the middle of an L is outside). Null if there's no such room. */
+    int[] center(int id) {
+        long sx = 0, sy = 0, n = 0;
+        for (int i = 0; pixels != null && i < pixels.length; i++) { int v = pixels[i] & 0xff; if (room(v) && roomId(v) == id) { sx += i % width; sy += i / width; n++; } }
+        if (n == 0) return null;
+        double cx = sx / (double) n, cy = sy / (double) n, best = 1e18; int[] out = null;
+        for (int i = 0; i < pixels.length; i++) {
+            int v = pixels[i] & 0xff; if (!room(v) || roomId(v) != id) continue;
+            double q = Math.pow(i % width - cx, 2) + Math.pow(i / width - cy, 2); if (q < best) { best = q; out = new int[]{i % width, i / width}; }
+        }
+        return out;
+    }
 
     // ───────────── download & cache ─────────────
 

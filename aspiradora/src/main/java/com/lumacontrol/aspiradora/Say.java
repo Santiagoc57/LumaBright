@@ -1,0 +1,36 @@
+package com.lumacontrol.aspiradora;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/** Short texts and guesses for the main screen. */
+final class Say {
+    /** Usual minutes of a whole cleaning: the middle one among the big ones. -1 when there's nothing to go by. */
+    static int usual(JSONArray runs) {
+        int max = 0; for (int i = 0; i < runs.length(); i++) max = Math.max(max, runs.optJSONObject(i).optInt("area"));
+        java.util.List<Integer> m = new java.util.ArrayList<>();
+        for (int i = 0; i < runs.length(); i++) { JSONObject r = runs.optJSONObject(i); if (r.optInt("area") >= max * 0.6 && r.optInt("min") >= 3) m.add(r.optInt("min")); }
+        if (m.isEmpty()) return -1;
+        java.util.Collections.sort(m); return m.get(m.size() / 2);
+    }
+    /** The first part with less than a tenth of its life left; -1 if none. */
+    static int worn(int[] parts) {
+        for (int i = 0; parts != null && i < parts.length && i < Robot.LIFE.length; i++) if (parts[i] > Robot.LIFE[i] * 0.9) return i;
+        return -1;
+    }
+    /** What the person should do today, most pressing first. Empty when there's nothing. */
+    static java.util.List<String> needs(int binPct, int tankPct, int[] parts) {
+        java.util.List<String> l = new java.util.ArrayList<>();
+        if (binPct >= 90) l.add("Vacía el depósito");
+        if (tankPct >= 90) l.add("Rellena el tanque de agua");
+        for (int i = 0; parts != null && i < parts.length && i < Robot.LIFE.length; i++) if (parts[i] > Robot.LIFE[i] * 0.9) l.add("Cambia: " + Robot.PARTS[i].toLowerCase());
+        return l;
+    }
+    static String ago(long ms) {
+        long min = ms / 60000;
+        if (min < 1) return "ahora mismo";
+        if (min < 60) return "hace " + min + " min";
+        if (min < 24 * 60) return "hace " + min / 60 + " h";
+        long d = min / (24 * 60); return "hace " + d + (d == 1 ? " día" : " días");
+    }
+}

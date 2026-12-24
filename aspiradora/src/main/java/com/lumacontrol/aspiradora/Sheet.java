@@ -25,14 +25,14 @@ public class Sheet extends LinearLayout {
     private float downX, downY, startFrac, lastY, speed; private long lastT;
     private boolean dragging; private ValueAnimator anim;
 
-    /** @param below room kept under the head when closed (the tab bar floats there). */
+    /** @param below room kept under the head when closed. */
     public Sheet(Context c, int below) {
         super(c); this.below = below; slop = ViewConfiguration.get(c).getScaledTouchSlop();
         setOrientation(VERTICAL); setElevation(dp(6));
         android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
-        float r = dp(26); g.setColor(BG); g.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0}); setBackground(g);
+        float r = dp(26); g.setColor(PANEL); g.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0}); setBackground(g);
         LinearLayout grip = new LinearLayout(c); grip.setGravity(Gravity.CENTER); grip.setContentDescription("Abrir o cerrar el panel");
-        View line = new View(c); line.setBackground(round(0xffc9c3b7, 3)); grip.addView(line, new LayoutParams(dp(44), dp(5)));
+        View line = new View(c); line.setBackground(round(LINE, 3)); grip.addView(line, new LayoutParams(dp(44), dp(5)));
         addView(grip, new LayoutParams(-1, dp(26)));
         head = new LinearLayout(c); head.setOrientation(VERTICAL); head.setPadding(dp(14), 0, dp(14), dp(12)); addView(head, new LayoutParams(-1, -2));
         body = new LinearLayout(c); body.setOrientation(VERTICAL); body.setPadding(dp(14), 0, dp(14), below + dp(8));

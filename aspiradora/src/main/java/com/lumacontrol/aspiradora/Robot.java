@@ -14,6 +14,22 @@ public class Robot {
         public boolean returning() { return state == 4; }
         public boolean docked() { return state == 5; }
         public boolean mopAttached() { return mopType != 0; }
+        /** The last known state, to show something while there's no connection. */
+        String save() { return new JSONArray(java.util.Arrays.asList(battery, state, error, suction, water, mopMode, area, minutes, edge, box, mopType, volume, light, repeat, route, charge)).toString(); }
+        static Status read(String t) {
+            try {
+                JSONArray a = new JSONArray(t); if (a.length() < PROPS.length) return null;
+                return of(a);
+            } catch (Exception e) { return null; }
+        }
+        static Status of(JSONArray a) {
+            Status s = new Status(); int[] v = new int[PROPS.length];
+            for (int i = 0; i < PROPS.length && i < a.length(); i++) v[i] = a.optInt(i, 0);
+            s.battery = v[0]; s.state = v[1]; s.error = v[2]; s.suction = v[3]; s.water = v[4]; s.mopMode = v[5];
+            s.area = v[6]; s.minutes = v[7]; s.edge = v[8]; s.box = v[9]; s.mopType = v[10]; s.volume = v[11];
+            s.light = v[12]; s.repeat = v[13]; s.route = v[14]; s.charge = v[15];
+            return s;
+        }
     }
 
     /** Something that can send one command: the Wi-Fi (Miio), the Xiaomi cloud (Cloud), or both (Auto). */
@@ -44,13 +60,7 @@ public class Robot {
 
     public Status status() throws Exception {
         Object r = m.call("get_prop", new JSONArray(PROPS));
-        JSONArray a = (JSONArray) r; Status s = new Status();
-        int[] v = new int[PROPS.length];
-        for (int i = 0; i < PROPS.length && i < a.length(); i++) v[i] = a.optInt(i, 0);
-        s.battery = v[0]; s.state = v[1]; s.error = v[2]; s.suction = v[3]; s.water = v[4]; s.mopMode = v[5];
-        s.area = v[6]; s.minutes = v[7]; s.edge = v[8]; s.box = v[9]; s.mopType = v[10]; s.volume = v[11];
-        s.light = v[12]; s.repeat = v[13]; s.route = v[14]; s.charge = v[15];
-        return s;
+        return Status.of((JSONArray) r);
     }
 
     public void start(int edge) throws Exception { m.call("set_mode_withroom", new JSONArray().put(edge).put(1).put(0)); }

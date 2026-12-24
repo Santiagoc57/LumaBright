@@ -1,4 +1,5 @@
 <resources>
-    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar"><item name="android:windowBackground">#F4F0E8</item><item name="android:colorAccent">#3E6B5B</item><item name="android:statusBarColor">#F4F0E8</item><item name="android:navigationBarColor">#F4F0E8</item></style>
+    <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar"><item name="android:windowBackground">#0B1216</item><item name="android:colorAccent">#7CF2C8</item><item name="android:statusBarColor">#0B1216</item><item name="android:navigationBarColor">#0B1216</item><item name="android:alertDialogTheme">@style/Dialog</item><item name="android:timePickerDialogTheme">@style/Dialog</item></style>
+    <style name="Dialog" parent="android:style/Theme.Material.Dialog.Alert"><item name="android:colorAccent">#7CF2C8</item><item name="android:colorBackground">#16232A</item><item name="android:colorBackgroundFloating">#16232A</item><item name="android:textColorPrimary">#EAFFF7</item></style>
     <style name="Invisible" parent="android:style/Theme.Translucent.NoTitleBar"><item name="android:windowAnimationStyle">@null</item><item name="android:windowNoDisplay">true</item></style>
 </resources>

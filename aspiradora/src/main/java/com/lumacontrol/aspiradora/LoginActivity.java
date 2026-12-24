@@ -30,7 +30,7 @@ public class LoginActivity extends Activity {
         Ui.dens = getResources().getDisplayMetrics().density;
         getWindow().setStatusBarColor(BG);
         LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setBackgroundColor(BG);
-        TextView t = text(this, "Entra con tu cuenta de Xiaomi", 22, INK, SERIF); t.setPadding(dp(20), dp(20), dp(20), 0);
+        TextView t = text(this, "Entra con tu cuenta de Xiaomi", 22, INK, SANS_MED); t.setPadding(dp(20), dp(20), dp(20), 0);
         col.addView(t);
         status = text(this, "Es la página de Xiaomi: la clave va directo a ellos. La app solo guarda la sesión para hablar con la aspiradora fuera de casa.", 13, MUTED, SANS);
         status.setPadding(dp(20), dp(6), dp(20), dp(12));

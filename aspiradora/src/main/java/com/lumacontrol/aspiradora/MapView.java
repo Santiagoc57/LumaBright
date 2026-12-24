@@ -6,8 +6,9 @@ import android.view.MotionEvent;
 import android.view.View;
 
 /**
- * Draws the Trail: visited cells as a soft sage floor, today's path in ink, the dock and the robot.
- * One finger moves the map, two zoom. A selected wall or zone (the «box») is dragged whole or by its handles.
+ * The house: the real floor plan (or the cells the robot has visited), what this cleaning has covered lit up, the dock
+ * and the robot. It stands up in 3D, where one finger turns it, or lies flat as a normal map, where one finger moves it.
+ * Two fingers zoom. A selected wall or zone (the «box») is dragged whole or by its handles, always on the flat map.
  */
 public class MapView extends View {
     public interface Listener {
@@ -25,37 +26,43 @@ public class MapView extends View {
     public double[] box; public int boxKind; public org.json.JSONObject boxObj;
     /** A finger is on the map: don't rebuild the screen now. */
     public boolean touching;
-    static final int FLOOR = 0xffc6d6f6, WALLC = 0xff565b63, GRID_BG = 0xffe7eaef, DOT = 0xffc9ced7;
+    static final int FLOOR = 0xff1a2931, WALL_TOP = 0xffa9c6c8, WALL_LOW = 0xff20343c, WALL_HIGH = 0xff34525c, DOT = 0xff1c2a31;
     private org.json.JSONArray zones, walls;
     private java.util.List<double[]> other; // a past cleaning to show instead of today's path
     public void overlays(org.json.JSONArray zones, org.json.JSONArray walls) { this.zones = zones; this.walls = walls; invalidate(); }
     public void showPath(java.util.List<double[]> p) { other = p; invalidate(); }
 
     // ── real floor plan from the cloud, heat map, stuck spots ──
-    public Plan plan; private Bitmap planBmp; public double offX, offY; // plan frame = our frame + off
+    public Plan plan; private Bitmap planBmp, wallBmp; private final java.util.Map<Integer, int[]> centers = new java.util.HashMap<>(); public double offX, offY; // plan frame = our frame + off
     private int pMinX, pMinY, pMaxX, pMaxY; public int selRoom = -1;
     public boolean heat; private java.util.List<double[]> stuck = new java.util.ArrayList<>();
     public void stuck(java.util.List<double[]> pts) { stuck = pts; invalidate(); }
-    static final int[] ROOM_COLORS = {0xffe3ece6, 0xfff3e6d8, 0xffe6e3f0, 0xffe0ecf0, 0xfff0e2e6, 0xffeef0dc, 0xffe8e0d4, 0xffdde9e1};
+    static final int[] ROOM_COLORS = {0xff1a2931, 0xff20304a, 0xff2a2b42, 0xff1d3a3f, 0xff33303a, 0xff263a2f, 0xff2c3338, 0xff1f3244};
     public void plan(Plan p, double ox, double oy) {
-        plan = p; offX = ox; offY = oy; planBmp = null;
+        plan = p; offX = ox; offY = oy; planBmp = null; wallBmp = null; centers.clear();
         if (p != null && p.pixels != null) {
-            int w = p.width, h = p.height; int[] px = new int[w * h];
-            pMinX = w; pMinY = h; pMaxX = 0; pMaxY = 0;
-            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
-                int v = p.pixels[y * w + x] & 0xff, col;
-                if (v == 0) col = 0;
-                else if (v == Plan.WALL) col = WALLC;
-                else if (Plan.room(v)) { int id = Plan.roomId(v); col = id == selRoom ? 0xffcfe0d6 : ROOM_COLORS[id % ROOM_COLORS.length]; }
-                else col = FLOOR;
-                px[(h - 1 - y) * w + x] = col; // flip: row 0 of the file is the lowest y
-                if (v != 0) { pMinX = Math.min(pMinX, x); pMaxX = Math.max(pMaxX, x); pMinY = Math.min(pMinY, y); pMaxY = Math.max(pMaxY, y); }
+            int w = p.width, h = p.height;
+            pMinX = w; pMinY = h; pMaxX = -1; pMaxY = -1;
+            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) if (p.pixels[y * w + x] != 0) { pMinX = Math.min(pMinX, x); pMaxX = Math.max(pMaxX, x); pMinY = Math.min(pMinY, y); pMaxY = Math.max(pMaxY, y); }
+            if (pMaxX >= pMinX) {
+                // only the house, each 5 cm pixel made bigger so the edges stay sharp when turned
+                int cw = pMaxX - pMinX + 1, ch = pMaxY - pMinY + 1, k = Math.max(1, Math.min(4, 1400 / Math.max(cw, ch)));
+                int[] fl = new int[cw * k * ch * k], wa = new int[fl.length];
+                for (int y = 0; y < ch; y++) for (int x = 0; x < cw; x++) {
+                    int v = p.pixels[(pMaxY - y) * w + pMinX + x] & 0xff; if (v == 0) continue; // flip: row 0 of the file is the lowest y
+                    boolean wall = v == Plan.WALL; int id = Plan.room(v) ? Plan.roomId(v) : -1;
+                    int col = wall ? WALL_LOW : id < 0 ? FLOOR : id == selRoom ? 0xff2f7263 : ROOM_COLORS[id % ROOM_COLORS.length];
+                    for (int b = 0; b < k; b++) for (int a = 0; a < k; a++) { int q = (y * k + b) * cw * k + x * k + a; fl[q] = col; if (wall) wa[q] = Color.WHITE; }
+                }
+                planBmp = Bitmap.createBitmap(fl, cw * k, ch * k, Bitmap.Config.ARGB_8888);
+                wallBmp = Bitmap.createBitmap(wa, cw * k, ch * k, Bitmap.Config.ARGB_8888);
+                for (int id : p.boxes.keySet()) centers.put(id, p.center(id));
             }
-            planBmp = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888);
         }
         invalidate();
     }
-    public void selectRoom(int id) { selRoom = id; plan(plan, offX, offY); }
+    /** Lights up one room (-1 = none). */
+    public void selectRoom(int id) { if (id != selRoom) { selRoom = id; plan(plan, offX, offY); } }
     /** Room under a point of our frame. */
     public int roomAt(double x, double y) { return plan == null ? -1 : plan.roomAt(x + offX, y + offY); }
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -72,10 +79,10 @@ public class MapView extends View {
             : new double[]{o.optDouble("a"), o.optDouble("b"), o.optDouble("c"), o.optDouble("d")};
     }
     static int kindOf(org.json.JSONObject o) { int k = o.optInt("kind"); return k == WALL || k == NOGO ? k : NAMED; }
-    public void select(org.json.JSONObject o) { boxObj = o; box = o == null ? null : boxOf(o); boxKind = o == null ? 0 : kindOf(o); spot = null; invalidate(); }
+    public void select(org.json.JSONObject o) { boxObj = o; box = o == null ? null : boxOf(o); boxKind = o == null ? 0 : kindOf(o); spot = null; selectRoom(-1); invalidate(); }
     /** A new box in the middle of what's on screen, about a thumb wide. */
     public double[] fresh(int kind) {
-        double[] m = world((getWidth() - insetRight) / 2f, insetTop + (getHeight() - insetTop - insetBottom) / 2f);
+        double[] m = world(getWidth() / 2f, insetTop + (getHeight() - insetTop - insetBottom) / 2f);
         double h = Math.max(0.4, (kind == NOGO ? 34 : 46) * d / Math.max(1, scale));
         return kind == WALL ? new double[]{m[0] - h, m[1], m[0] + h, m[1]} : new double[]{m[0] - h, m[1] - h, m[0] + h, m[1] + h};
     }
@@ -133,19 +140,19 @@ public class MapView extends View {
     public static Bitmap snapshot(Context c, int w, int h) {
         Trail t = Trail.of(c);
         if (t.cells.isEmpty() && t.path.isEmpty()) return null;
-        MapView v = new MapView(c); v.set(t, null);
+        MapView v = new MapView(c); v.set(t, null); v.view3d(Home.prefs(c).getBoolean("view3d", true), true);
         Plan p = Plan.cached(c);
         if (p != null) v.plan(p, Home.prefs(c).getFloat("planOffX", 0), Home.prefs(c).getFloat("planOffY", 0));
         v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
         v.layout(0, 0, w, h);
         Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-        Canvas cv = new Canvas(b); cv.drawColor(GRID_BG); v.draw(cv);
+        Canvas cv = new Canvas(b); cv.drawColor(Ui.BG); v.draw(cv);
         return b;
     }
 
     public MapView(Context c) { super(c); d = c.getResources().getDisplayMetrics().density; }
     public void set(Trail t, Listener l) { trail = t; listener = l; invalidate(); }
-    public void clearSelection() { spot = null; box = null; boxObj = null; boxKind = 0; invalidate(); }
+    public void clearSelection() { selectRoom(-1); spot = null; box = null; boxObj = null; boxKind = 0; invalidate(); }
 
     private void fit() {
         minX = -1; minY = -1; maxX = 1; maxY = 1;
@@ -158,9 +165,11 @@ public class MapView extends View {
             minX = Math.min(minX, Plan.toM(pMinX) - offX); maxX = Math.max(maxX, Plan.toM(pMaxX + 1) - offX);
             minY = Math.min(minY, Plan.toM(pMinY) - offY); maxY = Math.max(maxY, Plan.toM(pMaxY + 1) - offY);
         }
-        float pad = 18 * d, w = getWidth() - 2 * pad - insetRight, h = getHeight() - 2 * pad - insetTop - insetBottom;
-        scale = Math.min(w / (maxX - minX), h / (maxY - minY));
-        scale *= 0.72f;                       // like Mi Home: the house sits in the middle with floor grid around it
+        float pad = 18 * d, w = getWidth() - 2 * pad, h = Math.max(60 * d, getHeight() - 2 * pad - insetTop - insetBottom);
+        double hw = maxX - minX, hh = maxY - minY, diag = Math.hypot(hw, hh), e = ease();
+        double flat = 0.92 * Math.min(w / hw, h / hh);
+        double up = Math.min(w / diag, h / (diag * Tilt.SQUASH + WALL_M)); // the same size whichever way it's turned
+        scale = flat + (up - flat) * e;
         if (scale > 90 * d) scale = 90 * d;   // a tiny map shouldn't fill the screen with giant pixels
         ox = pad + (float) ((w - (maxX - minX) * scale) / 2); oy = pad + insetTop + (float) ((h - (maxY - minY) * scale) / 2);
         // the user's pinch and drag on top of the fitted view: screen' = screen × zoom + t
@@ -172,18 +181,57 @@ public class MapView extends View {
             if (oy + ch < insetTop + m) fy = insetTop + m - oy - ch; else if (oy > getHeight() - insetBottom - m) fy = getHeight() - insetBottom - m - oy;
             ox += fx; tx += fx; oy += fy; ty += fy;
         }
+        tilt.f = e; tilt.hx = ox + (maxX - minX) * scale / 2; tilt.hy = oy + (maxY - minY) * scale / 2;
+    }
+
+    // ── standing up or lying flat ──
+    /** Height of the walls in 3D, metres. Low on purpose: they must not hide the floor. */
+    private static final double WALL_M = 0.38;
+    private final Tilt tilt = new Tilt();
+    private boolean view3d; private float stand; private long standAt;
+    public boolean view3d() { return view3d; }
+    /** Show the house in 3D or as a normal map; `now` skips the movement. */
+    public void view3d(boolean on, boolean now) { view3d = on; if (now) stand = on ? 1 : 0; standAt = 0; tilt.unwind(); invalidate(); }
+    /** Placing walls and zones needs the flat map, whatever view was chosen. */
+    private boolean wants3d() { return view3d && !edit && pick != 2 && box == null; }
+    private double ease() { return stand * stand * (3 - 2 * stand); }
+    private void step() {
+        float goal = wants3d() ? 1 : 0; long now = android.os.SystemClock.uptimeMillis();
+        if (stand == goal) { standAt = 0; return; }
+        float k = standAt == 0 ? 0 : Math.min(50, now - standAt) / 420f; standAt = now;
+        stand = goal > stand ? Math.min(goal, stand + k) : Math.max(goal, stand - k);
+        postInvalidateOnAnimation();
+    }
+    /** Moves a label down until it covers none of those already placed. */
+    static float[] place(java.util.List<float[]> taken, float[] r, float step) {
+        float[] q = r.clone();
+        for (int tries = 0; tries < 8; tries++) {
+            boolean hit = false; for (float[] t : taken) if (q[0] < t[2] && q[2] > t[0] && q[1] < t[3] && q[3] > t[1]) hit = true;
+            if (!hit) break;
+            q[1] += step; q[3] += step;
+        }
+        taken.add(q); return q;
+    }
+    private android.animation.ValueAnimator insetAnim; private float insetGoal = -1;
+    /** Room taken by the bottom panel; the house glides to its new place. */
+    public void bottom(float px) {
+        if (px == insetGoal) return;
+        boolean first = insetGoal < 0; insetGoal = px; if (insetAnim != null) insetAnim.cancel();
+        if (first) { insetBottom = px; invalidate(); return; }
+        insetAnim = android.animation.ValueAnimator.ofFloat(insetBottom, px); insetAnim.setDuration(240);
+        insetAnim.addUpdateListener(a -> { insetBottom = (float) a.getAnimatedValue(); invalidate(); }); insetAnim.start();
     }
 
     // ── zoom & pan ──
     private Runnable pendingTap;
     /** Room taken by things floating over the map (px), so the house is fitted in what's left. */
-    public float insetTop, insetBottom, insetRight;
+    public float insetTop, insetBottom;
     /** 0 idle, 1 cleaning, 2 going home, 3 charging. */
     public int state;
     public void state(int s) { if (s != state) { state = s; invalidate(); } }
-    private float zoom = 1, tx, ty, lastDist, lastMx, lastMy, lastX, lastY; private boolean gesture, panning, dragging; private int grab = -1; private double[] grabBox; private long lastTap;
+    private float zoom = 1, tx, ty, lastDist, lastMx, lastMy, lastX, lastY; private boolean gesture, panning, dragging; private int grab = -1; private double[] grabBox; private long lastTap; private boolean turning; private int side = 1;
     public boolean zoomed() { return zoom != 1 || tx != 0 || ty != 0; }
-    public void resetView() { zoom = 1; tx = 0; ty = 0; invalidate(); }
+    public void resetView() { zoom = 1; tx = 0; ty = 0; tilt.ang = -32; invalidate(); }
     private void zoomBy(float k, float fx, float fy) {
         float nz = Math.max(1f, Math.min(12f, zoom * k)); k = nz / zoom; zoom = nz;
         tx = (tx - fx) * k + fx; ty = (ty - fy) * k + fy;
@@ -192,113 +240,157 @@ public class MapView extends View {
     }
     private float sx(double x) { return ox + (float) ((x - minX) * scale); }
     private float sy(double y) { return oy + (float) ((maxY - y) * scale); } // y up in the robot, down on screen
-    private double[] world(float x, float y) { return new double[]{minX + (x - ox) / scale, maxY - (y - oy) / scale}; }
+    private double[] world(float px, float py) { float[] q = tilt.back(px, py); float x = q[0], y = q[1]; return new double[]{minX + (x - ox) / scale, maxY - (y - oy) / scale}; }
 
     @Override protected void onDraw(Canvas c) {
         if (trail == null) return;
+        step();
         if (!dragging) fit();
-        // dotted grid every 25 cm (or wider when zoomed out), like a floor-plan app
-        float gs = (float) (0.25 * scale); while (gs < 14 * d) gs *= 2;
-        p.setStyle(Paint.Style.FILL); p.setColor(DOT);
-        float gx0 = sx(Math.floor(minX)) % gs, gy0 = sy(Math.floor(minY)) % gs;
-        for (float gx = gx0; gx < getWidth(); gx += gs) for (float gy = gy0; gy < getHeight(); gy += gs) c.drawCircle(gx, gy, 1.1f * d, p);
-        if (planBmp != null) {
-            RectF dst = new RectF(sx(Plan.toM(0) - offX), sy(Plan.toM(plan.height) - offY), sx(Plan.toM(plan.width) - offX), sy(Plan.toM(0) - offY));
-            Paint bp = new Paint(); bp.setFilterBitmap(false); c.drawBitmap(planBmp, null, dst, bp);
+        double e = tilt.f;
+        if (e < 1) { // dotted grid every 25 cm (or wider when zoomed out), only on the flat map
+            float gs = (float) (0.25 * scale); while (gs < 14 * d) gs *= 2;
+            p.setStyle(Paint.Style.FILL); p.setColor(DOT); p.setAlpha((int) (255 * (1 - e)));
+            float gx0 = sx(Math.floor(minX)) % gs, gy0 = sy(Math.floor(minY)) % gs;
+            for (float gx = gx0; gx < getWidth(); gx += gs) for (float gy = gy0; gy < getHeight(); gy += gs) c.drawCircle(gx, gy, 1.1f * d, p);
+            p.setAlpha(255);
         }
+        Matrix lie = new Matrix(); lie.setValues(tilt.matrix());
+        c.save(); c.concat(lie); floor(c); c.restore();
+        if (wallBmp != null) walls(c, lie, e);
+        fences(c);
+        for (double[] s : stuck) { // where it got stuck
+            boolean many = s.length > 2 && s[2] >= 2; float[] q = tilt.to(sx(s[0]), sy(s[1]), 0);
+            p.setStyle(Paint.Style.FILL); p.setColor(Ui.CLAY); p.setAlpha(many ? 255 : 150); c.drawCircle(q[0], q[1], (many ? 8 : 4) * d, p); p.setAlpha(255);
+            if (many) { p.setColor(Ui.ON); p.setTypeface(Ui.SANS_MED); p.setTextSize(10 * d); p.setTextAlign(Paint.Align.CENTER); c.drawText(String.valueOf((int) s[2]), q[0], q[1] + 3.5f * d, p); }
+        }
+        labels(c);
+        robot(c);
+        if (box != null) { c.save(); c.concat(lie); drawBox(c); c.restore(); }
+    }
+
+    /** Everything painted on the floor. */
+    private void floor(Canvas c) {
+        if (planBmp != null) { p.setFilterBitmap(true); c.drawBitmap(planBmp, null, planRect(), p); }
         float cs = (float) (Trail.CELL * scale) + 0.6f;
         p.setStyle(Paint.Style.FILL);
         if (heat) {
             int max = Math.max(1, trail.maxVisits());
             for (java.util.Map.Entry<Integer, Integer> e : trail.visits.entrySet()) {
                 int k = e.getKey(); float f = e.getValue() / (float) max;
-                p.setColor(f < 0.34f ? 0xfff0d9b5 : f < 0.67f ? 0xff9fc2b0 : 0xff3e6b5b);
+                p.setColor(f < 0.34f ? 0xff27504a : f < 0.67f ? 0xff459a83 : Ui.SAGE);
                 float x = sx(Trail.cx(k) * Trail.CELL), y = sy((Trail.cy(k) + 1) * Trail.CELL); c.drawRect(x, y, x + cs, y + cs, p);
             }
         } else if (planBmp == null) {
             p.setColor(FLOOR);
             for (int k : trail.cells) { float x = sx(Trail.cx(k) * Trail.CELL), y = sy((Trail.cy(k) + 1) * Trail.CELL); c.drawRect(x, y, x + cs, y + cs, p); }
         }
-        // room names on the plan
-        if (plan != null) {
-            p.setTextSize(11.5f * d); p.setTypeface(Ui.SANS_MED); p.setTextAlign(Paint.Align.CENTER); p.setColor(Ui.MUTED);
-            for (java.util.Map.Entry<Integer, int[]> e : plan.boxes.entrySet()) {
-                int[] b = e.getValue(); if ((b[2] - b[0]) * (b[3] - b[1]) < 400) continue;
-                float cx = sx(Plan.toM((b[0] + b[2]) / 2.0) - offX), cy = sy(Plan.toM((b[1] + b[3]) / 2.0) - offY);
-                c.drawText(plan.name(e.getKey()), cx, cy, p);
-            }
-        }
-
+        // the floor it has cleaned lights up, as wide as the robot
         java.util.List<double[]> shown = other != null ? other : trail.path;
-        if (shown.size() > 1) {
+        if (shown.size() > 1 && !heat) {
             Path pa = new Path(); boolean first = true;
             for (double[] q : shown) { if (first) pa.moveTo(sx(q[0]), sy(q[1])); else pa.lineTo(sx(q[0]), sy(q[1])); first = false; }
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.6f * d); p.setStrokeJoin(Paint.Join.ROUND); p.setColor(other != null ? 0xaa3e6b5b : 0x661e1d1a);
-            c.drawPath(pa, p);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeJoin(Paint.Join.ROUND); p.setStrokeCap(Paint.Cap.ROUND); p.setColor(Ui.SAGE);
+            p.setStrokeWidth((float) (0.3 * scale)); p.setAlpha(state == 1 || other != null ? 120 : 72); c.drawPath(pa, p);
+            p.setStrokeWidth(1.2f * d); p.setAlpha(state == 1 || other != null ? 170 : 80); c.drawPath(pa, p); p.setAlpha(255);
         }
-
         // saved zones
-        p.setTextSize(11 * d); p.setTypeface(Ui.SANS_MED); p.setTextAlign(Paint.Align.CENTER);
         for (int i = 0; zones != null && i < zones.length(); i++) {
-            org.json.JSONObject z = zones.optJSONObject(i); if (z == boxObj || boxObj != null && boxKind == NAMED && z.optLong("id") == boxObj.optLong("id")) continue;
+            org.json.JSONObject z = zones.optJSONObject(i); if (hidden(z)) continue;
             RectF r = new RectF(sx(z.optDouble("a")), sy(z.optDouble("d")), sx(z.optDouble("c")), sy(z.optDouble("b")));
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f * d); p.setColor(Ui.SAGE);
-            p.setPathEffect(new DashPathEffect(new float[]{6 * d, 4 * d}, 0)); c.drawRoundRect(r, 5 * d, 5 * d, p); p.setPathEffect(null);
-            p.setStyle(Paint.Style.FILL); p.setColor(Ui.SAGE); c.drawText(z.optString("name"), r.centerX(), r.centerY() + 4 * d, p);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.4f * d); p.setColor(Ui.SAGE); p.setAlpha(170);
+            p.setPathEffect(new DashPathEffect(new float[]{6 * d, 4 * d}, 0)); c.drawRoundRect(r, 5 * d, 5 * d, p); p.setPathEffect(null); p.setAlpha(255);
         }
-        // no-go zones and walls
+        // no-go areas
         for (int i = 0; walls != null && i < walls.length(); i++) {
-            org.json.JSONObject w = walls.optJSONObject(i); if (w == boxObj) continue;
-            if (w.optInt("kind") == 2) {
-                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(4 * d); p.setStrokeCap(Paint.Cap.ROUND); p.setColor(Ui.CLAY);
-                c.drawLine(sx(w.optDouble("x1")), sy(w.optDouble("y1")), sx(w.optDouble("x2")), sy(w.optDouble("y2")), p);
-            } else {
-                RectF r = new RectF(sx(w.optDouble("a")), sy(w.optDouble("d")), sx(w.optDouble("c")), sy(w.optDouble("b")));
-                p.setStyle(Paint.Style.FILL); p.setColor(0x40d0704a); c.drawRect(r, p);
-                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f * d); p.setColor(Ui.CLAY); c.drawRect(r, p);
-            }
+            org.json.JSONObject w = walls.optJSONObject(i); if (w == boxObj || w.optInt("kind") == WALL) continue;
+            RectF r = new RectF(sx(w.optDouble("a")), sy(w.optDouble("d")), sx(w.optDouble("c")), sy(w.optDouble("b")));
+            p.setStyle(Paint.Style.FILL); p.setColor(Ui.CLAY); p.setAlpha(70); c.drawRect(r, p); p.setAlpha(255);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f * d); c.drawRect(r, p);
         }
-
-        // where it got stuck
-        for (double[] s : stuck) {
-            p.setStyle(Paint.Style.FILL); p.setColor(s.length > 2 && s[2] >= 2 ? Ui.CLAY : 0x99d0704a);
-            float r = (s.length > 2 && s[2] >= 2 ? 7 : 4) * d; c.drawCircle(sx(s[0]), sy(s[1]), r, p);
-            if (s.length > 2 && s[2] >= 2) { p.setColor(Color.WHITE); p.setTextSize(9 * d); p.setTextAlign(Paint.Align.CENTER); c.drawText(String.valueOf((int) s[2]), sx(s[0]), sy(s[1]) + 3 * d, p); }
+        if (spot != null && selRoom < 0) {
+            float half = (float) (0.75 * scale); p.setStyle(Paint.Style.FILL); p.setColor(Ui.SAGE); p.setAlpha(90);
+            c.drawRoundRect(new RectF(sx(spot[0]) - half, sy(spot[1]) - half, sx(spot[0]) + half, sy(spot[1]) + half), 6 * d, 6 * d, p);
+            p.setAlpha(255); c.drawCircle(sx(spot[0]), sy(spot[1]), 5 * d, p);
         }
+    }
+    private RectF planRect() { return new RectF(sx(Plan.toM(pMinX) - offX), sy(Plan.toM(pMaxY + 1) - offY), sx(Plan.toM(pMaxX + 1) - offX), sy(Plan.toM(pMinY) - offY)); }
+    private boolean hidden(org.json.JSONObject z) { return z == boxObj || boxObj != null && boxKind == NAMED && z.optLong("id") == boxObj.optLong("id"); }
 
-        // dock: a green tile with a bolt, like the charger seen from above
-        boolean docked = state == 3 || state == 0 && trail.robot == null;
-        float dx = sx(0), dy = sy(0) + (docked ? 15 * d : 0);
-        p.setStyle(Paint.Style.FILL); p.setColor(0xff3fae6a); p.setShadowLayer(4 * d, 0, 1.5f * d, 0x33000000);
-        c.drawRoundRect(new RectF(dx - 11 * d, dy - 8 * d, dx + 11 * d, dy + 8 * d), 5 * d, 5 * d, p); p.clearShadowLayer();
+    /** The walls, built like a stack of paper: the same outline again and again, each a little higher. */
+    private void walls(Canvas c, Matrix lie, double e) {
+        float tall = (float) (WALL_M * scale * e); int n = Math.min(48, (int) Math.ceil(tall / (1.5f * d)));
+        Paint w = new Paint(); w.setFilterBitmap(true); RectF r = planRect();
+        for (int i = 0; i <= n; i++) {
+            float k = n == 0 ? 1 : i / (float) n;
+            w.setColorFilter(new PorterDuffColorFilter(i == n ? WALL_TOP : mix(WALL_LOW, WALL_HIGH, k), PorterDuff.Mode.SRC_IN));
+            c.save(); c.translate(0, -tall * k); c.concat(lie); c.drawBitmap(wallBmp, null, r, w); c.restore();
+        }
+    }
+    static int mix(int a, int b, float k) {
+        int o = 0xff; for (int sh = 16; sh >= 0; sh -= 8) { int x = a >> sh & 0xff, y = b >> sh & 0xff; o = o << 8 | Math.round(x + (y - x) * k) & 0xff; }
+        return o;
+    }
+    /** Virtual walls: a line on the flat map, a see-through fence in 3D. */
+    private void fences(Canvas c) {
+        float tall = (float) (WALL_M * scale);
+        for (int i = 0; walls != null && i < walls.length(); i++) {
+            org.json.JSONObject w = walls.optJSONObject(i); if (w == boxObj || w.optInt("kind") != WALL) continue;
+            float x1 = sx(w.optDouble("x1")), y1 = sy(w.optDouble("y1")), x2 = sx(w.optDouble("x2")), y2 = sy(w.optDouble("y2"));
+            float[] a = tilt.to(x1, y1, 0), b = tilt.to(x2, y2, 0), g = tilt.to(x2, y2, tall), h = tilt.to(x1, y1, tall);
+            Path q = new Path(); q.moveTo(a[0], a[1]); q.lineTo(b[0], b[1]); q.lineTo(g[0], g[1]); q.lineTo(h[0], h[1]); q.close();
+            p.setStyle(Paint.Style.FILL); p.setColor(Ui.CLAY); p.setAlpha(80); c.drawPath(q, p); p.setAlpha(255);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeWidth(3 * d); c.drawLine(h[0], h[1], g[0], g[1], p);
+        }
+    }
+
+    /** Names of rooms and zones, upright and never on top of each other. */
+    private void labels(Canvas c) {
+        java.util.List<float[]> taken = new java.util.ArrayList<>();
+        if (plan != null) for (java.util.Map.Entry<Integer, int[]> e : centers.entrySet()) {
+            int[] b = plan.boxes.get(e.getKey()), m = e.getValue(); if (m == null || (b[2] - b[0]) * (b[3] - b[1]) < 400) continue;
+            float[] q = tilt.to(sx(Plan.toM(m[0] + 0.5) - offX), sy(Plan.toM(m[1] + 0.5) - offY), 0); label(c, taken, plan.name(e.getKey()), q[0], q[1], Ui.INK);
+        }
+        for (int i = 0; zones != null && i < zones.length(); i++) {
+            org.json.JSONObject z = zones.optJSONObject(i); if (hidden(z)) continue;
+            float[] q = tilt.to(sx((z.optDouble("a") + z.optDouble("c")) / 2), sy(z.optDouble("b")), 0); label(c, taken, z.optString("name"), q[0], q[1], Ui.SAGE);
+        }
+    }
+    private void label(Canvas c, java.util.List<float[]> taken, String t, float x, float y, int color) {
+        p.setTextSize(12 * d); p.setTypeface(Ui.SANS_MED); p.setTextAlign(Paint.Align.CENTER);
+        float w = p.measureText(t) / 2 + 8 * d; float[] r = place(taken, new float[]{x - w, y - 11 * d, x + w, y + 11 * d}, 6 * d);
+        p.setStyle(Paint.Style.FILL); p.setColor(Ui.BG); p.setAlpha(190); c.drawRoundRect(new RectF(r[0], r[1], r[2], r[3]), 11 * d, 11 * d, p); p.setAlpha(255);
+        p.setColor(color); c.drawText(t, x, (r[1] + r[3]) / 2 + 4.3f * d, p);
+    }
+
+    /** The dock and the robot, always in sight even behind a wall. */
+    private void robot(Canvas c) {
+        boolean docked = state == 3 || state == 0 && trail.robot == null; float ty = (float) tilt.ty(), e = (float) tilt.f;
+        float[] dk = tilt.to(sx(0), sy(0), 0); float dx = dk[0], dy = dk[1] + (docked ? 15 * d : 0);
+        p.setStyle(Paint.Style.FILL); p.setColor(0xff3fae6a);
+        c.drawRoundRect(new RectF(dx - 11 * d, dy - 8 * d, dx + 11 * d, dy + 8 * d), 5 * d, 5 * d, p);
         Path bolt = new Path(); bolt.moveTo(dx + 1.5f * d, dy - 5.5f * d); bolt.lineTo(dx - 3.5f * d, dy + 0.8f * d); bolt.lineTo(dx - 0.2f * d, dy + 0.8f * d);
         bolt.lineTo(dx - 1.5f * d, dy + 5.5f * d); bolt.lineTo(dx + 3.5f * d, dy - 0.8f * d); bolt.lineTo(dx + 0.2f * d, dy - 0.8f * d); bolt.close();
         p.setColor(Color.WHITE); c.drawPath(bolt, p);
 
-        // the robot: always visible (at the dock when we don't know where it is)
+        // at the dock when we don't know where it is
         double[] rp = trail.robot != null && !docked ? trail.robot : plan != null && plan.robot != null && !docked ? new double[]{plan.robot[0] - offX, plan.robot[1] - offY, plan.robot[2]} : new double[]{0, 0, 90};
-        float rx = sx(rp[0]), ry = sy(rp[1]) - (docked ? 4 * d : 0), R = 12 * d;
+        float R = Math.max(12 * d, (float) (0.17 * scale)), tall = R * 0.5f * e;
+        float[] at = tilt.to(sx(rp[0]), sy(rp[1]), 0); float rx = at[0], ry = at[1] - (docked ? 4 * d : 0);
         if (state == 1 || state == 2) { // pulse while it works
-            float ph = (System.currentTimeMillis() % 1600) / 1600f;
-            p.setColor(state == 1 ? Ui.SAGE : 0xff3fae6a); p.setAlpha((int) (90 * (1 - ph))); c.drawCircle(rx, ry, R + 18 * d * ph, p); p.setAlpha(255);
+            float ph = (System.currentTimeMillis() % 1600) / 1600f, q = R + 18 * d * ph;
+            p.setColor(Ui.SAGE); p.setAlpha((int) (120 * (1 - ph))); c.drawOval(new RectF(rx - q, ry - q * ty, rx + q, ry + q * ty), p); p.setAlpha(255);
             postInvalidateDelayed(40);
         }
-        p.setColor(Color.WHITE); p.setShadowLayer(7 * d, 0, 2.5f * d, 0x40000000); c.drawCircle(rx, ry, R, p); p.clearShadowLayer();
-        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.4f * d); p.setColor(0xffd9d4ca); c.drawCircle(rx, ry, R - 1.2f * d, p);
-        double hd = Math.toRadians(rp.length > 2 ? rp[2] : 90);
-        float hx = (float) Math.cos(hd), hy = (float) -Math.sin(hd);
-        p.setStyle(Paint.Style.FILL); p.setColor(Ui.INK); c.drawCircle(rx - hx * 2.5f * d, ry - hy * 2.5f * d, 4.6f * d, p); // lidar turret
-        p.setColor(state == 1 ? Ui.SAGE : state == 2 ? 0xff3fae6a : 0xff9aa39e);
-        c.drawCircle(rx + hx * 7.5f * d, ry + hy * 7.5f * d, 1.8f * d, p);                                             // front light
-
-        // selection
-        if (spot != null) {
-            float half = (float) (0.75 * scale);
-            p.setStyle(Paint.Style.FILL); p.setColor(0x553e6b5b);
-            c.drawRoundRect(new RectF(sx(spot[0]) - half, sy(spot[1]) - half, sx(spot[0]) + half, sy(spot[1]) + half), 6 * d, 6 * d, p);
-            p.setColor(Ui.SAGE); c.drawCircle(sx(spot[0]), sy(spot[1]), 5 * d, p);
-        }
-        if (box != null) drawBox(c);
+        p.setColor(0xff8fa5a6); // its side
+        for (float z = 0; z < tall; z += 1.5f * d) c.drawOval(new RectF(rx - R, ry - z - R * ty, rx + R, ry - z + R * ty), p);
+        ry -= tall;
+        p.setColor(Color.WHITE); c.drawOval(new RectF(rx - R, ry - R * ty, rx + R, ry + R * ty), p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.2f * d); p.setColor(0xffc3d2d2); float in = R * 0.84f; c.drawOval(new RectF(rx - in, ry - in * ty, rx + in, ry + in * ty), p);
+        double hd = Math.toRadians((rp.length > 2 ? rp[2] : 90) - tilt.ang * tilt.f);
+        float hx = (float) Math.cos(hd), hy = (float) -Math.sin(hd) * ty, tr = R * 0.36f;
+        p.setStyle(Paint.Style.FILL); p.setColor(Ui.BG); // lidar turret
+        float cx = rx - hx * R * 0.2f, cy = ry - hy * R * 0.2f; c.drawOval(new RectF(cx - tr, cy - tr * ty, cx + tr, cy + tr * ty), p);
+        p.setColor(state == 1 || state == 2 ? 0xff1fa97c : 0xff9aa39e); c.drawCircle(rx + hx * R * 0.63f, ry + hy * R * 0.63f, R * 0.14f, p); // front light
     }
 
     private void drawBox(Canvas c) {
@@ -320,7 +412,7 @@ public class MapView extends View {
         p.setTypeface(Ui.SANS_MED); p.setTextSize(12 * d); p.setTextAlign(Paint.Align.CENTER);
         float w = p.measureText(t) / 2 + 9 * d, cx = Math.max(w + 4 * d, Math.min(getWidth() - w - 4 * d, (x1 + x2) / 2)), cy = Math.min(y1, y2) - 26 * d;
         p.setColor(col); c.drawRoundRect(new RectF(cx - w, cy - 12 * d, cx + w, cy + 12 * d), 12 * d, 12 * d, p);
-        p.setColor(Color.WHITE); c.drawText(t, cx, cy + 4.3f * d, p);
+        p.setColor(Ui.ON); c.drawText(t, cx, cy + 4.3f * d, p);
     }
     public String sizeText() {
         java.util.Locale es = new java.util.Locale("es");
@@ -349,6 +441,9 @@ public class MapView extends View {
             if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) { gesture = false; touching = false; }
             return true;
         }
+        if (panning && turning && e.getActionMasked() == MotionEvent.ACTION_MOVE) { // the side of the house under the finger follows it
+            tilt.ang -= (e.getX() - lastX) / d * 0.45 * side; lastX = e.getX(); lastY = e.getY(); invalidate(); return true;
+        }
         if (panning && e.getActionMasked() == MotionEvent.ACTION_MOVE) {
             tx += e.getX() - lastX; ty += e.getY() - lastY; lastX = e.getX(); lastY = e.getY(); invalidate(); return true;
         }
@@ -363,7 +458,7 @@ public class MapView extends View {
             case MotionEvent.ACTION_MOVE: {
                 float mx = e.getX() - downX, my = e.getY() - downY;
                 if (!dragging && Math.hypot(mx, my) > (grab >= 0 ? 4 : 10) * d) {
-                    if (grab >= 0) dragging = true; else { panning = true; lastX = e.getX(); lastY = e.getY(); }
+                    if (grab >= 0) dragging = true; else { panning = true; turning = tilt.f > 0.5; side = downY < tilt.hy ? -1 : 1; lastX = e.getX(); lastY = e.getY(); }
                 }
                 if (dragging) { double[] n = dragged(grabBox, boxKind, grab, mx / scale, -my / scale); if (n != null) { box = n; invalidate(); } }
                 return true;
@@ -382,15 +477,15 @@ public class MapView extends View {
     private void tap(float x, float y, long now) {
         if (pick == 1) { spot = world(x, y); invalidate(); listener.spot(spot[0], spot[1]); return; }
         if (pick == 2) return;
-        if (edit) { if (grab < 0) listener.selected(itemAt(x, y)); return; }
+        if (edit) { if (grab < 0) { float[] f = tilt.back(x, y); listener.selected(itemAt(f[0], f[1])); } return; }
         if (now - lastTap < 300) { // double tap: zoom in there, or back to the whole house
             lastTap = 0; removeCallbacks(pendingTap);
             if (zoomed()) resetView(); else zoomBy(2.5f, x, y);
             return;
         }
         lastTap = now;
-        org.json.JSONObject o = itemAt(x, y); double[] w = world(x, y);
-        pendingTap = o != null ? () -> listener.selected(o) : roomAt(w[0], w[1]) >= 0 ? () -> { spot = w; invalidate(); listener.spot(w[0], w[1]); } : null;
+        float[] q = tilt.back(x, y); org.json.JSONObject o = itemAt(q[0], q[1]); double[] w = world(x, y);
+        pendingTap = o != null ? () -> listener.selected(o) : roomAt(w[0], w[1]) >= 0 ? () -> { selectRoom(roomAt(w[0], w[1])); spot = w; invalidate(); listener.spot(w[0], w[1]); } : null;
         if (pendingTap != null) postDelayed(pendingTap, 310); // wait: it may be a double tap
     }
 }
