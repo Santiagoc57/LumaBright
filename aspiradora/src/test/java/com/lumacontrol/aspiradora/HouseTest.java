@@ -65,6 +65,25 @@ public class HouseTest {
         JSONArray a = new JSONArray(); for (int i = 0; i < areaMin.length; i += 2) a.put(new JSONObject().put("area", areaMin[i]).put("min", areaMin[i + 1])); return a;
     }
     @Test public void aWholeCleaningTakesTheUsualTime() throws Exception { assertEquals(30, Say.usual(runs(22, 28, 3, 4, 21, 30, 22, 60))); }
+    @Test public void aRoomSaysNothingAboutTheWholeHouse() throws Exception {
+        JSONArray a = runs(22, 28); a.put(new JSONObject().put("area", 20).put("min", 90).put("part", true));
+        assertEquals(28, Say.usual(a));
+    }
+    @Test public void whatIsLeftFollowsTodaysPace() throws Exception {
+        JSONArray a = runs(20, 20, 20, 20);
+        assertEquals(20, Say.left(a, 0, 0)); assertEquals(10, Say.left(a, 10, 10));
+        assertEquals(15, Say.left(a, 10, 20)); // half way at half the pace: between the usual 10 and today's 20
+        assertEquals(0, Say.left(a, 21, 22)); assertEquals(0, Say.left(runs(), 5, 5));
+    }
+    @Test public void theFloorFadesWithTheDays() {
+        assertEquals(1, Say.fresh(0), 0.01); assertTrue(Say.fresh(2) < Say.fresh(1)); assertEquals(0, Say.fresh(8), 0.001);
+    }
+    @Test public void theReplayWalksThePath() {
+        List<double[]> p = List.of(new double[]{0, 0}, new double[]{2, 0}, new double[]{2, 2});
+        assertArrayEquals(new double[]{1, 0, 0, 0}, MapView.along(p, 0.25), 1e-9);
+        assertArrayEquals(new double[]{2, 1, 90, 1}, MapView.along(p, 0.75), 1e-9);
+        assertArrayEquals(new double[]{2, 2, 90, 1}, MapView.along(p, 1), 1e-9);
+    }
     @Test public void withoutCleaningsThereIsNoGuess() throws Exception { assertEquals(-1, Say.usual(runs())); assertEquals(-1, Say.usual(runs(1, 1))); }
     @Test public void careOnlyAsksForWhatIsNeeded() {
         assertTrue(Say.needs(12, 0, new int[]{10, 10, 10, 10}).isEmpty()); assertTrue(Say.needs(12, 0, null).isEmpty());

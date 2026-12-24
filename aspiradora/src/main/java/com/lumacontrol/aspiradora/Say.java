@@ -7,12 +7,28 @@ import org.json.JSONObject;
 final class Say {
     /** Usual minutes of a whole cleaning: the middle one among the big ones. -1 when there's nothing to go by. */
     static int usual(JSONArray runs) {
-        int max = 0; for (int i = 0; i < runs.length(); i++) max = Math.max(max, runs.optJSONObject(i).optInt("area"));
+        int max = biggest(runs);
         java.util.List<Integer> m = new java.util.ArrayList<>();
-        for (int i = 0; i < runs.length(); i++) { JSONObject r = runs.optJSONObject(i); if (r.optInt("area") >= max * 0.6 && r.optInt("min") >= 3) m.add(r.optInt("min")); }
+        for (int i = 0; i < runs.length(); i++) { JSONObject r = runs.optJSONObject(i); if (whole(r, max)) m.add(r.optInt("min")); }
         if (m.isEmpty()) return -1;
         java.util.Collections.sort(m); return m.get(m.size() / 2);
     }
+    private static int biggest(JSONArray runs) {
+        int max = 0; for (int i = 0; i < runs.length(); i++) if (!runs.optJSONObject(i).optBoolean("part")) max = Math.max(max, runs.optJSONObject(i).optInt("area"));
+        return max;
+    }
+    private static boolean whole(JSONObject r, int max) { return !r.optBoolean("part") && r.optInt("area") >= max * 0.6 && r.optInt("min") >= 3; }
+    /** Minutes left of a whole cleaning: the m² still to do, at the usual pace and, more and more, at today's. 0 when it can't tell. */
+    static int left(JSONArray runs, int area, int min) {
+        int max = biggest(runs); double sumA = 0, sumM = 0; int n = 0;
+        for (int i = 0; i < runs.length(); i++) { JSONObject r = runs.optJSONObject(i); if (whole(r, max)) { sumA += r.optInt("area"); sumM += r.optInt("min"); n++; } }
+        if (n == 0 || sumA == 0) return 0;
+        double total = sumA / n, pace = sumM / sumA, k = Math.min(1, area / total);
+        if (area > 0) pace = pace * (1 - k) + k * min / area;
+        return (int) Math.round(Math.max(0, total - area) * pace);
+    }
+    /** How bright the floor stays after some days: 1 just cleaned, 0 after a week. */
+    static float fresh(double days) { return (float) Math.max(0, 1 - days / 7); }
     /** The first part with less than a tenth of its life left; -1 if none. */
     static int worn(int[] parts) {
         for (int i = 0; parts != null && i < parts.length && i < Robot.LIFE.length; i++) if (parts[i] > Robot.LIFE[i] * 0.9) return i;

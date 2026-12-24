@@ -30,7 +30,51 @@ public class MapView extends View {
     private org.json.JSONArray zones, walls;
     private java.util.List<double[]> other; // a past cleaning to show instead of today's path
     public void overlays(org.json.JSONArray zones, org.json.JSONArray walls) { this.zones = zones; this.walls = walls; invalidate(); }
-    public void showPath(java.util.List<double[]> p) { other = p; invalidate(); }
+    public void showPath(java.util.List<double[]> p) { other = p == null || p.size() < 2 ? null : p; playAt = 0; invalidate(); }
+    private long playAt; // when the replay started; 0 = the whole path at once
+    /** Cleans the house again on the map, in a few seconds. */
+    public void replay(java.util.List<double[]> p) { showPath(p); heat = false; playAt = other == null ? 0 : android.os.SystemClock.uptimeMillis(); }
+    /** 0 to 1 while it plays. */
+    private double played() {
+        if (playAt == 0 || other == null) return 1;
+        double k = (android.os.SystemClock.uptimeMillis() - playAt) / (double) Math.max(4000, Math.min(12000, other.size() * 25));
+        if (k >= 1) { playAt = 0; return 1; }
+        postInvalidateOnAnimation(); return k;
+    }
+    /** Where the robot was at part k of the path: x, y, heading in degrees, last point passed. */
+    static double[] along(java.util.List<double[]> p, double k) {
+        double at = Math.max(0, Math.min(1, k)) * (p.size() - 1); int i = Math.min(p.size() - 2, (int) at); double f = at - i;
+        double[] a = p.get(i), b = p.get(i + 1);
+        return new double[]{a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, Math.toDegrees(Math.atan2(b[1] - a[1], b[0] - a[0])), i};
+    }
+
+    // past cleanings, oldest first: the floor they cleaned fades with the days
+    private final java.util.List<java.util.List<double[]>> runs = new java.util.ArrayList<>(); private final java.util.List<Long> runAt = new java.util.ArrayList<>(); private long runsKey = -1;
+    public void history(org.json.JSONArray h) {
+        long key = h.length() == 0 ? 0 : h.optJSONObject(h.length() - 1).optLong("t"); if (key == runsKey) return;
+        runsKey = key; runs.clear(); runAt.clear();
+        for (int i = Math.max(0, h.length() - 10); i < h.length(); i++) { java.util.List<double[]> p = Home.path(h.optJSONObject(i)); if (p.size() > 1) { runs.add(p); runAt.add(h.optJSONObject(i).optLong("t")); } }
+        invalidate();
+    }
+    /** When a room was last cleaned (not just crossed); 0 if it isn't known. */
+    public long cleanedAt(int room) {
+        for (int i = runs.size() - 1; i >= 0; i--) {
+            int in = 0; for (double[] q : runs.get(i)) if (roomAt(q[0], q[1]) == room) in++;
+            if (in >= 12 && in >= runs.get(i).size() * 0.08) return runAt.get(i);
+        }
+        return 0;
+    }
+    /** Rooms a path really cleaned. */
+    public java.util.List<String> roomsOf(java.util.List<double[]> path) {
+        java.util.Map<Integer, Integer> n = new java.util.TreeMap<>(); for (double[] q : path) n.merge(roomAt(q[0], q[1]), 1, Integer::sum);
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (java.util.Map.Entry<Integer, Integer> e : n.entrySet()) if (e.getKey() >= 0 && e.getValue() >= 12 && e.getValue() >= path.size() * 0.08) out.add(plan.name(e.getKey()));
+        return out;
+    }
+    private Path line(java.util.List<double[]> pts, int n) {
+        Path pa = new Path(); for (int i = 0; i < n; i++) { double[] q = pts.get(i); if (i == 0) pa.moveTo(sx(q[0]), sy(q[1])); else pa.lineTo(sx(q[0]), sy(q[1])); }
+        return pa;
+    }
 
     // ── real floor plan from the cloud, heat map, stuck spots ──
     public Plan plan; private Bitmap planBmp, wallBmp; private final java.util.Map<Integer, int[]> centers = new java.util.HashMap<>(); public double offX, offY; // plan frame = our frame + off
@@ -146,10 +190,13 @@ public class MapView extends View {
     }
 
     /** The map as a picture (for the notification and the widget). Null if there's nothing drawn yet. */
-    public static Bitmap snapshot(Context c, int w, int h) {
+    public static Bitmap snapshot(Context c, int w, int h) { return snapshot(c, w, h, null); }
+    /** With a past cleaning, that one instead of today. */
+    static Bitmap snapshot(Context c, int w, int h, java.util.List<double[]> run) {
         Trail t = Trail.of(c);
         if (t.cells.isEmpty() && t.path.isEmpty()) return null;
-        MapView v = new MapView(c); v.set(t, null); v.view3d(Home.prefs(c).getBoolean("view3d", true), true);
+        MapView v = new MapView(c); v.set(t, null); v.view3d(Home.prefs(c).getBoolean("view3d", true), true); v.history(Home.history(c));
+        if (run != null) { v.showPath(run); v.state(3); }
         Plan p = Plan.cached(c);
         if (p != null) v.plan(p, Home.prefs(c).getFloat("planOffX", 0), Home.prefs(c).getFloat("planOffY", 0));
         v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
@@ -293,14 +340,22 @@ public class MapView extends View {
             p.setColor(FLOOR);
             for (int k : trail.cells) { float x = sx(Trail.cx(k) * Trail.CELL), y = sy((Trail.cy(k) + 1) * Trail.CELL); c.drawRect(x, y, x + cs, y + cs, p); }
         }
-        // the floor it has cleaned lights up, as wide as the robot
-        java.util.List<double[]> shown = other != null ? other : trail.path;
-        if (shown.size() > 1 && !heat) {
-            Path pa = new Path(); boolean first = true;
-            for (double[] q : shown) { if (first) pa.moveTo(sx(q[0]), sy(q[1])); else pa.lineTo(sx(q[0]), sy(q[1])); first = false; }
-            p.setStyle(Paint.Style.STROKE); p.setStrokeJoin(Paint.Join.ROUND); p.setStrokeCap(Paint.Cap.ROUND); p.setColor(Ui.SAGE);
-            p.setStrokeWidth((float) (0.3 * scale)); p.setAlpha(state == 1 || other != null ? 120 : 72); c.drawPath(pa, p);
-            p.setStrokeWidth(1.2f * d); p.setAlpha(state == 1 || other != null ? 170 : 80); c.drawPath(pa, p); p.setAlpha(255);
+        if (!heat) {
+            p.setStyle(Paint.Style.STROKE); p.setStrokeJoin(Paint.Join.ROUND); p.setStrokeCap(Paint.Cap.ROUND);
+            float wide = (float) (0.3 * scale); // as wide as the robot
+            long now = System.currentTimeMillis();
+            if (other == null) for (int i = 0; i < runs.size(); i++) { // the newest on top, and the brightest
+                float k = Say.fresh((now - runAt.get(i)) / 86400000.0); if (k <= 0) continue;
+                p.setStrokeWidth(wide); p.setColor(mix(FLOOR, Ui.SAGE, 0.08f + 0.3f * k)); p.setAlpha(selRoom < 0 ? 255 : 70); c.drawPath(line(runs.get(i), runs.get(i).size()), p);
+            }
+            java.util.List<double[]> shown = other != null ? other : state == 1 || state == 2 || runs.isEmpty() ? trail.path : runs.get(runs.size() - 1);
+            if (shown.size() > 1) {
+                double k = played(); Path pa; boolean lit = other != null || state == 1 || state == 2 || runs.isEmpty();
+                if (k < 1) { double[] at = along(shown, k); pa = line(shown, (int) at[3] + 1); pa.lineTo(sx(at[0]), sy(at[1])); } else pa = line(shown, shown.size());
+                p.setColor(Ui.SAGE);
+                if (lit) { p.setStrokeWidth(wide); p.setAlpha(120); c.drawPath(pa, p); }
+                p.setStrokeWidth(1.2f * d); p.setAlpha(lit ? 170 : 60); c.drawPath(pa, p); p.setAlpha(255);
+            }
         }
         // saved zones
         for (int i = 0; zones != null && i < zones.length(); i++) {
@@ -373,7 +428,8 @@ public class MapView extends View {
 
     /** The dock and the robot, always in sight even behind a wall. */
     private void robot(Canvas c) {
-        boolean docked = state == 3 || state == 0 && trail.robot == null; float ty = (float) tilt.ty(), e = (float) tilt.f;
+        double[] again = other != null && playAt != 0 ? along(other, played()) : null; // replaying a cleaning
+        boolean docked = again == null && (state == 3 || state == 0 && trail.robot == null); float ty = (float) tilt.ty(), e = (float) tilt.f;
         float[] dk = tilt.to(sx(0), sy(0), 0); float dx = dk[0], dy = dk[1] + (docked ? 15 * d : 0);
         p.setStyle(Paint.Style.FILL); p.setColor(0xff3fae6a);
         c.drawRoundRect(new RectF(dx - 11 * d, dy - 8 * d, dx + 11 * d, dy + 8 * d), 5 * d, 5 * d, p);
@@ -382,7 +438,7 @@ public class MapView extends View {
         p.setColor(Color.WHITE); c.drawPath(bolt, p);
 
         // at the dock when we don't know where it is
-        double[] rp = trail.robot != null && !docked ? trail.robot : plan != null && plan.robot != null && !docked ? new double[]{plan.robot[0] - offX, plan.robot[1] - offY, plan.robot[2]} : new double[]{0, 0, 90};
+        double[] rp = again != null ? again : trail.robot != null && !docked ? trail.robot : plan != null && plan.robot != null && !docked ? new double[]{plan.robot[0] - offX, plan.robot[1] - offY, plan.robot[2]} : new double[]{0, 0, 90};
         float R = Math.max(12 * d, (float) (0.17 * scale)), tall = R * 0.5f * e;
         float[] at = tilt.to(sx(rp[0]), sy(rp[1]), 0); float rx = at[0], ry = at[1] - (docked ? 4 * d : 0);
         if (state == 1 || state == 2) { // pulse while it works

@@ -70,16 +70,19 @@ public final class Home {
     private static void finished(Context c, Robot r, Robot.Status s, Trail t) {
         t.endRun();
         if (s.area < 1 && t.path.size() < 5) return;
+        JSONObject done = null;
         try {
-            JSONObject run = new JSONObject().put("t", System.currentTimeMillis()).put("area", s.area).put("min", s.minutes);
+            JSONObject run = new JSONObject().put("t", System.currentTimeMillis()).put("area", s.area).put("min", s.minutes).put("part", prefs(c).getBoolean("part", false));
             JSONArray p = new JSONArray(); int step = Math.max(1, t.path.size() / 400);
             for (int i = 0; i < t.path.size(); i += step) p.put(Math.round(t.path.get(i)[0] * 100)).put(Math.round(t.path.get(i)[1] * 100));
             run.put("path", p);
             JSONArray h = history(c); h.put(run); while (h.length() > 60) h.remove(0);
-            prefs(c).edit().putString("history", h.toString()).apply();
+            prefs(c).edit().putString("history", h.toString()).apply(); done = run;
         } catch (Exception ignored) { }
         String what = s.area > 0 ? s.area + " m² en " + s.minutes + " min" : "Volvió a la base";
-        notify(c, 3, "Terminó de limpiar", what + (s.box == 1 || s.box == 3 ? ". Buen momento para vaciar el depósito." : ""), false);
+        android.graphics.Bitmap pic = null; try { if (done != null) pic = Ticket.draw(c, done); } catch (Exception | OutOfMemoryError ignored) { }
+        PendingIntent open = PendingIntent.getActivity(c, 3, new Intent(c, MainActivity.class).putExtra("run", done == null ? 0 : done.optLong("t")), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        notify(c, 3, "Terminó de limpiar", what + (s.box == 1 || s.box == 3 ? ". Buen momento para vaciar el depósito." : ""), false, open, pic);
         Check.maintenance(c, r, s);
     }
 
@@ -186,6 +189,11 @@ public final class Home {
     /** The same for a room, a zone or a spot: the usual time of the whole house says nothing about it. */
     static void beforePart(Context c, Robot r) { beforeStart(c, r); prefs(c).edit().putBoolean("part", true).apply(); }
 
+    static List<double[]> path(JSONObject run) {
+        List<double[]> pts = new ArrayList<>(); JSONArray p = run.optJSONArray("path");
+        for (int k = 0; p != null && k + 1 < p.length(); k += 2) pts.add(new double[]{p.optInt(k) / 100.0, p.optInt(k + 1) / 100.0, 0});
+        return pts;
+    }
     static JSONArray history(Context c) {
         try { return new JSONArray(prefs(c).getString("history", "[]")); } catch (Exception e) { return new JSONArray(); }
     }
@@ -238,10 +246,10 @@ public final class Home {
     }
 
     static void notify(Context c, int id, String title, String text, boolean urgent) {
-        NotificationManager nm = channels(c);
-        String ch = urgent ? "ayuda" : "avisos";
-        PendingIntent open = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
-        nm.notify(id, new Notification.Builder(c, ch).setSmallIcon(R.drawable.ic_stat).setContentTitle(title).setContentText(text)
-            .setStyle(new Notification.BigTextStyle().bigText(text)).setColor(Ui.SAGE).setContentIntent(open).setAutoCancel(true).build());
+        notify(c, id, title, text, urgent, PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE), null);
+    }
+    private static void notify(Context c, int id, String title, String text, boolean urgent, PendingIntent open, android.graphics.Bitmap pic) {
+        channels(c).notify(id, new Notification.Builder(c, urgent ? "ayuda" : "avisos").setSmallIcon(R.drawable.ic_stat).setContentTitle(title).setContentText(text)
+            .setStyle(pic == null ? new Notification.BigTextStyle().bigText(text) : new Notification.BigPictureStyle().bigPicture(pic).setSummaryText(text)).setColor(Ui.SAGE).setContentIntent(open).setAutoCancel(true).build());
     }
 }
