@@ -27,6 +27,20 @@ public class HouseTest {
     @Test public void wallsRiseUpTheScreen() { assertEquals(tilt(1, 20).to(10, 10, 0)[1] - 50, tilt(1, 20).to(10, 10, 50)[1], 1e-3f); }
     @Test public void turningTheLongWayComesBackTheShortWay() { Tilt t = tilt(1, 725); t.unwind(); assertEquals(5, t.ang, 1e-9); }
 
+    @Test public void theBoxHoldsEveryCorner() {
+        double[] xy = {-3, -2, 3, -2, 3, 2, -3, 2};
+        assertArrayEquals(new double[]{-3, -2, 3, 2}, tilt(0, 40).span(xy), 1e-9);
+        assertArrayEquals(new double[]{-2, -3 * Tilt.SQUASH, 2, 3 * Tilt.SQUASH}, tilt(1, 90).span(xy), 1e-9);
+    }
+    @Test public void aLongHouseIsStoodUpOnATallScreen() {
+        double[] xy = {-4, -1.5, 4, -1.5, 4, 1.5, -4, 1.5};
+        assertEquals(65, Math.abs(Tilt.best(xy, 400, 700, 0.4)), 0); assertEquals(25, Math.abs(Tilt.best(xy, 700, 200, 0.4)), 0);
+    }
+    @Test public void saysWhyTheCloudCouldNotReachIt() {
+        assertEquals("Tu sesión de Xiaomi caducó", Say.why(new Exception("Tu sesión de Xiaomi caducó: vuelve a iniciarla")));
+        assertEquals("Apagada o sin Wi-Fi", Say.why(new Miio.DeviceError("device offline"))); assertEquals("Sin respuesta de Xiaomi", Say.why(new java.net.SocketTimeoutException()));
+    }
+
     @Test public void namesThatCollideMoveApart() {
         List<float[]> taken = new ArrayList<>(); taken.add(new float[]{0, 0, 100, 20});
         assertArrayEquals(new float[]{50, 24, 150, 44}, MapView.place(taken, new float[]{50, 4, 150, 24}, 20), 1e-3f);

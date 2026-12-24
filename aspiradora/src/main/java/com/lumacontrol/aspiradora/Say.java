@@ -26,6 +26,12 @@ final class Say {
         for (int i = 0; parts != null && i < parts.length && i < Robot.LIFE.length; i++) if (parts[i] > Robot.LIFE[i] * 0.9) l.add("Cambia: " + Robot.PARTS[i].toLowerCase());
         return l;
     }
+    /** Why the cloud couldn't help, short enough for the line under the state. */
+    static String why(Exception e) {
+        String m = String.valueOf(e.getMessage()).toLowerCase();
+        if (m.contains("caduc") || m.contains("sesión")) return "Tu sesión de Xiaomi caducó";
+        return e instanceof Miio.DeviceError ? "Apagada o sin Wi-Fi" : "Sin respuesta de Xiaomi";
+    }
     static String ago(long ms) {
         long min = ms / 60000;
         if (min < 1) return "ahora mismo";

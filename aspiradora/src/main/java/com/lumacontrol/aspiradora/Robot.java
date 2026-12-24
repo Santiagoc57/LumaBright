@@ -39,11 +39,13 @@ public class Robot {
     /** The Wi-Fi link, if there is one. */
     public Miio local() { return m instanceof Miio ? (Miio) m : m instanceof Auto ? ((Auto) m).local : null; }
     /** True if the last command went through the Xiaomi cloud. */
+    /** Why the cloud didn't reach it the last time; null if it did or wasn't tried. */
+    public String why() { return m instanceof Auto ? ((Auto) m).why : null; }
     public boolean viaCloud() { return m instanceof Cloud || (m instanceof Auto && ((Auto) m).viaCloud); }
 
     /** Wi-Fi first; if the robot doesn't answer there (or the phone isn't on Wi-Fi), the Xiaomi cloud. */
     public static class Auto implements Link {
-        final Miio local; final Cloud cloud; final android.content.Context c; volatile boolean viaCloud;
+        final Miio local; final Cloud cloud; final android.content.Context c; volatile boolean viaCloud; volatile String why;
         public Auto(android.content.Context c, Miio local, Cloud cloud) { this.c = c; this.local = local; this.cloud = cloud; }
         @Override public Object call(String method, Object params) throws Exception {
             boolean canCloud = cloud != null && cloud.ready();
@@ -54,7 +56,10 @@ public class Robot {
                 catch (Exception e) { if (!canCloud) throw e; }
             }
             if (!canCloud) throw new java.net.SocketTimeoutException("Sin Wi-Fi de la casa ni sesión de Xiaomi");
-            Object r = cloud.call(method, params); viaCloud = true; return r;
+            try { Object r = cloud.call(method, params); viaCloud = true; why = null; return r; }
+            catch (Exception e) {
+                why = Say.why(e); android.util.Log.w("LumaNube", method + ": " + e); throw e;
+            }
         }
     }
 

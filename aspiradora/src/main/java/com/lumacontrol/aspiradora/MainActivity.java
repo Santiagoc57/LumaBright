@@ -195,7 +195,7 @@ public class MainActivity extends Activity {
                 if (s.cleaning() || s.returning()) h.post(() -> Watch.start(this));
             }
             Robot.Status fs = s; boolean fm = moved;
-            h.post(() -> { busy = false; offline = fs == null; if (fs != null) { st = fs; heard = true; } render(); if (fm && mapView != null) mapView.invalidate(); });
+            h.post(() -> { busy = false; offline = fs == null; why = fs == null && robot != null ? robot.why() : null; if (fs != null) { st = fs; heard = true; } render(); if (fm && mapView != null) mapView.invalidate(); });
         });
     }
 
@@ -235,6 +235,7 @@ public class MainActivity extends Activity {
 
     // ───────────────────────── screens ─────────────────────────
 
+    private String why;     // what Xiaomi's cloud said when it couldn't reach it either
     private boolean heard; // it has answered since the app opened
     private void go(int s) {
         screen = s; again(); scroll.scrollTo(0, 0);
@@ -269,14 +270,14 @@ public class MainActivity extends Activity {
         r.addView(text(this, name, 24, INK, SANS_MED)); page.addView(r);
         if (under != null) page.addView(text(this, under, 14, MUTED, SANS), lp(-1, -2, 2));
         if (offline) {
-            TextView b = note((wifi == null ? "El teléfono no está en el Wi-Fi de la casa. " : "La aspiradora no contesta. ") + (st == null ? "Sigo intentando." : "Ves lo último que se supo, " + Say.ago(System.currentTimeMillis() - prefs.getLong("lastAt", 0)) + "."));
+            TextView b = note((why != null ? why + ". " : wifi == null ? "El teléfono no está en el Wi-Fi de la casa. " : "La aspiradora no contesta. ") + (st == null ? "Sigo intentando." : "Ves lo último que se supo, " + Say.ago(System.currentTimeMillis() - prefs.getLong("lastAt", 0)) + "."));
             page.addView(b, lp(-1, -2, 12));
         }
     }
 
     /** What it's doing, in a few words. */
     private String stateTitle() {
-        if (st == null) return offline ? "Sin conexión" : "Conectando";
+        if (st == null) return offline ? prefs.getString("lastText", "Sin conexión") : "Conectando";
         if (st.cleaning() && !(st.error > 0 && st.error < 2000)) {
             double[] at = trail.robot; int room = at == null ? -1 : mapView.roomAt(at[0], at[1]);
             return (st.mopMode == 2 ? "Trapeando" : "Limpiando") + (room >= 0 ? " " + mapView.plan.name(room) : "");
@@ -285,7 +286,7 @@ public class MainActivity extends Activity {
     }
     private String stateLine() {
         if (!heard && !offline) return "Conectando";
-        if (offline) return (wifi == null ? "Sin el Wi-Fi de la casa" : "No contesta") + (st == null ? "" : ", visto " + Say.ago(System.currentTimeMillis() - prefs.getLong("lastAt", 0)));
+        if (offline) return (why != null ? why : wifi == null ? "Sin el Wi-Fi de la casa" : "No contesta") + (st == null ? "" : ", visto " + Say.ago(System.currentTimeMillis() - prefs.getLong("lastAt", 0)));
         String net = robot != null && robot.viaCloud() ? ", por internet" : "";
         if (st.cleaning()) {
             int left = prefs.getBoolean("part", false) ? 0 : Say.usual(Home.history(this)) - st.minutes;
@@ -607,7 +608,7 @@ public class MainActivity extends Activity {
             int edge = st.edge; job = null; st.state = 3; Watch.start(this);
             send("limpiar el cuarto", r -> { Home.beforePart(this, r); r.startRooms(edge, new int[]{room}); });
         });
-        LinearLayout.LayoutParams ol = new LinearLayout.LayoutParams(0, dp(56), 3); ol.leftMargin = dp(10); row.addView(ok, ol);
+        LinearLayout.LayoutParams ol = new LinearLayout.LayoutParams(0, dp(56), 3); ol.leftMargin = dp(10); if (st != null) row.addView(ok, ol); // nothing to start until it has answered once
         panel.addView(row, lp(-1, -2, 18));
     }
 

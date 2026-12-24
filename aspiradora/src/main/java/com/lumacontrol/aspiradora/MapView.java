@@ -39,7 +39,8 @@ public class MapView extends View {
     public void stuck(java.util.List<double[]> pts) { stuck = pts; invalidate(); }
     static final int[] ROOM_COLORS = {0xff1a2931, 0xff20304a, 0xff2a2b42, 0xff1d3a3f, 0xff33303a, 0xff263a2f, 0xff2c3338, 0xff1f3244};
     public void plan(Plan p, double ox, double oy) {
-        plan = p; offX = ox; offY = oy; planBmp = null; wallBmp = null; centers.clear();
+        if (p != plan) turn = Double.NaN;
+        plan = p; edge = null; offX = ox; offY = oy; planBmp = null; wallBmp = null; centers.clear();
         if (p != null && p.pixels != null) {
             int w = p.width, h = p.height;
             pMinX = w; pMinY = h; pMaxX = -1; pMaxY = -1;
@@ -56,11 +57,19 @@ public class MapView extends View {
                 }
                 planBmp = Bitmap.createBitmap(fl, cw * k, ch * k, Bitmap.Config.ARGB_8888);
                 wallBmp = Bitmap.createBitmap(wa, cw * k, ch * k, Bitmap.Config.ARGB_8888);
+                edge = new double[ch * 4]; int n = 0; // both ends of every row: enough to know how much room the house takes
+                double mx = Plan.toM(pMinX) + cw * (Plan.toM(1) - Plan.toM(0)) / 2, my = Plan.toM(pMinY) + ch * (Plan.toM(1) - Plan.toM(0)) / 2;
+                for (int y = pMinY; y <= pMaxY; y++) {
+                    int a = -1, b = -1; for (int x = pMinX; x <= pMaxX; x++) if (p.pixels[y * w + x] != 0) { if (a < 0) a = x; b = x; }
+                    double yy = -(Plan.toM(y) - my); if (a < 0) { a = pMinX; b = pMinX; }
+                    edge[n++] = Plan.toM(a) - mx; edge[n++] = yy; edge[n++] = Plan.toM(b + 1) - mx; edge[n++] = yy;
+                }
                 for (int id : p.boxes.keySet()) centers.put(id, p.center(id));
             }
         }
         invalidate();
     }
+    private double[] edge; private double turn = Double.NaN; // outline around its middle, metres, y down; the turn it starts with
     /** Lights up one room (-1 = none). */
     public void selectRoom(int id) { if (id != selRoom) { selRoom = id; plan(plan, offX, offY); } }
     /** Room under a point of our frame. */
@@ -162,16 +171,16 @@ public class MapView extends View {
         }
         for (double[] q : trail.path) { minX = Math.min(minX, q[0]); maxX = Math.max(maxX, q[0]); minY = Math.min(minY, q[1]); maxY = Math.max(maxY, q[1]); }
         if (planBmp != null && pMaxX > pMinX) {
-            minX = Math.min(minX, Plan.toM(pMinX) - offX); maxX = Math.max(maxX, Plan.toM(pMaxX + 1) - offX);
-            minY = Math.min(minY, Plan.toM(pMinY) - offY); maxY = Math.max(maxY, Plan.toM(pMaxY + 1) - offY);
+            minX = Plan.toM(pMinX) - offX; maxX = Plan.toM(pMaxX + 1) - offX; minY = Plan.toM(pMinY) - offY; maxY = Plan.toM(pMaxY + 1) - offY;
         }
         float pad = 18 * d, w = getWidth() - 2 * pad, h = Math.max(60 * d, getHeight() - 2 * pad - insetTop - insetBottom);
-        double hw = maxX - minX, hh = maxY - minY, diag = Math.hypot(hw, hh), e = ease();
-        double flat = 0.92 * Math.min(w / hw, h / hh);
-        double up = Math.min(w / diag, h / (diag * Tilt.SQUASH + WALL_M)); // the same size whichever way it's turned
-        scale = flat + (up - flat) * e;
+        double hw = maxX - minX, hh = maxY - minY, e = ease();
+        double[] out = edge != null ? edge : new double[]{-hw / 2, -hh / 2, hw / 2, -hh / 2, hw / 2, hh / 2, -hw / 2, hh / 2};
+        if (Double.isNaN(turn) && getWidth() > 0) { turn = Tilt.best(out, w, h, WALL_M); tilt.ang = turn; }
+        tilt.f = e; double[] sp = tilt.span(out); sp[1] -= WALL_M * e; // the walls stick up
+        scale = 0.98 * Math.min(w / (sp[2] - sp[0]), h / (sp[3] - sp[1]));
         if (scale > 90 * d) scale = 90 * d;   // a tiny map shouldn't fill the screen with giant pixels
-        ox = pad + (float) ((w - (maxX - minX) * scale) / 2); oy = pad + insetTop + (float) ((h - (maxY - minY) * scale) / 2);
+        ox = pad + (float) ((w - (hw + sp[0] + sp[2]) * scale) / 2); oy = pad + insetTop + (float) ((h - (hh + sp[1] + sp[3]) * scale) / 2);
         // the user's pinch and drag on top of the fitted view: screen' = screen × zoom + t
         scale *= zoom; ox = ox * zoom + tx; oy = oy * zoom + ty;
         // never lose the house off the screen
@@ -181,7 +190,7 @@ public class MapView extends View {
             if (oy + ch < insetTop + m) fy = insetTop + m - oy - ch; else if (oy > getHeight() - insetBottom - m) fy = getHeight() - insetBottom - m - oy;
             ox += fx; tx += fx; oy += fy; ty += fy;
         }
-        tilt.f = e; tilt.hx = ox + (maxX - minX) * scale / 2; tilt.hy = oy + (maxY - minY) * scale / 2;
+        tilt.hx = ox + (maxX - minX) * scale / 2; tilt.hy = oy + (maxY - minY) * scale / 2;
     }
 
     // ── standing up or lying flat ──
@@ -231,7 +240,7 @@ public class MapView extends View {
     public void state(int s) { if (s != state) { state = s; invalidate(); } }
     private float zoom = 1, tx, ty, lastDist, lastMx, lastMy, lastX, lastY; private boolean gesture, panning, dragging; private int grab = -1; private double[] grabBox; private long lastTap; private boolean turning; private int side = 1;
     public boolean zoomed() { return zoom != 1 || tx != 0 || ty != 0; }
-    public void resetView() { zoom = 1; tx = 0; ty = 0; tilt.ang = -32; invalidate(); }
+    public void resetView() { zoom = 1; tx = 0; ty = 0; if (!Double.isNaN(turn)) tilt.ang = turn; invalidate(); }
     private void zoomBy(float k, float fx, float fy) {
         float nz = Math.max(1f, Math.min(12f, zoom * k)); k = nz / zoom; zoom = nz;
         tx = (tx - fx) * k + fx; ty = (ty - fy) * k + fy;
