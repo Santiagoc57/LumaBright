@@ -581,7 +581,8 @@ public class MapView extends View {
         lastTap = now;
         float[] q = tilt.back(x, y); org.json.JSONObject at = itemAt(q[0], q[1]); double[] w = world(x, y); int room = roomAt(w[0], w[1]);
         org.json.JSONObject o = at != null && room >= 0 && covers(boxOf(at), plan.boxes.get(room)) ? null : at;
-        pendingTap = o != null ? () -> listener.selected(o) : room >= 0 ? () -> listener.room(room) : null;
+        boolean choosing = !picked.isEmpty(); // with rooms already chosen, a tap adds or removes rooms and nothing else
+        pendingTap = o != null && !choosing ? () -> listener.selected(o) : room >= 0 ? () -> listener.room(room) : null;
         if (pendingTap != null) postDelayed(pendingTap, 310); // wait: it may be a double tap
     }
 }

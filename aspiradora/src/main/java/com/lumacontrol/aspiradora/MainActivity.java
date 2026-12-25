@@ -313,21 +313,24 @@ public class MainActivity extends Activity {
 
     /** The same for one room: nothing is sent, it's remembered for every time that room is cleaned. */
     private void roomModes(LinearLayout c, int id) {
-        org.json.JSONObject o = Jobs.opts(this, id); int[] h = Queue.how(new org.json.JSONObject(), o, new int[]{st.mopMode, st.suction, st.water, st.repeat}, false);
+        org.json.JSONObject o = Jobs.opts(this, id); int[] h = Queue.how(new org.json.JSONObject(), o, usualHow(), false);
         c.addView(buttons(Robot.SUCTION, new int[]{R.drawable.i_moon, R.drawable.i_fan1, R.drawable.i_fan2, R.drawable.i_fan3}, clamp(h[1], 0, 3), i -> roomSet(id, "suction", i)));
         c.addView(segmented(this, new String[]{"Aspirar", "Ambos", "Trapear"}, clamp(h[0], 0, 2), i -> roomSet(id, "mop", i)), lp(-1, -2, 12));
         c.addView(segmented(this, new String[]{"Una pasada", "Dos pasadas"}, h[3], i -> roomSet(id, "times", i + 1)), lp(-1, -2, 10));
         if (h[0] == 0) return;
-        if (!st.mopAttached()) c.addView(note("Para trapear, pon el tanque de agua con la mopa."), lp(-1, -2, 10));
-        if ("wood".equals(o.optString("floor"))) { if (st.mopAttached()) c.addView(text(this, "Con poca agua, porque el suelo es de madera.", 13.5f, MUTED, SANS), lp(-1, -2, 12)); return; }
+        boolean noTank = st != null && !st.mopAttached(); if (noTank) c.addView(note("Para trapear, pon el tanque de agua con la mopa."), lp(-1, -2, 10));
+        if ("wood".equals(o.optString("floor"))) { if (!noTank) c.addView(text(this, "Con poca agua, porque el suelo es de madera.", 13.5f, MUTED, SANS), lp(-1, -2, 12)); return; }
         c.addView(eyebrow(this, "Agua"), lp(-1, -2, 12));
         c.addView(segmented(this, Robot.WATER, clamp(h[2] - 11, 0, 2), i -> roomSet(id, "water", 11 + i)), lp(-1, -2, 8));
     }
+    /** How it cleans now; before it has ever answered, plain vacuuming. */
+    private int[] usualHow() { return st == null ? new int[]{0, 1, 11, 0} : new int[]{st.mopMode, st.suction, st.water, st.repeat}; }
     private void roomSet(int id, String k, Object v) { tick(); try { Jobs.setOpts(this, id, Jobs.opts(this, id).put(k, v)); } catch (Exception ignored) { } again(); }
 
+    private void notYet() { Toast.makeText(this, "Todavía no hay conexión con la aspiradora", Toast.LENGTH_SHORT).show(); }
     /** Sends it to one or several places. */
     private void clean(String what, org.json.JSONArray places) {
-        if (st == null) return;
+        if (st == null) { notYet(); return; }
         stopPicking(); sheet.close(); job = null; st.state = st.mopMode == 0 ? 3 : st.mopMode == 2 ? 7 : 6; Watch.start(this);
         send(what, r -> Jobs.start(this, r, places));
     }
@@ -691,7 +694,7 @@ public class MainActivity extends Activity {
     private TextView link(String s, Runnable act) { TextView n = text(this, s, 14, SAGE, SANS_MED); n.setPadding(dp(10), dp(8), 0, dp(8)); n.setOnClickListener(v -> act.run()); return n; }
     private void startRow(Runnable go) {
         LinearLayout row = new LinearLayout(this);
-        TextView no = pill("Cancelar", false); no.setOnClickListener(v -> { stopPicking(); again(); }); row.addView(no, new LinearLayout.LayoutParams(0, dp(56), 2));
+        TextView no = pill(st == null ? "Listo" : "Cancelar", false); no.setOnClickListener(v -> { stopPicking(); again(); }); row.addView(no, new LinearLayout.LayoutParams(0, dp(56), 2));
         TextView ok = pill("Empezar a limpiar", true); ok.setOnClickListener(v -> go.run());
         LinearLayout.LayoutParams ol = new LinearLayout.LayoutParams(0, dp(56), 3); ol.leftMargin = dp(10); if (st != null) row.addView(ok, ol); // nothing to start until it has answered once
         panel.addView(row, lp(-1, -2, 18));
@@ -711,7 +714,7 @@ public class MainActivity extends Activity {
         startRow(() -> { if (st == null) return; stopPicking(); job = null; mainAction(); });
     }
     private String roomHow(int id) {
-        int[] h = Queue.how(new org.json.JSONObject(), Jobs.opts(this, id), new int[]{st.mopMode, st.suction, st.water, st.repeat}, false);
+        int[] h = Queue.how(new org.json.JSONObject(), Jobs.opts(this, id), usualHow(), false);
         return Robot.MOP[clamp(h[0], 0, 2)] + ", " + Robot.SUCTION[clamp(h[1], 0, 3)] + (h[3] == 1 ? ", dos pasadas" : "");
     }
     /** One or several rooms, in the order they were tapped. */
@@ -722,16 +725,16 @@ public class MainActivity extends Activity {
             LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
             top.addView(text(this, p.name(id), 22, INK, SANS_MED), new LinearLayout.LayoutParams(0, -2, 1)); top.addView(link("Nombre y suelo", () -> editRoom(id))); panel.addView(top);
             panel.addView(text(this, (at > 0 ? "Se limpió " + Say.ago(System.currentTimeMillis() - at) + ". " : "") + (p.boxes.size() > 1 ? "Toca otro cuarto para añadirlo" : bat), 14, MUTED, SANS), lp(-1, -2, 2));
-            if (st != null) { LinearLayout m = new LinearLayout(this); m.setOrientation(LinearLayout.VERTICAL); roomModes(m, id); panel.addView(m, lp(-1, -2, 16)); }
+            LinearLayout m = new LinearLayout(this); m.setOrientation(LinearLayout.VERTICAL); roomModes(m, id); panel.addView(m, lp(-1, -2, 16));
         } else {
             panel.addView(text(this, n + " cuartos, en este orden", 22, INK, SANS_MED)); panel.addView(text(this, bat, 14, MUTED, SANS), lp(-1, -2, 2));
             for (int i = 0; i < n; i++) {
                 int id = chosen.get(i); LinearLayout l = new LinearLayout(this); l.setGravity(Gravity.CENTER_VERTICAL); l.setMinimumHeight(dp(52));
                 TextView num = text(this, String.valueOf(i + 1), 15, ON, SANS_MED); num.setGravity(Gravity.CENTER); num.setBackground(round(SAGE, 14)); l.addView(num, new LinearLayout.LayoutParams(dp(28), dp(28)));
-                LinearLayout t = new LinearLayout(this); t.setOrientation(LinearLayout.VERTICAL); t.setPadding(dp(12), 0, 0, 0); t.addView(text(this, p.name(id), 16, INK, SANS_MED)); if (st != null) t.addView(text(this, roomHow(id), 13, MUTED, SANS)); l.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
-                if (st != null) l.addView(link(openRoom == id ? "Cerrar" : "Cambiar", () -> { openRoom = openRoom == id ? -1 : id; again(); }));
+                LinearLayout t = new LinearLayout(this); t.setOrientation(LinearLayout.VERTICAL); t.setPadding(dp(12), 0, 0, 0); t.addView(text(this, p.name(id), 16, INK, SANS_MED)); t.addView(text(this, roomHow(id), 13, MUTED, SANS)); l.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+                l.addView(link(openRoom == id ? "Cerrar" : "Cambiar", () -> { openRoom = openRoom == id ? -1 : id; again(); }));
                 l.addView(link("Quitar", () -> { chosen.remove((Integer) id); again(); })); panel.addView(l, lp(-1, -2, i == 0 ? 12 : 4));
-                if (openRoom == id && st != null) { LinearLayout m = new LinearLayout(this); m.setOrientation(LinearLayout.VERTICAL); roomModes(m, id); panel.addView(m, lp(-1, -2, 8)); }
+                if (openRoom == id) { LinearLayout m = new LinearLayout(this); m.setOrientation(LinearLayout.VERTICAL); roomModes(m, id); panel.addView(m, lp(-1, -2, 8)); }
             }
         }
         org.json.JSONArray go = new org.json.JSONArray(); for (int id : chosen) go.put(Jobs.step("room:" + id));
@@ -827,7 +830,7 @@ public class MainActivity extends Activity {
             l.setOnClickListener(v -> editStep(s, n -> change(o -> o.getJSONArray("steps").put(k, n)))); c.addView(l, lp(-1, -2, i == 0 ? 0 : 4));
         }
         TextView add = pill("Añadir otro sitio", false); add.setOnClickListener(v -> editStep(Jobs.step("all"), n -> change(o -> o.getJSONArray("steps").put(n)))); c.addView(add, lp(-1, dp(50), 12));
-        TextView go = pill("Empezar", true); go.setOnClickListener(v -> { long id = routine; if (st == null) return; go(HOUSE); clean("empezar la rutina", Jobs.one(Jobs.step("routine:" + id))); }); if (st != null) page.addView(go, lp(-1, dp(56), 16));
+        TextView go = pill("Empezar", true); go.setOnClickListener(v -> { long id = routine; if (st == null) { notYet(); return; } go(HOUSE); clean("empezar la rutina", Jobs.one(Jobs.step("routine:" + id))); }); page.addView(go, lp(-1, dp(56), 16));
         LinearLayout row = new LinearLayout(this);
         TextView name = pill("Cambiar nombre", false); name.setOnClickListener(v -> {
             EditText e = new EditText(this); e.setSingleLine(true); e.setText(r.optString("name")); FrameLayout f = new FrameLayout(this); f.setPadding(dp(22), dp(10), dp(22), 0); f.addView(e);
@@ -916,7 +919,7 @@ public class MainActivity extends Activity {
             meal.setOnClickListener(v -> clean("limpiar " + z.optString("name"), Jobs.one(Jobs.step("zone:" + z.optLong("id")))));
             b.addView(meal, lp(-1, dp(54), 2));
         }
-        if (st != null && !on && !paused) {
+        if (!on && !paused) {
             LinearLayout q = card(this); b.addView(q, lp(-1, -2, 12)); q.addView(eyebrow(this, "Empieza al tocarlo")); int due = mapView.plan != null && mapView.plan.boxes.size() > 1 ? mapView.due() : -1;
             if (due >= 0) { long at = mapView.cleanedAt(due); q.addView(tapRow(R.drawable.i_play, "Limpiar lo que falta", mapView.plan.name(due) + (at > 0 ? ", se limpió " + Say.ago(System.currentTimeMillis() - at) : ", no hay ninguna limpieza guardada"), () -> clean("limpiar lo que falta", Jobs.one(Jobs.step("room:" + due))))); }
             org.json.JSONArray rs = Jobs.routines(this);
