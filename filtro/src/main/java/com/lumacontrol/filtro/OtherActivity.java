@@ -35,6 +35,7 @@ public class OtherActivity extends Ui {
         LinearLayout g0 = group(); col.addView(g0, lp(-1, -2, 16));
         row(g0, "⧉", 0xff10a36a, "Archivos repetidos", "Documentos, audios, Descargas…", () -> startActivity(new Intent(this, DupFilesActivity.class)));
         row(g0, "🗂", ACC, "Todos los archivos", "PDF, Excel, zip, psd…", () -> go(FilesActivity.ALL));
+        row(g0, "🃏", 0xff2a7bff, "Una por una", "Borra o conserva", () -> startActivity(new Intent(this, FilesActivity.class).putExtra("cat", FilesActivity.ALL).putExtra("one", true)));
         row(g0, "⬇", 0xff30b0c7, "Descargas", null, () -> go(FilesActivity.DOWNLOADS));
         LinearLayout g = group(); col.addView(g, lp(-1, -2, 16));
         TextView total = text("", 15, FG, true); col.addView(total, lp(-1, -2, 12));

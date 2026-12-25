@@ -39,7 +39,7 @@ public class CriteriaActivity extends Ui {
             String chat = e.getKey().substring(5);
             row(g2, "💬", 0xff30b0c7, chat, Learn.ruleName(String.valueOf(e.getValue())), () -> pickRule(this, chat, this::build));
         }
-        if (!any) { TextView t = text("Ninguna. En el inicio, mantén presionado un chat en «Álbumes por chat» para ponerle regla.", 14, MUTED, false); t.setPadding(dp(16), dp(14), dp(16), dp(14)); g2.addView(t); }
+        if (!any) { TextView t = text("Ninguna. En Más › Chats, mantén presionado un chat para ponerle regla.", 14, MUTED, false); t.setPadding(dp(16), dp(14), dp(16), dp(14)); g2.addView(t); }
         col.addView(caption("Lo que aprendió de ti"));
         LinearLayout g3 = group(); col.addView(g3);
         List<String> l = Learn.summary(this);

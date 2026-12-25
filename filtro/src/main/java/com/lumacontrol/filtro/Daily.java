@@ -31,9 +31,9 @@ public class Daily extends BroadcastReceiver {
                 if (n < 3) return;
                 NotificationManager nm = app.getSystemService(NotificationManager.class);
                 nm.createNotificationChannel(new NotificationChannel("daily", "Recordatorio diario", NotificationManager.IMPORTANCE_DEFAULT));
-                PendingIntent open = PendingIntent.getActivity(app, 2, new Intent(app, GridActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE);
+                PendingIntent open = PendingIntent.getActivity(app, 2, new Intent(app, QuickActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE);
                 nm.notify(1, new Notification.Builder(app, "daily").setSmallIcon(R.drawable.ic_filtro)
-                    .setContentTitle(n + " fotos nuevas de WhatsApp").setContentText("Toca para que la IA las separe: guardar o basura")
+                    .setContentTitle(n + " fotos nuevas de WhatsApp").setContentText("Toca para limpiarlas por montones")
                     .setContentIntent(open).setAutoCancel(true).build());
             } catch (Exception ignored) {} finally { pr.finish(); }
         }).start();

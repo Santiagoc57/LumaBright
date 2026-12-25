@@ -107,6 +107,8 @@ public class SimilarActivity extends Ui {
         TextView m = chip(sel.isEmpty() ? "Marcar todas menos la mejor" : "Quitar marcas", ACC2, ACC); m.setOnClickListener(v -> { if (sel.isEmpty()) markAll(); else sel.clear(); show(); }); if (!groups.isEmpty()) row.addView(m);
         col.addView(hs, lp(-1, -2, 10)); info = text("", 15, MUTED, false); col.addView(info, lp(-1, -2, 4));
         if (!groups.isEmpty()) col.addView(text("Toca una foto para marcarla o desmarcarla; mantenla presionada para verla en grande. «Hasta aquí» borra solo lo marcado en los grupos que ya pasaste.", 13, MUTED, false), lp(-1, -2, 4));
+        if (c[0] > 1) { LinearLayout w = new LinearLayout(this); w.setOrientation(LinearLayout.VERTICAL); w.setPadding(dp(16), dp(14), dp(16), dp(14)); w.setBackground(round(ACC2, 22));
+            w.addView(text("Buscas en «" + OPT[0][c[0]] + "»: entran fotos distintas, por eso no marco ninguna.", 14, FG, false)); TextView rec = chip("Volver a lo recomendado", ACC, 0xffffffff); rec.setOnClickListener(v -> { android.content.SharedPreferences.Editor e = Media.prefs(this).edit(); for (String k : KEY) e.remove(k); e.apply(); analyse(); }); w.addView(rec, lp(-2, -2, 10)); col.addView(w, lp(-1, -2, 12)); }
         list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL); col.addView(list); drawn = 0; sv.scrollTo(0, 0); more(); col.post(this::onSelection);
     }
     private void more() {

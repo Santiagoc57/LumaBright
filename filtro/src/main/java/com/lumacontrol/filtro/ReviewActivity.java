@@ -8,19 +8,28 @@ import android.widget.*;
 import java.text.SimpleDateFormat;
 import java.util.*;
 
-/** One at a time, full screen: → keep (copy to Google Photos folder), ← trash, ↑ later. The AI's hint shows on top. */
+/**
+ * One at a time, full screen: → keep (copy to Google Photos folder), ← trash, ↑ later. The AI's hint shows on top.
+ * Every decision is written down at once (see Decided) and things move when you leave, so until then all can be undone.
+ */
 public class ReviewActivity extends Ui {
     private final Handler h = new Handler(Looper.getMainLooper());
     private List<Media.Item> items = new ArrayList<>();
     private int idx;
-    private final List<Media.Item> toTrash = new ArrayList<>();
-    private final Deque<Object[]> undo = new ArrayDeque<>(); // {item, action}
+    private Deque<Object[]> undo = new ArrayDeque<>(); // {item, action}; survives turning the phone or changing the order
+    /** How many of these screens are alive: while one is, the start screen doesn't move what is waiting. */
+    static int open;
+    /** Copies go one after another and finish even if you leave. */
+    private static final java.util.concurrent.ExecutorService disk = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final Set<Media.Item> wanted = Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>()); private static final Set<Media.Item> copied = Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
+    private volatile boolean closed; private boolean leaving; private int limit; private String nextAt; private View summary; // nextAt: where a short session goes on next time
     private final Set<String> hashes = new HashSet<>();
     private ImageView img, back; private Bitmap nextShot; private String nextKey; // the following photo waits behind the card
     private TextView counter, hint, info, from, first; private FrameLayout stage, card; private Clip clip; private List<Media.Item> plain = new ArrayList<>(); private boolean resume; // plain: the order before starting halfway
 
     @Override protected void onCreate(Bundle b) {
-        super.onCreate(b);
+        super.onCreate(b); open++;
+        @SuppressWarnings("unchecked") Deque<Object[]> before = (Deque<Object[]>) getLastNonConfigurationInstance(); if (before != null) { undo = before; for (Object[] u : before) if ((int) u[1] == 1) wanted.add((Media.Item) u[0]); }
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(BG); root.setClipChildren(false);
         LinearLayout top = new LinearLayout(this); top.setOrientation(LinearLayout.VERTICAL); top.setPadding(dp(16), dp(50), dp(16), dp(4));
         counter = text("", 14, MUTED, false); top.addView(largeTitle("Revisar")); LinearLayout cr = new LinearLayout(this); cr.setGravity(Gravity.CENTER_VERTICAL); cr.addView(counter, new LinearLayout.LayoutParams(0, -2, 1)); first = chip("⤒ Desde el principio", ACC2, ACC); first.setTextSize(13); first.setPadding(dp(12), dp(5), dp(12), dp(5)); first.setVisibility(View.GONE); first.setOnClickListener(v -> fromStart()); cr.addView(first); top.addView(cr);
@@ -38,59 +47,57 @@ public class ReviewActivity extends Ui {
         from.setPadding(dp(16), dp(7), dp(16), dp(7)); from.setBackground(glass(0xccffffff)); from.setElevation(dp(2));
         LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(-2, -2); fl.gravity = Gravity.CENTER_HORIZONTAL; fl.leftMargin = fl.rightMargin = dp(20); root.addView(from, fl);
         LinearLayout bar = new LinearLayout(this); bar.setGravity(Gravity.CENTER); bar.setPadding(0, dp(14), 0, dp(30)); bar.setClipChildren(false); bar.setClipToPadding(false);
-        bar.addView(orb("↶", 0xff8e8ea0, 0xff5c5c6e, 50, this::undo));
-        bar.addView(orb("✕", 0xffff6b8b, 0xffe0457b, 66, () -> act(-1)));
-        bar.addView(orb("★", 0xffffd66b, 0xfff5a142, 66, () -> act(0)));
-        bar.addView(orb("✓", 0xff7fe0a8, 0xff3fbf7f, 66, () -> act(1)));
-        bar.addView(orb("🔒", 0xffa38bff, 0xff6c4cf0, 50, this::vault));
+        bar.addView(named("Deshacer", orb("↶", 0xff8e8ea0, 0xff5c5c6e, 50, this::undo)));
+        bar.addView(named("A la papelera", orb("✕", 0xffff6b8b, 0xffe0457b, 66, () -> act(-1))));
+        bar.addView(named("Después", orb("★", 0xffffd66b, 0xfff5a142, 66, () -> act(0))));
+        bar.addView(named("Guardar", orb("✓", 0xff7fe0a8, 0xff3fbf7f, 66, () -> act(1))));
+        bar.addView(named("A la bóveda", orb("🔒", 0xffa38bff, 0xff6c4cf0, 50, this::vault)));
         root.addView(bar, new LinearLayout.LayoutParams(-1, -2));
         setContentView(root);
         swipe();
         counter.setText("Cargando…");
-        boolean oldest = Media.prefs(this).getBoolean("oldest", false);
         long[] only = getIntent().getLongArrayExtra("ids");
-        String mode = getIntent().getStringExtra("mode"); resume = only == null && mode == null && !Find.active() && !"Aleatorio".equals(Say.order(Media.prefs(this).getString("reviewOrder", "Recientes")));
-        new Thread(() -> { List<Media.Item> l = Media.pending(this, oldest);
+        String mode = getIntent().getStringExtra("mode"); limit = getIntent().getIntExtra("limit", 0); resume = only == null && mode == null && !Find.active() && !"Aleatorio".equals(order(this));
+        new Thread(() -> { List<Media.Item> l = Media.pending(this, false);
             if (only != null) { Map<Long, Media.Item> m = new HashMap<>(); for (Media.Item it : l) m.put(it.id, it); l = new ArrayList<>(); for (long x : only) if (m.containsKey(x)) l.add(m.get(x)); }
             else if (Find.active()) l = Find.run(this, l, Find.q).items;
-            if ("captures".equals(mode)) l.removeIf(it -> it.video || !Ai.isCapture(this, it));
-            String ord = "random".equals(mode) ? "Aleatorio" : Say.order(Media.prefs(this).getString("reviewOrder", "Recientes"));
+            java.time.LocalDate today = java.time.LocalDate.now(); if (mode != null) l.removeIf(it -> !fits(mode, it.taken, today));
+            String ord = "random".equals(mode) ? "Aleatorio" : mode != null ? "Recientes" : order(this);
             if (only == null || getIntent().getBooleanExtra("reorder", false)) {
                 if ("Aleatorio".equals(ord)) Collections.shuffle(l);
                 else if ("Antiguas".equals(ord)) l.sort((x, y) -> Long.compare(x.taken, y.taken));
                 else l.sort((x, y) -> Long.compare(y.taken, x.taken));
             }
             plain = new ArrayList<>(l); boolean halfway = startAt(l, only != null ? getIntent().getStringExtra("start") : resume ? Media.prefs(this).getString("reviewAt", null) : null, Media.Item::key);
+            if (limit > 0 && l.size() > limit) { nextAt = l.get(limit).key(); l = new ArrayList<>(l.subList(0, limit)); }
             List<Media.Item> got = l;
-            runOnUiThread(() -> { items = got; first.setVisibility(halfway ? View.VISIBLE : View.GONE);
-                if (got.isEmpty() && "captures".equals(mode)) Toast.makeText(this, "No hay capturas analizadas. Usa «Analizar todas ahora» primero.", Toast.LENGTH_LONG).show();
-
-                show(); }); }).start();
+            runOnUiThread(() -> { items = got; first.setVisibility(halfway && limit == 0 ? View.VISIBLE : View.GONE); show(); }); }).start();
         if (only == null && Find.active()) top.addView(findChip(this::recreate), 1, lp(-2, -2, 6));
         TextView title = (TextView) top.getChildAt(0);
-        title.setText(getIntent().hasExtra("title") ? getIntent().getStringExtra("title") : "random".equals(mode) ? "Aleatorio" : "captures".equals(mode) ? "Capturas" : "Una por una");
+        title.setText(getIntent().hasExtra("title") ? getIntent().getStringExtra("title") : "random".equals(mode) ? "Aleatorio" : "recent".equals(mode) ? "Recientes" : "day".equals(mode) ? "Un día como hoy" : limit > 0 ? "Solo " + limit : "Una por una");
         LinearLayout tl = new LinearLayout(this);
-        String ord0 = "random".equals(mode) ? "Aleatorio" : Say.order(Media.prefs(this).getString("reviewOrder", "Recientes"));
-        TextView oc = chip("↕ " + (only != null ? "Como en la lista" : ord0) + " ▾", CARD, FG); oc.setElevation(dp(1));
+        TextView oc = chip("↕ " + (only != null ? "Como en la lista" : order(this)) + " ▾", CARD, FG); oc.setElevation(dp(1)); if (mode != null) oc.setVisibility(View.GONE);
         oc.setOnClickListener(v -> { String[] o = {"Recientes", "Antiguas", "Aleatorio"};
             new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Ordenar").setItems(o, (d, w) -> {
-                Media.prefs(this).edit().putString("reviewOrder", o[w]).apply(); getIntent().putExtra("reorder", true); getIntent().removeExtra("mode"); recreate(); }).show(); });
+                Media.prefs(this).edit().putString("reviewOrder", o[w]).apply(); getIntent().putExtra("reorder", true); recreate(); }).show(); });
         tl.addView(oc);
         TextView gc = chip("▦ Cuadrícula", CARD, FG); gc.setElevation(dp(1));
         gc.setOnClickListener(v -> { if (items.isEmpty()) return; long[] x = new long[items.size() - Math.min(idx, items.size())]; for (int i = 0; i < x.length; i++) x[i] = items.get(idx + i).id;
-            startActivity(new Intent(this, AllActivity.class).putExtra("ids", x).putExtra("title", title.getText().toString())); finish(); });
-        LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(-2, -2); gl.leftMargin = dp(8); tl.addView(gc, gl);
+            settle(() -> { startActivity(new Intent(this, AllActivity.class).putExtra("ids", x).putExtra("title", title.getText().toString())); finish(); }); });
+        LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(-2, -2); if (mode == null) gl.leftMargin = dp(8); tl.addView(gc, gl);
         top.addView(tl, 1, lp(-2, -2, 8));
     }
     /** Material "glass": translucent fill, thin light border. */
     android.graphics.drawable.GradientDrawable glass(int fill) {
         android.graphics.drawable.GradientDrawable d = round(fill, 99); d.setStroke(dp(1), 0x66ffffff); return d;
     }
-    private View circle(String g, int bg, int fg, int sizeDp, Runnable r) {
-        TextView t = text(g, sizeDp > 60 ? 28 : 22, fg, true); t.setGravity(Gravity.CENTER); t.setElevation(dp(6));
-        android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable(); d.setShape(android.graphics.drawable.GradientDrawable.OVAL); d.setColor(bg); d.setStroke(dp(1.5f), 0xaaffffff); t.setBackground(d);
-        t.setOnClickListener(v -> { v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); v.animate().scaleX(0.88f).scaleY(0.88f).setDuration(70).withEndAction(() -> v.animate().scaleX(1f).scaleY(1f).setDuration(120).start()).start(); r.run(); });
-        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)); l.leftMargin = l.rightMargin = dp(11); l.gravity = Gravity.CENTER_VERTICAL; t.setLayoutParams(l); return t;
+    private static View named(String what, View v) { v.setContentDescription(what); return v; }
+    /** The order you chose for «Una por una» (the old setting «Más viejas primero» counts until you choose here). */
+    static String order(android.content.Context c) { return Say.order(Media.prefs(c).getString("reviewOrder", Media.prefs(c).getBoolean("oldest", false) ? "Antiguas" : "Recientes")); }
+    /** Which photos each way in brings: recent = the last 30 days, day = this same day in other years, random = all. */
+    static boolean fits(String mode, long taken, java.time.LocalDate today) {
+        java.time.LocalDate d = java.time.Instant.ofEpochMilli(taken).atZone(java.time.ZoneId.systemDefault()).toLocalDate();
+        return "recent".equals(mode) ? !d.isBefore(today.minusDays(30)) : !"day".equals(mode) || d.getYear() < today.getYear() && d.getMonthValue() == today.getMonthValue() && d.getDayOfMonth() == today.getDayOfMonth();
     }
     /** Turns the list so it begins at that one; what was before goes to the end, so nothing is skipped. */
     static <T> boolean startAt(List<T> l, String key, java.util.function.Function<T, String> of) {
@@ -102,9 +109,13 @@ public class ReviewActivity extends Ui {
     }
     @Override protected void onPause() { super.onPause(); clip.stop(); }
     private void show() {
-        if (idx >= items.size()) { clip.set(null); if (resume) Media.prefs(this).edit().remove("reviewAt").apply(); finishBatch(true); return; }
+        if (idx >= items.size()) {
+            clip.set(null); if (resume) Media.prefs(this).edit().putString("reviewAt", nextAt).apply(); // null: from the beginning
+            if (undo.isEmpty() && Decided.keys(this).isEmpty()) { Toast.makeText(this, "No queda nada por revisar aquí", Toast.LENGTH_LONG).show(); finish(); } else summary(true); return;
+        }
         Media.Item it = items.get(idx);
-        counter.setText((idx + 1) + " de " + items.size() + (toTrash.isEmpty() ? "" : "  ·  " + toTrash.size() + " para la papelera"));
+        int bin = Decided.list(this, Decided.TRASH).size(), kept = count(1);
+        counter.setText((idx + 1) + " de " + items.size() + (bin == 0 ? "" : "  ·  " + bin + " a la papelera") + (kept == 0 ? "" : "  ·  " + kept + (kept == 1 ? " guardada" : " guardadas")));
         info.setText(new SimpleDateFormat("EEE d MMM yyyy · h:mm a", new Locale("es")).format(new Date(it.date)) + " · " + (it.size < 1048576 ? "<1 MB" : Media.mb(it.size))
             + (it.path.contains("Video") ? " · video" : ""));
         clip.set(it.video ? it.uri : null); if (resume) Media.prefs(this).edit().putString("reviewAt", it.key()).apply();
@@ -147,36 +158,72 @@ public class ReviewActivity extends Ui {
     }
     /** 1 keep, -1 trash, 0 later. */
     private void act(int a) {
-        if (idx >= items.size()) return;
+        if (idx >= items.size() || flying || leaving) return; flying = true;
         Media.Item it = items.get(idx); clip.stop();
-        if (a == 1) {
-            if (it.wa()) toTrash.add(it); // move: the WhatsApp original goes to the trash with the batch (camera photos just stay)
-            new Thread(() -> { boolean ok = Media.keep(this, it); runOnUiThread(() -> { if (!ok) { toTrash.remove(it); Toast.makeText(this, "No se pudo guardar", Toast.LENGTH_SHORT).show(); } }); }).start();
-            Media.markDone(this, Collections.singletonList(it), true);
-        } else if (a == -1) toTrash.add(it);
+        if (a == 1) { wanted.add(it); android.content.Context app = getApplicationContext(); disk.execute(() -> save(app, it)); }
+        else if (a == -1) Decided.add(this, it, Decided.TRASH);
         undo.push(new Object[]{it, a});
         if (nextShot != null) { if (back.getVisibility() != View.VISIBLE) peek(0); back.animate().scaleX(1f).scaleY(1f).setDuration(160).start(); }
         card.animate().translationX(a == 0 ? 0 : a * card.getWidth()).translationY(a == 0 ? -card.getHeight() : 0).alpha(0f).setDuration(160).withEndAction(() -> {
             card.setTranslationX(0); card.setTranslationY(0); card.setRotation(0); card.setRotationY(0); verdict.set(0, 0); card.setAlpha(1f); back.setVisibility(View.INVISIBLE);
-            idx++;
-            if (toTrash.size() >= 40) finishBatch(false); else show();
+            flying = false; idx++; show();
         }).start();
     }
+    private boolean flying;
+    /** Copies one to «WhatsApp guardadas» (off the main thread). Only a complete copy counts as kept. */
+    private void save(android.content.Context app, Media.Item it) {
+        if (!wanted.contains(it)) return; List<Media.Item> one = Collections.singletonList(it); boolean ok = Media.keep(app, it);
+        if (!ok) { runOnUiThread(() -> { undo.removeIf(u -> u[0] == it); wanted.remove(it); Toast.makeText(app, "No se pudo guardar: sigue por revisar", Toast.LENGTH_LONG).show(); if (!closed && idx < items.size()) { items.remove(it); items.add(it); idx = Math.max(0, idx - 1); show(); } }); return; }
+        if (!wanted.contains(it)) { Media.unkeep(app, it); return; } // undone while it was copying
+        copied.add(it); Media.markDone(app, one, true); if (it.wa()) Decided.add(app, it, Decided.KEPT);
+        if (closed) { copied.remove(it); Decided.settle(app); } // you left before it finished
+    }
+    private void unsave(Media.Item it) { wanted.remove(it); android.content.Context app = getApplicationContext(); disk.execute(() -> { if (copied.remove(it)) { Decided.remove(app, Collections.singletonList(it), Decided.KEPT); Media.unkeep(app, it); } }); }
+    private int count(int a) { int n = 0; for (Object[] u : undo) if ((int) u[1] == a) n++; return n; }
     private void undo() {
-        Object[] u = undo.poll();
-        if (u == null) return;
+        if (flying || leaving) return; Object[] u = undo.poll(); if (u == null) return;
         Media.Item it = (Media.Item) u[0]; int a = (int) u[1];
-        if (a == -1) toTrash.remove(it);
-        if (a == 1) { toTrash.remove(it); Toast.makeText(this, "La copia queda en «WhatsApp guardadas»; la original ya no se borra", Toast.LENGTH_SHORT).show(); }
-        idx = Math.max(0, items.indexOf(it)); show();
+        if (a == -1) Decided.remove(this, Collections.singletonList(it), Decided.TRASH); if (a == 1) unsave(it);
+        int at = items.indexOf(it); if (at < 0) items.add(at = Math.min(idx, items.size()), it); idx = at; show();
     }
-    /** Sends the trash batch (one system confirmation). */
-    private void finishBatch(boolean end) {
-        List<Media.Item> batch = new ArrayList<>(toTrash); toTrash.clear(); undo.clear();
-        Ai.save(this);
-        trash(batch, () -> { if (end) { Toast.makeText(this, "¡Listo! Revisaste todo.", Toast.LENGTH_LONG).show(); finish(); } else show(); });
+    /** Everything decided here goes back to pending. */
+    private void undoAll() {
+        for (Object[] u : undo) if ((int) u[1] == 1) unsave((Media.Item) u[0]); undo.clear();
+        android.content.Context app = getApplicationContext(); Decided.remove(this, Decided.list(this, Decided.TRASH), Decided.TRASH);
+        leaving = true; disk.execute(() -> runOnUiThread(() -> { Toast.makeText(app, "Listo: todas quedaron otra vez por revisar", Toast.LENGTH_LONG).show(); settle(this::finish, true); }));
     }
-    @Override public void onBackPressed() { if (!toTrash.isEmpty()) finishBatch(true); else { Ai.save(this); finish(); } }
+    /** Moves what you decided (one system confirmation if there is no own trash) and goes on. */
+    private void settle(Runnable then) { settle(then, false); }
+    private void settle(Runnable then, boolean again) {
+        if (leaving && !again) { finish(); return; } leaving = true; closed = true; Ai.save(this); List<Media.Item> l = Decided.list(this, 0); copied.clear();
+        if (l.isEmpty()) then.run(); else trash(l, () -> { Decided.remove(this, l, 0); then.run(); });
+    }
+    // ---------- the summary ----------
+    /** How it went: at the end, or when you leave after a while. Nothing has moved yet, so it can still be undone. */
+    private void summary(boolean end) {
+        clip.stop(); LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setBackgroundColor(BG); c.setGravity(Gravity.CENTER_VERTICAL); c.setPadding(dp(24), dp(50), dp(24), dp(36)); c.setClickable(true);
+        List<Media.Item> bin = Decided.list(this, Decided.TRASH); long by = 0; for (Media.Item it : bin) by += it.size;
+        c.addView(largeTitle(end ? "¡Listo!" : "Vas bien")); c.addView(text(by > 0 ? "Vas a liberar " + (by < 1048576 ? "menos de 1 MB" : Media.mb(by)) : "Así te fue en esta tanda", 17, MUTED, false), lp(-2, -2, 6));
+        LinearLayout r = new LinearLayout(this); number(r, bin.size(), "a la papelera", RED); number(r, count(1), "guardadas", GREEN); number(r, count(0), "para después", ACC); c.addView(r, lp(-1, -2, 24));
+        c.addView(text("Lo de la papelera se puede recuperar durante 30 días.", 13.5f, MUTED, false), lp(-1, -2, 14));
+        Runnable back = () -> { ((ViewGroup) c.getParent()).removeView(c); summary = null; };
+        if (!end) big(c, "Seguir revisando", ACC, 0xffffffff, 28, () -> { back.run(); show(); });
+        else if (limit > 0 && nextAt != null) big(c, "Otras " + limit, ACC, 0xffffffff, 28, () -> settle(() -> { startActivity(new Intent(getIntent())); finish(); }));
+        boolean only = end && (limit == 0 || nextAt == null); big(c, "Terminar", only ? ACC : CARD, only ? 0xffffffff : FG, only ? 28 : 10, () -> settle(this::finish));
+        if (!undo.isEmpty()) { LinearLayout u = new LinearLayout(this); u.setGravity(Gravity.CENTER);
+            if (end) { TextView one = chip("↶ Volver a la última", 0, ACC); one.setOnClickListener(v -> { back.run(); undo(); }); u.addView(one); }
+            TextView all = chip("Deshacer todo", 0, RED); all.setOnClickListener(v -> new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("¿Deshacer todo?").setMessage("Las fotos de esta tanda vuelven a quedar por revisar y se quitan las copias recién guardadas.")
+                .setPositiveButton("Deshacer todo", (d, w) -> undoAll()).setNegativeButton("Cancelar", null).show()); u.addView(all); c.addView(u, lp(-1, -2, 14)); }
+        summary = c; addContentView(c, new ViewGroup.LayoutParams(-1, -1)); c.setAlpha(0f); c.animate().alpha(1f).setDuration(180).start();
+    }
+    private void number(LinearLayout r, int n, String what, int color) {
+        LinearLayout b = new LinearLayout(this); b.setOrientation(LinearLayout.VERTICAL); b.setPadding(dp(14), dp(16), dp(8), dp(16)); b.setBackground(round(CARD, 22)); b.setElevation(dp(1));
+        b.addView(display(number(n), 30, color, 800)); b.addView(text(what, 13, MUTED, false), lp(-2, -2, 4)); LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, -2, 1); if (r.getChildCount() > 0) l.leftMargin = dp(8); r.addView(b, l);
+    }
+    private void big(LinearLayout c, String s, int bg, int fg, int top, Runnable r) { TextView t = button(s, bg, fg); t.setOnClickListener(v -> r.run()); c.addView(t, lp(-1, -2, top)); }
+    @Override public Object onRetainNonConfigurationInstance() { return undo; }
+    @Override protected void onDestroy() { open--; super.onDestroy(); }
+    @Override public void onBackPressed() { if (summary == null && count(1) + Decided.list(this, Decided.TRASH).size() >= 5 && !leaving) summary(false); else settle(this::finish); }
 
     private Verdict verdict;
     /** What letting go would do, drawn on the photo itself. */
@@ -225,7 +272,6 @@ public class ReviewActivity extends Ui {
         super.onRestart(); if (items == null || items.isEmpty() || idx >= items.size()) return;
         new Thread(() -> { Set<String> left = new HashSet<>(); for (Media.Item it : Media.pending(this, false)) left.add(it.key());
             runOnUiThread(() -> { if (isFinishing() || idx >= items.size()) return; List<Media.Item> rest = new ArrayList<>(); for (Media.Item it : items.subList(idx, items.size())) if (left.contains(it.key())) rest.add(it);
-                toTrash.removeIf(it -> it.path != null && !new java.io.File(android.os.Environment.getExternalStorageDirectory(), it.path + it.name).exists());
                 if (rest.size() == items.size() - idx) return; List<Media.Item> now = new ArrayList<>(items.subList(0, idx)); now.addAll(rest); items = now; show(); }); }).start();
     }
     private void openItem() {

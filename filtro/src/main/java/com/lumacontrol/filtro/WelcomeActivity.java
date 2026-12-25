@@ -99,7 +99,7 @@ public class WelcomeActivity extends Welcome {
         t.setPadding(0, dp(4), 0, 0);
         c.addView(t);
         next("Continuar", true, () -> {
-            if (source[0] != Media.source(this)) { Media.prefs(this).edit().putInt("source", source[0]).apply(); new java.io.File(getFilesDir(), "found.json").delete(); }
+            if (source[0] != Media.source(this)) { Media.prefs(this).edit().putInt("source", source[0]).apply(); }
             show(DONE);
         });
         return out[0];

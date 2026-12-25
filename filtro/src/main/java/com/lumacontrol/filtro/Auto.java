@@ -46,8 +46,11 @@ class Auto {
         Set<String> burst = new HashSet<>();
         try { for (List<Media.Item> g : Similar.groups(c, l, null)) { Media.Item best = best(c, g); for (Media.Item it : g) if (it != best) burst.add(it.key()); } } catch (Throwable ignored) {}
         m.put(Jobs.F_BURST, burst);
-        sem = m;
+        sem = m; computedAt = System.currentTimeMillis();
     }
+    private static volatile long computedAt;
+    /** Only when an analysis finished since, or every 15 minutes. */
+    static synchronized void refresh(Context c, List<Media.Item> l) { if (computedAt < Jobs.finishedAt || System.currentTimeMillis() - computedAt > 15 * 60_000) compute(c, l); }
     private static Set<String> near(Context c, List<Media.Item> l, float[] q, float[] gen, float z, float gap) {
         Map<String, Float> s = Meaning.scores(c, l, q), g = Meaning.scores(c, l, gen); Set<String> out = new HashSet<>();
         double sum = 0, sq = 0; for (float f : s.values()) { sum += f; sq += f * f; } int n = Math.max(1, s.size());

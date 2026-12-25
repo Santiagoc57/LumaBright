@@ -48,7 +48,7 @@ abstract class Ui extends Activity {
     TextView scope() {
         Set<String> a = Media.albums(this);
         TextView t = chip(a.isEmpty() ? "📁 Todos los chats" : "📁 " + String.join(", ", a), ACC2, ACC); t.setTextSize(12.5f); t.setSingleLine(true); t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        t.setOnClickListener(v -> startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)));
+        t.setOnClickListener(v -> startActivity(new Intent(this, ChatsActivity.class)));
         return t;
     }
     TextView largeTitle(String s) { TextView t = display(s, 34, FG, 800); t.setLetterSpacing(-0.03f); return t; }
@@ -395,10 +395,7 @@ abstract class Ui extends Activity {
         }
         if (req != REQ_TRASH) return;
         if (res == RESULT_OK) {
-            long freed = 0; int junk = 0; for (Media.Item it : trashing) { boolean moved; synchronized (Media.MOVED) { moved = Media.MOVED.remove(it.key()); } if (!moved) { freed += it.size; junk++; Learn.record(this, it, Ai.TRASH); } }
-            Media.markDone(this, trashing, true);
-            SharedPreferences p = Media.prefs(this);
-            p.edit().putLong("freed", p.getLong("freed", 0) + freed).putInt("trashed", p.getInt("trashed", 0) + junk).apply();
+            long[] r = Media.trashedNow(this, trashing); int junk = (int) r[0]; long freed = r[1];
             int moved = trashing.size() - junk;
             Toast.makeText(this, (moved > 0 ? moved + " con copia en «WhatsApp guardadas» (original a la papelera)" + (junk > 0 ? " · " : "") : "") + (junk > 0 ? junk + " a la papelera · " + Media.mb(freed) + " liberados" : ""), Toast.LENGTH_SHORT).show();
         }

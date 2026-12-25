@@ -54,7 +54,7 @@ public class ImportActivity extends Ui {
             if (Media.prefs(this).getBoolean("autoRun", false)) { Media.prefs(this).edit().putLong("lastImport", System.currentTimeMillis()).apply(); runOnUiThread(this::finish); return; }
             runOnUiThread(() -> {
                 t.setText(n > 0 ? "Álbum «" + fc + "»" : "No encontré fotos");
-                s.setText(n > 0 ? n + " archivos de este chat" + (nt > 0 ? " (" + nt + " reconocidos por la hora)" : "") + ". Ya aparece en «Álbumes por chat»."
+                s.setText(n > 0 ? n + " archivos de este chat" + (nt > 0 ? " (" + nt + " reconocidos por la hora)" : "") + ". Ya aparece en Más › Chats."
                     : omitted.isEmpty() ? "Al exportar el chat elige «Incluir archivos», si no WhatsApp no dice qué fotos son."
                     : "No encontré en el teléfono archivos guardados a la misma hora que las fotos de este chat.");
                 ok.setVisibility(android.view.View.VISIBLE);

@@ -20,12 +20,12 @@
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
         <activity android:name=".ReviewActivity" android:exported="false"/>
-        <activity android:name=".GridActivity" android:exported="false"/>
+        <activity android:name=".ProgressActivity" android:exported="false"/>
+        <activity android:name=".ChatsActivity" android:exported="false"/>
         <activity android:name=".AllActivity" android:exported="false"/>
         <activity android:name=".SimilarActivity" android:exported="false"/>
         <activity android:name=".MonthsActivity" android:exported="false"/>
         <activity android:name=".VaultActivity" android:exported="false"/>
-        <activity android:name=".SearchActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".OtherActivity" android:exported="false"/>
         <activity android:name=".DupFilesActivity" android:exported="false"/>
         <activity android:name=".FilesActivity" android:exported="false" android:configChanges="orientation|screenSize"/>

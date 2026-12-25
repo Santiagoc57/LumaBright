@@ -114,7 +114,7 @@ public class FileReviewActivity extends Ui {
     }
     private boolean flying;
     private void rest() { flying = false; card.setTranslationX(0); card.setTranslationY(0); card.setRotation(0); card.setRotationY(0); card.setAlpha(1f); verdict.set(0, 0); }
-    private void free(long z) { SharedPreferences p = Media.prefs(this); p.edit().putLong("freed", Math.max(0, p.getLong("freed", 0) + z)).apply(); }
+    private void free(long z) { Tally.add(this, 0, 0, z); }
     private void undo() {
         if (flying) return; Object[] u = undo.poll(); if (u == null) return; File f = (File) u[0]; int a = (int) u[1]; long z = (long) u[2]; stopPlay();
         if (a == 1) kept(this).edit().remove(key(f, z)).apply();

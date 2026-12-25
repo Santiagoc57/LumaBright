@@ -1,8 +1,6 @@
 # Español<TAB>inglés. Cómo funciona: i18n.gradle
   · ☁️ consultando…	  · ☁️ checking…
- % revisado	 % reviewed
  (esto último cuando termines «Entender» en Analizar).	 (the latter once you finish “Understand” in Analyze).
- (leyendo más…)	 (reading more…)
  (originales en la papelera 30 días)	 (originals in the trash for 30 days)
  a la bóveda	 to the vault
  a la galería	 to the gallery
@@ -22,7 +20,6 @@
  archivos de este chat	 files from this chat
  archivos · 	 files · 
  ayer 	 yesterday 
- basura · 	 junk · 
  borradas para siempre	 deleted forever
  borradas)	 deleted)
  cada uno	 each
@@ -30,7 +27,6 @@
  capturas viejas	 old screenshots
  chats exportados	 chats exported
  cifradas en la bóveda. Ahora borra los originales de WhatsApp.	 encrypted in the vault. Now delete the originals from WhatsApp.
- coinciden · la búsqueda sigue activa en las otras pantallas	 match · the search stays active on the other screens
  comprimidos · liberaste 	 compressed · you freed 
  con copia en «WhatsApp guardadas» (original a la papelera)	 with a copy in “WhatsApp guardadas” (original to the trash)
  con copia en «WhatsApp guardadas», la carpeta que sube Google Fotos	 with a copy in “WhatsApp guardadas”, the folder Google Photos backs up
@@ -65,17 +61,14 @@
  fotos esperan tu visto bueno	 photos are waiting for your OK
  fotos nuevas de WhatsApp	 new WhatsApp photos
  fotos por revisar caras. Toca para hacerlo en «Analizar».	 photos left to check for faces. Tap to do it in “Analyze”.
- fotos por significado	 photos by meaning
  fotos y videos	 photos and videos
  fotos y videos · 	 photos and videos · 
- grupos	 groups
  grupos más pesados de 	 heaviest groups of 
  grupos que ya pasaste. Los otros 	 groups you've already passed. The other 
  grupos · 	 groups · 
  grupos.	 groups.
  guardada, 	 kept, 
  guardadas	 saved
- guardadas en Google Fotos	 saved to Google Photos
  guardadas, 	 kept, 
  guardados y 	 saved and 
  guardados.	 saved.
@@ -103,8 +96,6 @@
  o 	 or 
  ocultas	 hidden
  originales	 originals
- para guardar	 to keep
- para la papelera	 for the trash
  para siempre?	 forever?
  parecida	 similar
  parecidas	 similar
@@ -117,14 +108,12 @@
  que NO se pudieron leer (no están en la copia).	 that could NOT be read (they aren't in the backup).
  quedan igual.	 stay as they are.
  reconocidos por la hora)	 recognized by time)
- recuperables	 recoverable
  recuperados.	 restored.
  regla	 rule
  reglas	 rules
  repetidas	 repeated
  restauradas	 restored
  restauradas a su lugar	 put back in place
- resultados	 results
  se guarda	 is kept
  se parecen a lo que ya borraste	 look like what you already deleted
  separado	 split off
@@ -142,7 +131,6 @@
  Tus fotos y decisiones no se tocan.	 Your photos and decisions aren't touched.
  ya estaban en tu galería: no se movieron	 were already in your gallery: not moved
  ya están en tu galería: solo quedan como revisadas.\n\n	 are already in your gallery: they're just marked as reviewed.\n\n
- · activa «Buscar por significado» para que entienda lo que se ve	 · turn on “Search by meaning” so it understands what's in the picture
  · buscando más…	 · looking for more…
  · búscala escribiendo «	 · find it by typing “
  · enviados	 · sent
@@ -172,7 +160,6 @@
 . El botón de borrar incluye también los demás.	. The delete button includes the others too.
 . Es lento: puede tardar horas.	. It's slow: it can take hours.
 . Los videos de más de 8 MB se copian en 720p	. Videos over 8 MB are copied in 720p
-. Ya aparece en «Álbumes por chat».	. It's now in “Albums by chat”.
 . ¿Las borro? Libera 	. Delete them? Frees 
 .\n\nTodo sigue como estaba.	.\n\nEverything is as it was.
 1 archivo	1 file
@@ -199,11 +186,9 @@ Abrir en la galería	Open in the gallery
 Abrir Google Fotos	Open Google Photos
 Abrir la bóveda	Open the vault
 Abrir los datos de la app ›	Open the app info ›
-Acceso rápido	Quick access
 Activa «Luma Clean · exportar chats». Se apaga sola al terminar	Turn on “Luma Clean · export chats”. It turns itself off when done
 Activar álbumes	Turn on albums
 Activo	On
-Actívalos en Ajustes y sabrás quién te mandó cada foto.	Turn them on in Settings and you'll know who sent you each photo.
 Afiches o capturas llenas de texto → basura	Posters or screenshots full of text → junk
 Afiches, caricaturas, promos	Posters, cartoons, promos
 Agregar	Add
@@ -253,7 +238,6 @@ Ai.java|reenvía	reenvía
 Ai.java|sonrisas	smiles
 Ai.java|torta	cake
 Ajustes	Settings
-Ajustes →	Settings →
 Al día	Up to date
 Al exportar el chat elige «Incluir archivos», si no WhatsApp no dice qué fotos son.	When you export the chat choose “Include media”, or WhatsApp won't say which photos they are.
 Aleatorio	Random
@@ -274,17 +258,12 @@ AllActivity.java|una calle o edificios de una ciudad	una calle o edificios de un
 AllActivity.java|una fiesta o celebración	una fiesta o celebración
 AllActivity.java|una foto en la playa o el mar	una foto en la playa o el mar
 Amplia	Wide
-Amplia · trae más, algunas fallan	Wide · brings more, some miss
 Amplio	Wide
-Analizando 	Analyzing 
 ANALIZANDO · 	ANALYZING · 
 Analizando · 	Analyzing · 
 ANALIZANDO · ENTENDER	ANALYZING · UNDERSTAND
 Analizando: preparando…	Analyzing: getting ready…
-ANALIZANDO…	ANALYZING…
 Analizar	Analyze
-Analizar  →	Analyze  →
-Analizar las siguientes 	Analyze the next 
 Animales	Animals
 Anotado: así es «	Noted: this is “
 Anotado: eso no es «	Noted: that isn't “
@@ -324,7 +303,6 @@ Basura salvo fotos con personas	Junk except photos with people
 Basura sugerida	Suggested junk
 bebé	baby
 Borra los resultados de este trabajo y lo vuelve a hacer con las 	Deletes this job's results and does it again for all 
-borra o conserva	delete or keep
 Borrar	Delete
 Borrar 	Delete 
 Borrar para siempre	Delete forever
@@ -360,9 +338,7 @@ Cada trabajo solo procesa lo que le falta: si se corta o lo pausas, sigue donde 
 Cadena	Forward
 Cadena / saludo («	Forward / greeting (“
 Cadenas y saludos	Forwards and greetings
-Cadenas, memes, capturas y duplicadas	Forwards, memes, screenshots and duplicates
 Calidad y copias	Quality and copies
-Cambiar qué quiero hacer	Change what I want to do
 Cancelar	Cancel
 Captura con mucho texto	Text-heavy screenshot
 Captura de pantalla	Screenshot
@@ -403,7 +379,6 @@ Comprobando que se puede abrir…	Checking that it opens…
 Con copia guardada	Has a saved copy
 Con mucha luz	Too bright
 Con personas	With people
-Con tu huella	With your fingerprint
 Conservar	Keep
 Contando tus fotos…	Counting your photos…
 Contando…	Counting…
@@ -430,7 +405,6 @@ Crear	Create
 CriteriaActivity.java|Guardar	Save
 Criterios	Criteria
 Criterios de la IA	AI criteria
-cuadrícula, filtros y orden	grid, filters and sorting
 Cualquier fecha	Any date
 Cuando termine de analizar, y un recuerdo cada noche si quieres.	When the analysis finishes, and a reminder each night if you want.
 Cuál se queda	Which one stays
@@ -460,7 +434,6 @@ Descargar y analizar	Download and analyze
 Descargas	Downloads
 Desde	Since
 Deshacer	Undo
-Desmarcar todo	Unmark all
 Después	Later
 Detener	Stop
 Detenido	Stopped
@@ -496,7 +469,6 @@ Elegir: 1 toque elegir, 2 todas, 3 salir	Select: 1 tap to pick, 2 for all, 3 to 
 Elegir: 1 toque elegir, 2 todos, 3 salir	Select: 1 tap to pick, 2 for all, 3 to leave
 Elige uno o varios: todo (limpieza, similares, buscar…) trabaja solo con esos. Mantén presionado un chat para ponerle una regla (guardar todo, todo basura…).\n\nPara las fotos que ya tenías: en WhatsApp abre el chat (tu novia, un amigo, un grupo) › ⋮ › Más › Exportar chat › Incluir archivos › Luma Clean. Se crea su álbum al instante.	Pick one or more: everything (clean up, similar, search…) works only with those. Press and hold a chat to give it a rule (keep everything, all junk…).\n\nFor the photos you already had: in WhatsApp open the chat (your partner, a friend, a group) › ⋮ › More › Export chat › Include media › Luma Clean. Its album is created right away.
 Elige «Permitir todo», para poder encontrar las repetidas.	Choose “Allow all”, so repeated ones can be found.
-Eliminar basura	Remove junk
 Elígelos y toca Comprimir: quedan en 720p y el original va a la papelera.	Select them and tap Compress: they end up in 720p and the original goes to the trash.
 Empezar	Start
 Empezar de cero	Start from scratch
@@ -505,7 +477,6 @@ En amplio no marco nada por ti: entran fotos distintas que quizá quieras guarda
 EN COLA	QUEUED
 En cola	Queued
 en espera	waiting
-En este grupo la IA no encontró nada de esto. Analiza las siguientes o mira las dudosas.	The AI found none of this in this group. Analyze the next ones or look at the unsure ones.
 En general	Overall
 EN PAUSA	PAUSED
 En pausa	Paused
@@ -537,7 +508,6 @@ Esta semana entraron 	This week brought
 Estas fotos, y las que reconozca parecidas, las 	These photos, and similar ones I recognize, 
 este mes	this month
 Exacta	Exact
-Exacta · pocas, casi siempre correctas	Exact · few, almost always right
 Excluir	Exclude
 Excluir por búsqueda	Exclude by search
 Exporta tus chats de WhatsApp a Luma Clean para saber quién te mandó cada foto. Solo toca «Exportar chat» e «Incluir archivos»; nunca envía, borra ni lee tus mensajes.	Exports your WhatsApp chats to Luma Clean so you know who sent you each photo. It only taps “Export chat” and “Include media”; it never sends, deletes or reads your messages.
@@ -615,7 +585,6 @@ Fotos cifradas que solo se abren con tu huella.	Encrypted photos that only open 
 fotos con gente	photos with people
 fotos movidas o desenfocadas	blurry or out of focus
 Fotos parecidas	Similar photos
-Fotos por análisis	Photos per analysis
 Fotos y videos con caras (poco texto) → guardar	Photos and videos with faces (little text) → keep
 fotos y videos tuyos para mirar	photos and videos of yours to look at
 fotos y videos · 	photos and videos · 
@@ -631,11 +600,9 @@ Grandes (+2 MB)	Large (+2 MB)
 Guardada ♥	Saved ♥
 Guardando el análisis…	Saving the analysis…
 Guardando tus ajustes, personas y mascotas…	Saving your settings, people and pets…
-Guardando…	Saving…
 Guardar	Keep
 GUARDAR	KEEP
 Guardar copia y sacarla de WhatsApp	Save a copy and take it out of WhatsApp
-Guardar mis fotos	Keep my photos
 Guardar todo	Keep everything
 Guardar: 	Keep: 
 guardas	you keep
@@ -661,7 +628,6 @@ Incluir la bóveda (	Include the vault (
 Incluir la bóveda en la copia	Include the vault in the backup
 Instalador	Installer
 Invitar a alguien	Invite someone
-Izquierda, a la papelera. Derecha, la guardas.	Left, to the trash. Right, you keep it.
 Izquierda, a la papelera. Derecha, la guardas. Estas son de mentira.	Left, to the trash. Right, you keep it. These are pretend.
 Jobs.java|Animales	Animales
 Jobs.java|Borrosas	Borrosas
@@ -690,13 +656,9 @@ La bóveda	The vault
 La contraseña no es correcta	The password isn't right
 La copia está dañada	The backup is damaged
 La copia está incompleta	The backup is incomplete
-La copia queda en «WhatsApp guardadas»; la original ya no se borra	The copy stays in “WhatsApp guardadas”; the original won't be deleted now
 La copia quedó incompleta	The backup is incomplete
 La de mejor calidad	The best quality
 La enviaste a Google Fotos	You sent it to Google Photos
-La IA busca cadenas, memes, capturas y duplicadas	The AI looks for forwards, memes, screenshots and duplicates
-La IA busca personas, mascotas, paseos y momentos	The AI looks for people, pets, outings and moments
-La IA no está segura: tú decides	The AI isn't sure: you decide
 La mejor de cada grupo no está aquí	The best of each group isn't here
 La misma imagen reenviada en varios chats → basura	The same image forwarded in several chats → junk
 la misma toma repetida	the same shot repeated
@@ -706,17 +668,14 @@ La más pesada	The largest
 Las 	They 
 Las caras se comparan en tu teléfono (MobileFaceNet). Cuando le pones nombre a alguien, sus fotos nuevas se juntan solas con ese nombre. Si un grupo mezcla dos personas, ponle nombre al correcto y vuelve a entrar.	Faces are compared on your phone (MobileFaceNet). When you name someone, their new photos join that name on their own. If a group mixes two people, name the right one and come back.
 Las de la cámara ya están en Google Fotos: «Guardar» solo las marca como revisadas. Borrar aquí no borra la copia de Google Fotos.	Camera photos are already in Google Photos: “Keep” just marks them as reviewed. Deleting here doesn't delete the Google Photos copy.
-Las dos cosas	Both
 Las fotos no salen de aquí: la inteligencia vive en tu teléfono.	The photos don't leave this phone: the intelligence lives on it.
 Las fotos que están fuera de la bóveda, ni la papelera. Para esas usa Google Fotos o copia la carpeta del celular.	Photos outside the vault, or the trash. For those use Google Photos or copy the phone's folder.
 Learn.java|\\s*[(«“].*$	\\s*[(«“].*$
 Learn.java|personas	people
 Learn.java||	|
 Leyendo la copia…	Reading the backup…
-Leyendo texto de las fotos: 	Reading the photos' text: 
 Libros	Books
 Limpiar	Clear
-Limpieza	Clean up
 Limpieza de la semana	Weekly cleanup
 Limpieza rápida	Quick clean
 Limpieza semanal sugerida	Suggested weekly cleanup
@@ -735,20 +694,16 @@ Lo que encontré	What I found
 Lo que han hecho	What they've done
 Lo que sugiere la IA	What the AI suggests
 Lo que tienes	What you have
-Lo ya analizado sale al instante; lo nuevo tarda ~0,3 s por foto. «Analizar todas» en el inicio lo deja listo de antemano.	What's already analyzed shows up instantly; new ones take ~0.3 s per photo. “Analyze all” on the home screen gets it ready beforehand.
 los 	the 
 Los 10 más recientes	The 10 most recent
 Los 25 más recientes	The 25 most recent
 Los 60 más recientes	The 60 most recent
 Los originales ya no están en WhatsApp. Esto no se puede deshacer.	The originals are no longer in WhatsApp. This can't be undone.
-Los álbumes funcionan mejor con «Buscar por significado» activo.	Albums work better with “Search by meaning” on.
 Lugares y escenas	Places and scenes
 Luma Clean lee las notificaciones de WhatsApp para saber quién mandó cada foto y en qué chat. Solo WhatsApp, y queda en el teléfono. Sirve para lo que llegue desde que lo actives.	Luma Clean reads WhatsApp's notifications to know who sent each photo and in which chat. Only WhatsApp, and it stays on the phone. It works for what arrives after you turn it on.
 Luma Clean · exportar chats	Luma Clean · export chats
 LUMA FILTRO	LUMA CLEAN
-MainActivity.java|Guardar	Save
 Marcar todas menos la mejor	Mark all but the best
-Marcar todo	Mark all
 Mascotas	Pets
 Mascotas: 	Pets: 
 mañana	tomorrow
@@ -800,16 +755,12 @@ Más de 10 MB	Over 10 MB
 Más de 3 meses	Over 3 months old
 Más de 6 meses y sin caras → basura	Over 6 months old and no faces → junk
 Más de un año	Over a year old
-Más nuevas primero	Newest first
-Más viejas primero	Oldest first
 Mínimo 8	At least 8
 Nada elegido	Nothing chosen
 Nada para limpiar de esta semana ✓	Nothing to clean from this week ✓
-Nada por revisar.	Nothing to review.
 Nada se pierde de una	Nothing is lost at once
 Naturaleza	Nature
 Ninguna parecida por revisar. Prueba la precisión «Amplia»	No similar ones left to review. Try the “Wide” precision
-Ninguna. En el inicio, mantén presionado un chat en «Álbumes por chat» para ponerle regla.	None. On the home screen, press and hold a chat in “Albums by chat” to give it a rule.
 niños	children
 No cierres esta pantalla.	Don't close this screen.
 No coincide	Doesn't match
@@ -828,10 +779,8 @@ No hay app para abrir este tipo de archivo	There's no app to open this kind of f
 No hay app para abrirla	There's no app to open it
 No hay app para abrirlo	There's no app to open it
 No hay archivos para revisar	No files to review
-No hay capturas analizadas. Usa «Analizar todas ahora» primero.	No analyzed screenshots. Use “Analyze all now” first.
 No hay copias: cada archivo está una sola vez.	No copies: every file is there only once.
 No hay fotos parecidas con estos ajustes. ✓	No similar photos with these settings. ✓
-No hay nada pendiente. ¡Todo revisado!	Nothing pending. All reviewed!
 No hay un navegador para abrirla	There's no browser to open it
 No hubo cambios	No changes
 No mostrar grupos de…	Hide groups of…
@@ -852,7 +801,6 @@ No se pudo crear la imagen	Couldn't create the image
 No se pudo devolver: búscalo en Papelera	Couldn't put it back: look for it in Trash
 No se pudo escribir 	Couldn't write 
 No se pudo escribir ahí	Couldn't write there
-No se pudo exportar	Couldn't export
 No se pudo guardar	Couldn't save it
 No se pudo mover a la papelera	Couldn't move it to the trash
 No se pudo mover «	Couldn't move “
@@ -874,9 +822,7 @@ Ojo: la otra copia ya no está	Careful: the other copy is gone
 Ojos cerrados	Eyes closed
 Olvidar lo aprendido	Forget what it learned
 OneDrive · ahí eliges o creas la carpeta	OneDrive · you pick or create the folder there
-Orden	Order
 Ordenar	Sort
-Organizar	Organize
 Oscuras	Dark
 Otras apps	Other apps
 Otros	Others
@@ -906,11 +852,9 @@ PeopleActivity.java|Guardar	Save
 Permiso	Permission
 Permisos y tu pase	Permissions and your pass
 Permitir	Allow
-perro en la playa, factura, cumpleaños…	dog on the beach, invoice, birthday…
 Perro, gato, bebé, playa, comida, fiesta, boda, paisajes… → guardar	Dog, cat, baby, beach, food, party, wedding, landscapes… → keep
 Personas	People
 Personas y mascotas con sus nombres, reglas, lo que aprendió de ti, el análisis de tus fotos, los álbumes por chat y los ajustes.	People and pets with their names, rules, what it learned from you, the analysis of your photos, the albums by chat and the settings.
-Personas, mascotas, paseos y momentos	People, pets, outings and moments
 Pesadas	Largest
 Pesado y de hace más de un año	Large and over a year old
 Pesados	Largest
@@ -922,12 +866,10 @@ Por ahora solo mira el texto y las etiquetas de cada foto. Para reconocer lo que
 Por mes	By month
 POR REVISAR	TO REVIEW
 Por revisar	To review
-Precisión	Precision
 Precisión de la búsqueda	Search precision
 Preguntarme antes de mover algo	Ask me before moving anything
 Preparando la app…	Getting the app ready…
 Preparando la imagen…	Getting the image ready…
-Preparando…	Getting ready…
 Primero vacía la bóveda	Empty the vault first
 Pruébalo	Try it
 Puedes borrar %d duplicados (%s) sin perder nada	You can delete %d duplicates (%s) without losing anything
@@ -1002,7 +944,6 @@ Recuperar la copia	Restore the backup
 Recuperar una copia	Recover a copy
 redes sociales	social media
 Reemplaza lo que Luma Clean sabe ahora (personas, mascotas, reglas, análisis y ajustes). No borra ninguna foto, y lo de la bóveda se suma a lo que ya tengas. La app se reinicia al terminar.	Replaces what Luma Clean knows now (people, pets, rules, analysis and settings). It doesn't delete any photo, and the vault's contents are added to what you have. The app restarts when it's done.
-Referentes	References
 Referentes de diseño	Design references
 Regla guardada · al terminar el análisis te muestro qué encontró	Rule saved · when the analysis finishes I'll show you what it found
 Regla para «	Rule for “
@@ -1017,7 +958,6 @@ Rehaciendo «	Redoing “
 Reintentar 	Retry 
 Relevancia	Relevance
 Repetidas de una ráfaga	Burst repeats
-Repetidos	Repeated
 Repítela	Repeat it
 Restaurar	Restore
 Restáuralo para abrirlo	Restore it to open it
@@ -1047,27 +987,27 @@ Se usa para bajar el modelo que entiende las fotos.	Used to download the model t
 Se ve solo: 	Showing only: 
 Se ve todo	Showing everything
 Se ve: 	Showing: 
-SearchActivity.java|afiche de publicidad, promoción o evento	afiche de publicidad, promoción o evento
-SearchActivity.java|captura de pantalla de instagram, tiktok o facebook	captura de pantalla de instagram, tiktok o facebook
-SearchActivity.java|captura de pantalla de una conversación de chat	captura de pantalla de una conversación de chat
-SearchActivity.java|captura de un mapa o una ubicación	captura de un mapa o una ubicación
-SearchActivity.java|comida o un plato servido	comida o un plato servido
-SearchActivity.java|cédula, documento de identidad o papel oficial	cédula, documento de identidad o papel oficial
-SearchActivity.java|fiesta, cumpleaños o celebración	fiesta, cumpleaños o celebración
-SearchActivity.java|foto de personas juntas	foto de personas juntas
-SearchActivity.java|foto de un producto en venta con precio	foto de un producto en venta con precio
-SearchActivity.java|foto de una pantalla de computador o televisor	foto de una pantalla de computador o televisor
-SearchActivity.java|imagen con una frase escrita	imagen con una frase escrita
-SearchActivity.java|imagen de buenos días con flores y frase	imagen de buenos días con flores y frase
-SearchActivity.java|paisaje o lugar al aire libre	paisaje o lugar al aire libre
-SearchActivity.java|recibo, factura o comprobante de pago	recibo, factura o comprobante de pago
-SearchActivity.java|ropa, zapatos o accesorios	ropa, zapatos o accesorios
-SearchActivity.java|un carro o una moto	un carro o una moto
-SearchActivity.java|un meme	un meme
-SearchActivity.java|un partido o un marcador deportivo	un partido o un marcador deportivo
-SearchActivity.java|un perro o un gato	un perro o un gato
-SearchActivity.java|una hoja de papel o documento fotografiado	una hoja de papel o documento fotografiado
-SearchActivity.java|una selfi	una selfi
+AllActivity.java|afiche de publicidad, promoción o evento	afiche de publicidad, promoción o evento
+AllActivity.java|captura de pantalla de instagram, tiktok o facebook	captura de pantalla de instagram, tiktok o facebook
+AllActivity.java|captura de pantalla de una conversación de chat	captura de pantalla de una conversación de chat
+AllActivity.java|captura de un mapa o una ubicación	captura de un mapa o una ubicación
+AllActivity.java|comida o un plato servido	comida o un plato servido
+AllActivity.java|cédula, documento de identidad o papel oficial	cédula, documento de identidad o papel oficial
+AllActivity.java|fiesta, cumpleaños o celebración	fiesta, cumpleaños o celebración
+AllActivity.java|foto de personas juntas	foto de personas juntas
+AllActivity.java|foto de un producto en venta con precio	foto de un producto en venta con precio
+AllActivity.java|foto de una pantalla de computador o televisor	foto de una pantalla de computador o televisor
+AllActivity.java|imagen con una frase escrita	imagen con una frase escrita
+AllActivity.java|imagen de buenos días con flores y frase	imagen de buenos días con flores y frase
+AllActivity.java|paisaje o lugar al aire libre	paisaje o lugar al aire libre
+AllActivity.java|recibo, factura o comprobante de pago	recibo, factura o comprobante de pago
+AllActivity.java|ropa, zapatos o accesorios	ropa, zapatos o accesorios
+AllActivity.java|un carro o una moto	un carro o una moto
+AllActivity.java|un meme	un meme
+AllActivity.java|un partido o un marcador deportivo	un partido o un marcador deportivo
+AllActivity.java|un perro o un gato	un perro o un gato
+AllActivity.java|una hoja de papel o documento fotografiado	una hoja de papel o documento fotografiado
+AllActivity.java|una selfi	una selfi
 Seguir con la bóveda	Continue with the vault
 Seguir sin permiso	Continue without permission
 Separadas por comas.	Separated by commas.
@@ -1091,7 +1031,6 @@ Sin «	Without “
 sin «	without “
 Sin «Entender»	Without “Understand”
 Sobran de cada ráfaga	Burst leftovers
-Solo palabras exactas · termina «Entender» en Analizar	Exact words only · finish “Understand” in Analyze
 solo ráfagas	bursts only
 Son 3 pasos. Nada se borra sin que tú digas.	It's 3 steps. Nothing is deleted unless you say so.
 Sticker viejo	Old sticker
@@ -1104,7 +1043,6 @@ Sí era «	It was “
 t:Otros	t:Others
 Tamaño	Size
 también reenviadas otro día	also forwarded another day
-Te muestra ambas y las dudosas	Shows you both and the unsure ones
 Te preguntaré antes de mover algo.	I'll ask before moving anything.
 Texto	Text
 Texto: 	Text: 
@@ -1121,9 +1059,7 @@ Toca las fotos que quieres enviar y luego ↗	Tap the photos you want to send, t
 Toca los archivos para elegir	Tap the files to select them
 Toca los archivos que quieres enviar y luego ↗	Tap the files you want to send, then ↗
 Toca para escuchar	Tap to listen
-Toca para que la IA las separe: guardar o basura	Tap to have the AI sort them: keep or junk
 Toca para ver · mantén presionada para seleccionar	Tap to view · press and hold to select
-Toca una foto para marcarla o desmarcarla; mantenla presionada para verla en grande. Los botones de cada grupo actúan sobre las marcadas: si en «Basura» ves una que quieres, márcala sola y toca Guardar.	Tap a photo to mark or unmark it; press and hold to see it large. Each group's buttons act on the marked ones: if you see one you want in “Junk”, mark only that one and tap Keep.
 Toca una foto para marcarla o desmarcarla; mantenla presionada para verla en grande. «Hasta aquí» borra solo lo marcado en los grupos que ya pasaste.	Tap a photo to mark or unmark it; press and hold to see it large. “Up to here” only deletes what's marked in the groups you've already passed.
 Toca una para borrarla	Tap one to delete it
 Todas	All
@@ -1134,10 +1070,8 @@ Todavía nada. Cada vez que guardas o borras, aprende qué haces con cada tipo d
 Todavía no entiendo esta foto: termina «Entender» en Analizar	I don't understand this photo yet: finish “Understand” in Analyze
 Todavía no has hecho ninguna.	You haven't made one yet.
 Todavía no hay grupos.	No groups yet.
-Todavía no hay nada. Toca «Analizar».	Nothing yet. Tap “Analyze”.
 Todavía no moví nada. Toca para ver cuáles son y decidir.	I haven't moved anything yet. Tap to see which ones and decide.
 Todavía no moví nada. Toca un grupo para ver las fotos.	I haven't moved anything yet. Tap a group to see its photos.
-Todavía no sé de qué chat es cada foto. Actívalo en Ajustes › Álbumes por chat.	I don't know yet which chat each photo comes from. Turn it on in Settings › Albums by chat.
 Todo al día	All up to date
 TODO AL DÍA	ALL UP TO DATE
 Todo el análisis se hace en el teléfono. No hay cuenta, ni servidor, ni anuncios.	All the analysis happens on the phone. There's no account, no server, no ads.
@@ -1149,10 +1083,8 @@ Todo pasa dentro de tu teléfono	Everything happens inside your phone
 Todos	All
 Todos los archivos	All files
 Todos los chats	All chats
-Todos los chats ›	All chats ›
 Tomadas con una diferencia de	Taken within
 Trabajando	Working
-trabajando…	working…
 Trabajos	Jobs
 Trae más, algunas fallan	Brings more, some miss
 Tu palabra	Your word
@@ -1179,12 +1111,9 @@ Usar como fondo	Use as wallpaper
 Va a la papelera del teléfono y se recupera por 30 días.	Goes to the phone's trash and can be recovered for 30 days.
 Va con el último error que hubo	Includes the last error there was
 Vacía. Desde «Ver todas» selecciona fotos y toca 🔒 Bóveda.	Empty. From “See all” select photos and tap 🔒 Vault.
-vacío	empty
 van a la papelera de Luma Clean (30 días para recuperarlas)	go to Luma Clean's trash (30 days to get them back)
 Ver	See
 Ver 	See 
-Ver audios, documentos…	See audio, documents…
-Ver el análisis  →	See the analysis  →
 Ver la bienvenida otra vez	See the welcome again
 Ver la limpieza de esta semana	See this week's cleanup
 Ver qué harían ahora	See what they'd do now
@@ -1192,8 +1121,6 @@ Ver reglas	See rules
 Ver solo	Show only
 Ver solo estos chats	Show only these chats
 Ver también 	Also show 
-Ver todas	See all
-Ver todo →	See all →
 Versiones nuevas	New versions
 viaje o lugar	trip or place
 Video con personas	Video with people
@@ -1214,7 +1141,6 @@ Ya tienes la última versión	You already have the latest version
 ¡Listo! Revisaste todo.	Done! You reviewed everything.
 ¡Listo! Ya no quedan montones.	Done! No piles left.
 «	“
-«Aa»: la palabra aparece escrita en la foto o en su descripción. Las demás se parecen por significado. Esta búsqueda queda activa en Limpieza, Ver todas y Una por una hasta que la quites.	“Aa”: the word is written in the photo or in its description. The rest are similar in meaning. This search stays active in Clean up, See all and One by one until you clear it.
 «Buenos días», «bendiciones», «feliz viernes», «comparte»… → basura	“Good morning”, “blessings”, “happy Friday”, “share this”… → junk
 «Entender» necesita un modelo	“Understand” needs a model
 »	”
@@ -1237,13 +1163,11 @@ Ya tienes la última versión	You already have the latest version
 ¿Quién es?	Who is this?
 ¿Qué chats exporto?	Which chats should I export?
 ¿Qué hago con 	What should I do with 
-¿Qué quieres hacer?	What do you want to do?
 ¿Recuperar esta copia?	Recover this copy?
 ¿Y los originales?	And the originals?
 Álbum en Luma Clean	Album in Luma Clean
 Álbum «	Album “
 Álbumes inteligentes	Smart albums
-Álbumes por chat	Albums by chat
 Última: 	Last: 
 Último mes	Last month
 … (la primera vez tarda, luego es rápido)	… (slow the first time, fast afterwards)
@@ -1251,13 +1175,10 @@ Ya tienes la última versión	You already have the latest version
 ⏸  Pausar todo	⏸  Pause all
 ⏸ Pausar	⏸ Pause
 ▦ Cuadrícula	▦ Grid
-▦ Ver todas	▦ See all
 ▶  Analizar lo que falta	▶  Analyze what's left
 ▶ Faltantes (	▶ Missing (
 ☁ Enviada	☁ Sent
 ★ Se queda	★ Stays
-♥ Guardar	♥ Keep
-♥ Guardar · 	♥ Keep · 
 ⚡ Entender	⚡ Understand
 ⚡ Faltan 	⚡ 
 ⚽ Deportes	⚽ Sports
@@ -1285,7 +1206,6 @@ Ya tienes la última versión	You already have the latest version
 🎉 Fiestas	🎉 Parties
 🏞 Paisajes	🏞 Landscapes
 🐶 Mascotas	🐶 Pets
-👆 Una por una	👆 One by one
 👗 Ropa	👗 Clothes
 👥 Son la misma persona	👥 They're the same person
 👨‍👩‍👧 Personas	👨‍👩‍👧 People
@@ -1302,7 +1222,6 @@ Ya tienes la última versión	You already have the latest version
 🔋 Sin cargar	🔋 Not charging
 🔌 Cargando	🔌 Charging
 🔍  Buscar parecidas	🔍  Find similar
-🔍  Buscar: perro, playa, factura, texto…	🔍  Search: dog, beach, invoice, text…
 🔍 Buscar chat	🔍 Search chats
 🔍 Buscar más	🔍 Find more
 🔍 Buscar más fotos de 	🔍 Find more photos of 
@@ -1312,8 +1231,6 @@ Ya tienes la última versión	You already have the latest version
 🖥 Pantallas	🖥 Screens
 🖼 Frases	🖼 Quotes
 🗑 Borrar mascota (las fotos no se tocan)	🗑 Delete pet (the photos aren't touched)
-🗑 Eliminar	🗑 Delete
-🗑 Papelera · 	🗑 Trash · 
 🗺 Mapas	🗺 Maps
 🚗 Carros y motos	🚗 Cars and motorbikes
 🛍 Productos	🛍 Products
@@ -1321,7 +1238,75 @@ Ya tienes la última versión	You already have the latest version
 🧠 Aprendido: «	🧠 Learned: “
 🧠 Como las que borras	🧠 Like the ones you delete
 🧠 Como las que guardas	🧠 Like the ones you keep
-🧠 Entiende 	🧠 Understands 
 🧠 Parece 	🧠 Looks like 
 🧾 Recibos	🧾 Receipts
 🪪 Documentos	🪪 Documents
+Toca ▶ en el inicio. Izquierda, a la papelera. Derecha, la guardas.	Tap ▶ on the home screen. Left, to the trash. Right, you keep it.
+Actívalos en Más y sabrás quién te mandó cada foto.	Turn them on in More and you'll know who sent you each photo.
+A la bóveda	To the vault
+Un día como hoy	On this day
+Solo 	Just 
+No queda nada por revisar aquí	Nothing left to review here
+ guardada	 saved
+No se pudo guardar: sigue por revisar	Couldn't save it: it's still to review
+Listo: todas quedaron otra vez por revisar	Done: all of them are to review again
+¡Listo!	All done!
+Vas bien	Going well
+Vas a liberar 	You'll free up 
+menos de 1 MB	less than 1 MB
+Así te fue en esta tanda	How this round went
+a la papelera	to the trash
+guardadas	saved
+para después	for later
+Lo de la papelera se puede recuperar durante 30 días.	What goes to the trash can be recovered for 30 days.
+Seguir revisando	Keep reviewing
+Otras 	Another 
+Terminar	Finish
+↶ Volver a la última	↶ Back to the last one
+Deshacer todo	Undo everything
+¿Deshacer todo?	Undo everything?
+Las fotos de esta tanda vuelven a quedar por revisar y se quitan las copias recién guardadas.	The photos from this round go back to review and the copies just saved are removed.
+Borra o conserva	Delete or keep
+Terminé lo que dejaste a medias: 	Finished what you left halfway: 
+Busca: perro en la playa, factura…	Search: dog on the beach, invoice…
+⚡ Solo 20 fotos	⚡ Just 20 photos
+Elige la mejor	Pick the best
+Tu avance	Your progress
+Más herramientas y ajustes	More tools and settings
+Seguir donde ibas	Continue where you were
+📅 Un día como hoy · 	📅 On this day · 
+ del último mes	 from the last month
+De todas	From all
+Herramientas	Tools
+Personas y mascotas	People and pets
+Dónde buscar	Where to look
+ elegido	 chosen
+Orden de «Una por una»	“One by one” order
+. Ya aparece en Más › Chats.	. It's now in More › Chats.
+Detalles	Details
+Ocultar	Hide
+CASI LISTO	ALMOST DONE
+ no se pudo analizar	 couldn't be analyzed
+ no se pudieron analizar	 couldn't be analyzed
+↻  Intentar otra vez	↻  Try again
+Buscas en «	You're searching in “
+»: entran fotos distintas, por eso no marco ninguna.	”: different photos get in, so I don't mark any.
+Volver a lo recomendado	Back to recommended
+Ninguna. En Más › Chats, mantén presionado un chat para ponerle regla.	None. In More › Chats, press and hold a chat to give it a rule.
+Todo revisado ✓	All reviewed ✓
+ ya revisadas	 already reviewed
+borradas	deleted
+liberados	freed
+Espacio liberado por semana	Space freed per week
+Desde hoy cuento lo que limpias cada semana. Aquí lo vas a ver.	From today I count what you clean each week. You'll see it here.
+Esta semana	This week
+La anterior	Last week
+Esta semana: 	This week: 
+ borradas y 	 deleted and 
+Racha de días	Day streak
+ día seguido	 day in a row
+ días seguidos	 days in a row
+Todavía no sé de qué chat es cada foto. Actívalo en Más › Chats.	I don't know yet which chat each photo is from. Turn it on in More › Chats.
+Toca para limpiarlas por montones	Tap to clean them up in piles
+Se revisan todos	All of them are reviewed
+1 elegido	1 chosen

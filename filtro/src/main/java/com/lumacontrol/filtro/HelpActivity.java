@@ -9,10 +9,10 @@ public class HelpActivity extends Help {
 
     @Override String[][] how() {
         return new String[][]{
-                {"🃏", "Una por una", "Izquierda, a la papelera. Derecha, la guardas."},
+                {"🃏", "Una por una", "Toca ▶ en el inicio. Izquierda, a la papelera. Derecha, la guardas."},
                 {"✨", "Analizar", "Encuentra capturas, memes, borrosas y repetidas. Déjalo trabajando mientras carga."},
                 {"🔎", "Buscar", "Escribe lo que se ve: «perro en la playa», «factura»."},
-                {"💬", "Álbumes por chat", "Actívalos en Ajustes y sabrás quién te mandó cada foto."},
+                {"💬", "Chats", "Actívalos en Más y sabrás quién te mandó cada foto."},
                 {"🔒", "Bóveda", "Fotos cifradas que solo se abren con tu huella."}};
     }
 

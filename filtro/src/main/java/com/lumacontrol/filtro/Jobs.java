@@ -140,24 +140,7 @@ class Jobs {
         }
         return out;
     }
-    /** Last «Lo que encontré», saved so the home screen shows it at once. Items carry only their id. */
-    static void saveStats(Context c, Stats s) {
-        try { org.json.JSONObject o = new org.json.JSONObject().put("items", s.items).put("t", System.currentTimeMillis()); org.json.JSONObject f = new org.json.JSONObject();
-            for (Map.Entry<String, List<Media.Item>> e : s.found.entrySet()) { org.json.JSONArray a = new org.json.JSONArray(); for (Media.Item it : e.getValue()) a.put(it.id);
-                f.put(e.getKey(), new org.json.JSONObject().put("ids", a).put("b", s.bytes.getOrDefault(e.getKey(), 0L))); }
-            o.put("found", f);
-            try (java.io.FileWriter w = new java.io.FileWriter(new java.io.File(c.getFilesDir(), "found.json"))) { w.write(o.toString()); } } catch (Exception ignored) {}
-    }
     static volatile long finishedAt;
-    static long statsAge(Context c) { return new java.io.File(c.getFilesDir(), "found.json").lastModified(); }
-    static Stats cachedStats(Context c) {
-        try { java.io.File fl = new java.io.File(c.getFilesDir(), "found.json"); if (!fl.exists()) return null;
-            org.json.JSONObject o = new org.json.JSONObject(new String(java.nio.file.Files.readAllBytes(fl.toPath()), "UTF-8")); Stats s = new Stats(); s.items = o.optInt("items");
-            org.json.JSONObject f = o.getJSONObject("found");
-            for (Iterator<String> i = f.keys(); i.hasNext(); ) { String k = i.next(); org.json.JSONObject x = f.getJSONObject(k); org.json.JSONArray a = x.getJSONArray("ids"); List<Media.Item> l = new ArrayList<>();
-                for (int j = 0; j < a.length(); j++) { Media.Item it = new Media.Item(); it.id = a.getLong(j); l.add(it); } s.found.put(k, l); s.bytes.put(k, x.optLong("b")); }
-            return s; } catch (Exception e) { return null; }
-    }
     static Stats stats(Context c) {
         Stats s = new Stats(); List<Media.Item> l = Media.pending(c, false); s.items = l.size();
         Set<String> dup = dupExtras(c, l); Auto.compute(c, l);

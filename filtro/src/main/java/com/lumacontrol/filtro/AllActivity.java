@@ -18,6 +18,16 @@ public class AllActivity extends Ui {
         {"Ciudad", "Skyscraper|Building|Bridge|Tower|Road|Street", "una calle o edificios de una ciudad"}, {"Comida", "Food|Cake|Pizza|Bread|Fruit|Cuisine|Dessert", "comida en un plato"},
         {"Naturaleza", "Plant|Flower|Tree|Garden|Forest|Grass|Sky|Sunset", "naturaleza, plantas, árboles o un atardecer"}, {"Fiesta", "Party|Balloon|Cake|Christmas|Wedding|Concert", "una fiesta o celebración"},
         {"Casa", "Room|Bed|Couch|Kitchen|Furniture", "el interior de una casa"}, {"Carro", "Car|Vehicle|Motorcycle|Wheel", "un carro o una moto"}};
+    /** Smart albums, for the empty search box. */
+    static final String[][] ALBUMS = {{"🧾 Recibos", "recibo, factura o comprobante de pago"}, {"🪪 Documentos", "cédula, documento de identidad o papel oficial"},
+        {"🐶 Mascotas", "un perro o un gato"}, {"🏞 Paisajes", "paisaje o lugar al aire libre"}, {"👨‍👩‍👧 Personas", "foto de personas juntas"},
+        {"🍽 Comida", "comida o un plato servido"}, {"🎉 Fiestas", "fiesta, cumpleaños o celebración"}, {"💬 Capturas de chat", "captura de pantalla de una conversación de chat"},
+        {"😂 Memes", "un meme"}, {"🌅 Buenos días", "imagen de buenos días con flores y frase"}};
+    /** Suggested searches: shown only when you really have some. */
+    static final String[][] IDEAS = {{"🧾 Recibos", "recibo, factura o comprobante de pago"}, {"💬 Chats", "captura de pantalla de una conversación de chat"}, {"😂 Memes", "un meme"}, {"🌅 Saludos", "imagen de buenos días con flores y frase"},
+        {"🍽 Comida", "comida o un plato servido"}, {"🎉 Fiestas", "fiesta, cumpleaños o celebración"}, {"🏞 Paisajes", "paisaje o lugar al aire libre"}, {"🐶 Mascotas", "un perro o un gato"}, {"🚗 Carros y motos", "un carro o una moto"},
+        {"🛍 Productos", "foto de un producto en venta con precio"}, {"👗 Ropa", "ropa, zapatos o accesorios"}, {"📣 Publicidad", "afiche de publicidad, promoción o evento"}, {"📱 Redes sociales", "captura de pantalla de instagram, tiktok o facebook"},
+        {"🗺 Mapas", "captura de un mapa o una ubicación"}, {"⚽ Deportes", "un partido o un marcador deportivo"}, {"🖼 Frases", "imagen con una frase escrita"}, {"📄 Papeles", "una hoja de papel o documento fotografiado"}, {"🖥 Pantallas", "foto de una pantalla de computador o televisor"}, {"🤳 Selfis", "una selfi"}};
     /** In the trash: which ones you still have somewhere else. */
     private static final String F_COPY = "Con copia guardada", F_SENT = "Enviadas a Google Fotos", F_ALONE = "Sin copia", K_STICKER = "Stickers", K_AUDIO = "Audios", K_DOC = "Documentos y otros"; private Set<String> copied = new HashSet<>(), sentOut = new HashSet<>();
     private boolean trashMode; private long from, to; private long[] ids;
@@ -206,7 +216,7 @@ public class AllActivity extends Ui {
     }
     private void pickChats() {
         Map<String, Integer> n = new TreeMap<>(String.CASE_INSENSITIVE_ORDER); for (Media.Item it : all) if (it.chat != null && !Media.NO_CHAT.equals(it.chat)) n.merge(it.chat, 1, Integer::sum);
-        if (n.isEmpty()) { Toast.makeText(this, "Todavía no sé de qué chat es cada foto. Actívalo en Ajustes › Álbumes por chat.", Toast.LENGTH_LONG).show(); return; }
+        if (n.isEmpty()) { Toast.makeText(this, "Todavía no sé de qué chat es cada foto. Actívalo en Más › Chats.", Toast.LENGTH_LONG).show(); return; }
         Set<String> pick = new HashSet<>(chats);
         LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(dp(18), dp(8), dp(18), 0);
         EditText f = new EditText(this); f.setHint("🔍 Buscar chat"); f.setSingleLine(true); box.addView(f);
@@ -272,7 +282,7 @@ public class AllActivity extends Ui {
         if (ideasBusy || all.isEmpty() || !Find.smart(this) || (ideas != null && Math.abs(ideasFor - all.size() * 10 - Find.precision(this)) < 400 && ideasFor % 10 == Find.precision(this) && System.currentTimeMillis() - ideasAt < 30 * 60_000)) return;
         ideasBusy = true; List<Media.Item> l = new ArrayList<>(all); int key = l.size() * 10 + Find.precision(this);
         new Thread(() -> { List<Object[]> o = new ArrayList<>();
-            try { for (String[] x : SearchActivity.IDEAS) { int k = Find.run(this, l, x[1]).items.size(); if (k >= 3) o.add(new Object[]{x[0], x[1], k}); }
+            try { for (String[] x : IDEAS) { int k = Find.run(this, l, x[1]).items.size(); if (k >= 3) o.add(new Object[]{x[0], x[1], k}); }
                 o.sort((a, b) -> (int) b[2] - (int) a[2]); ideas = o; ideasFor = key; ideasAt = System.currentTimeMillis(); } catch (Throwable ignored) {} finally { ideasBusy = false; }
             runOnUiThread(() -> { if (!isFinishing()) searchHome(); }); }).start();
     }
@@ -338,7 +348,7 @@ public class AllActivity extends Ui {
         if (id != null && !id.isEmpty()) { home.addView(caption("Lo que tienes")); int z = Math.min(14, id.size()); String[] a = new String[z], b = new String[z];
             for (int i = 0; i < z; i++) { a[i] = id.get(i)[0] + " · " + n((int) id.get(i)[2]); b[i] = (String) id.get(i)[1]; } home.addView(flow(a, b, false)); return; }
         home.addView(caption("Álbumes inteligentes"));
-        String[] n = new String[SearchActivity.ALBUMS.length], q = new String[n.length]; for (int i = 0; i < n.length; i++) { n[i] = SearchActivity.ALBUMS[i][0]; q[i] = SearchActivity.ALBUMS[i][1]; }
+        String[] n = new String[ALBUMS.length], q = new String[n.length]; for (int i = 0; i < n.length; i++) { n[i] = ALBUMS[i][0]; q[i] = ALBUMS[i][1]; }
         home.addView(flow(n, q, false));
     }
     private View flow(String[] label, String[] query, boolean removable) {
@@ -458,9 +468,8 @@ public class AllActivity extends Ui {
                     .setPositiveButton("Borrar", (d, w) -> { keepPlace = true; purge(l, () -> { sel.clear(); load(); }); }).setNegativeButton("Cancelar", null).show(); });
         } else {
             act(R.drawable.ln_trash, "Papelera", () -> trash(l, () -> { sel.clear(); keepPlace = true; load(); }));
-            act(R.drawable.ln_heart, "Guardar", () -> new Thread(() -> { int ok = 0; for (Media.Item it : l) if (Media.keep(this, it)) ok++; Media.markDone(this, l, true); int f = ok;
-                List<Media.Item> wa = new ArrayList<>(); for (Media.Item it : l) if (it.wa()) wa.add(it);
-                runOnUiThread(() -> { Toast.makeText(this, f + " guardadas", Toast.LENGTH_SHORT).show(); trash(wa, () -> { sel.clear(); load(); }); }); }).start());
+            act(R.drawable.ln_heart, "Guardar", () -> new Thread(() -> { List<Media.Item> ok = new ArrayList<>(), wa = new ArrayList<>(); for (Media.Item it : l) if (Media.keep(this, it)) { ok.add(it); if (it.wa()) wa.add(it); } Media.markDone(this, ok, true); int f = ok.size();
+                runOnUiThread(() -> { Toast.makeText(this, f + " guardadas" + (f < l.size() ? " · " + (l.size() - f) + " no se pudieron copiar: siguen donde estaban" : ""), Toast.LENGTH_SHORT).show(); trash(wa, () -> { sel.clear(); load(); }); }); }).start());
             act(R.drawable.ln_lock, "Bóveda", () -> Vault.unlock(this, "Mover " + l.size() + " a la bóveda", () -> new Thread(() -> {
                 List<Media.Item> done = new ArrayList<>(); for (Media.Item it : l) if (Vault.add(this, it) != null) done.add(it);
                 runOnUiThread(() -> { Toast.makeText(this, done.size() + " cifradas en la bóveda. Ahora borra los originales de WhatsApp.", Toast.LENGTH_LONG).show();

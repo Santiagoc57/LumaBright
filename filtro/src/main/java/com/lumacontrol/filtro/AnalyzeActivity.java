@@ -11,7 +11,7 @@ import java.util.*;
 
 /** «Analizar»: Immich-style jobs (pause / only missing / redo all), live strip, what it found and what to clean first. */
 public class AnalyzeActivity extends Ui {
-    private LinearLayout col; private ScrollView sv; private Jobs.Stats st; private boolean live = true; private volatile boolean counting;
+    private LinearLayout col; private ScrollView sv; private Jobs.Stats st; private boolean live = true; private volatile boolean counting; private boolean details;
     private final Runnable loop = () -> { if (live && !isFinishing()) tick(); };
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -34,13 +34,13 @@ public class AnalyzeActivity extends Ui {
         col.addView(largeTitle("Analizar"));
         if (st == null) { col.addView(text("Contando tus fotos…", 15, MUTED, false), lp(-2, -2, 12)); return; }
         hero();
-        strip();
-        col.addView(caption("Trabajos"));
+        if (!Meaning.error.isEmpty()) { TextView e = text("⚠️ " + Meaning.error, 13, RED, false); e.setPadding(dp(4), dp(8), dp(4), 0); col.addView(e); }
+        found(); tips();
+        LinearLayout g = group(); col.addView(g, lp(-1, -2, 26)); row(g, null, 0, "Detalles", details ? "Ocultar" : "Ver", () -> { details = !details; build(); });
+        if (!details) return;
+        strip(); col.addView(caption("Trabajos"));
         for (int j : new int[]{Jobs.BASIC, Jobs.FACES, Jobs.MEANING}) job(j);
         if (modelOk()) job(Jobs.PETS);
-        if (!Meaning.error.isEmpty()) { TextView e = text("⚠️ " + Meaning.error, 13, RED, false); e.setPadding(dp(4), dp(8), dp(4), 0); col.addView(e); }
-        found();
-        tips();
         TextView info = text("Cada trabajo solo procesa lo que le falta: si se corta o lo pausas, sigue donde quedó. «Rehacer todo» borra solo los resultados de ese trabajo. "
             + "Sigue con la app cerrada; para que Android no lo corte: Ajustes › Apps › Luma Clean › Batería › Sin restricciones.", 12.5f, MUTED, false);
         info.setPadding(dp(4), dp(22), dp(4), 0); col.addView(info);
@@ -48,9 +48,10 @@ public class AnalyzeActivity extends Ui {
 
     // ---------- hero ----------
     private void hero() {
-        int ok = 0, all = 0; long eta = 0;
-        for (int j = 0; j < Jobs.N; j++) { if ((j == Jobs.MEANING || j == Jobs.PETS) && !modelOk()) continue; ok += st.ok[j]; all += st.all[j]; eta += (long) st.left[j] * Jobs.ms(this, j); }
+        int ok = 0, all = 0, left = 0, fail = 0; long eta = 0;
+        for (int j = 0; j < Jobs.N; j++) { if ((j == Jobs.MEANING || j == Jobs.PETS) && !modelOk()) continue; ok += st.ok[j]; all += st.all[j]; left += st.left[j]; fail += st.fail[j]; eta += (long) st.left[j] * Jobs.ms(this, j); }
         if (Jobs.running >= 0 && Jobs.total > 0) { int j = Jobs.running; long per = Jobs.done > 0 ? (System.currentTimeMillis() - Jobs.startedAt) / Jobs.done : Jobs.ms(this, j); eta += (long) st.left[j] * (per - Jobs.ms(this, j)); }
+        boolean stuck = left == 0 && fail > 0; // only what failed remains
         float f = all == 0 ? 1f : ok / (float) all;
         boolean busy = Jobs.busy();
         BatteryManager bm = getSystemService(BatteryManager.class); boolean charging = bm != null && bm.isCharging();
@@ -60,24 +61,25 @@ public class AnalyzeActivity extends Ui {
         LinearLayout hc = new LinearLayout(this); hc.setOrientation(LinearLayout.VERTICAL); hc.setPadding(dp(22), dp(22), dp(22), dp(22));
         LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout tl = new LinearLayout(this); tl.setOrientation(LinearLayout.VERTICAL);
-        String lab = Jobs.running >= 0 ? "ANALIZANDO · " + Jobs.NAME[Jobs.running].toUpperCase() : Meaning.indexing ? "ANALIZANDO · ENTENDER" : busy ? "EN COLA" : f >= 1f ? "TODO AL DÍA" : "EN PAUSA";
+        String lab = Jobs.running >= 0 ? "ANALIZANDO · " + Jobs.NAME[Jobs.running].toUpperCase() : Meaning.indexing ? "ANALIZANDO · ENTENDER" : busy ? "EN COLA" : f >= 1f ? "TODO AL DÍA" : stuck ? "CASI LISTO" : "EN PAUSA";
         TextView l = display(lab, 13, 0xffffffff, 800); l.setLetterSpacing(0.12f); tl.addView(l);
         TextView big = display(Math.round(f * 100) + " %", 46, 0xffffffff, 800); big.setLetterSpacing(-0.03f); tl.addView(big, lp(-2, -2, 8));
         tl.addView(display(n(ok) + " de " + n(all) + " tareas", 14, 0xccffffff, 500), lp(-2, -2, 2));
         top.addView(tl, new LinearLayout.LayoutParams(0, -2, 1));
-        MainActivity.Ring ring = new MainActivity.Ring(this); ring.bg.setColor(0x33ffffff); ring.fg.setColor(0xffffffff); ring.tx.setColor(0x00ffffff); ring.now(f);
+        Ring ring = new Ring(this); ring.bg.setColor(0x33ffffff); ring.fg.setColor(0xffffffff); ring.tx.setColor(0x00ffffff); ring.now(f);
         top.addView(ring, new LinearLayout.LayoutParams(dp(92), dp(92)));
         hc.addView(top);
         String when = "";
         if (eta > 0 && f < 1f) { long end = System.currentTimeMillis() + eta; Calendar a = Calendar.getInstance(), b = Calendar.getInstance(); b.setTimeInMillis(end);
             String day = a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR) ? "hoy" : b.get(Calendar.DAY_OF_YEAR) - a.get(Calendar.DAY_OF_YEAR) == 1 ? "mañana" : "el " + new SimpleDateFormat("EEEE", new Locale("es")).format(b.getTime());
             when = "Faltan ≈ " + Meaning.left(eta) + " · termina " + day + " a las " + new SimpleDateFormat("h:mm a", new Locale("es")).format(b.getTime()).replace("a. m.", "a. m.").toLowerCase(); }
+        else if (stuck) when = fail + (fail == 1 ? " no se pudo analizar" : " no se pudieron analizar");
         else if (f >= 1f) when = "No queda nada por analizar ✓";
         TextView w = display(when, 15, 0xf2ffffff, 600); hc.addView(w, lp(-2, -2, 16));
         TextView pw = display((charging ? "🔌 Cargando" : "🔋 Sin cargar") + (busy && !charging ? " · gasta batería" : ""), 13, 0xb3ffffff, 500); hc.addView(pw, lp(-2, -2, 4));
-        TextView go = display(busy ? "⏸  Pausar todo" : f >= 1f ? "✓  Al día" : "▶  Analizar lo que falta", 16, 0xff111111, 800); go.setGravity(Gravity.CENTER);
+        TextView go = display(busy ? "⏸  Pausar todo" : f >= 1f ? "✓  Al día" : stuck ? "↻  Intentar otra vez" : "▶  Analizar lo que falta", 16, 0xff111111, 800); go.setGravity(Gravity.CENTER);
         go.setPadding(dp(18), dp(14), dp(18), dp(14)); go.setBackground(round(0xffffffff, 99));
-        press(go, () -> { if (busy) { Jobs.pauseAll(); toast("Pausado. Lo ya hecho queda guardado."); } else if (f < 1f) startAll(); col.postDelayed(this::tick, 600); });
+        press(go, () -> { if (busy) { Jobs.pauseAll(); toast("Pausado. Lo ya hecho queda guardado."); } else if (stuck) new Thread(() -> { Ai.retryFailed(this); Meaning.retryFailed(this); Jobs.enqueueAll(this); }).start(); else if (f < 1f) startAll(); col.postDelayed(this::tick, 600); });
         hc.addView(go, lp(-1, -2, 18));
         hero.addView(hc);
         sparkle(hero, Gravity.BOTTOM | Gravity.END, 26, 90, 12); sparkle(hero, Gravity.TOP | Gravity.END, 128, 16, 10);
@@ -179,48 +181,30 @@ public class AnalyzeActivity extends Ui {
         {Jobs.F_PRIVATE, "🔒", "parecen privadas: pásalas a la bóveda"}, {Jobs.F_DESIGN, "🎨", "páginas, apps, afiches: tus referentes"}};
     private static final int[] FCOL = {0xff10a36a, 0xffe0479e, 0xffe8365d, 0xff2a7bff, 0xff3a3a46, 0xffff7a1a, 0xff5b4cf0, 0xffaf52de,
         0xffe0479e, 0xffff7a1a, 0xff2a7bff, 0xff5b4cf0, 0xff10a36a, 0xffff375f, 0xff3a3a46, 0xff9b4dff};
-    private void found() { foundTiles(this, col, st, false); }
-    /** «Lo que encontré» tiles (also on the home screen, with «Todas» first). */
-    static void foundTiles(Ui a, LinearLayout col, Jobs.Stats st, boolean withAll) {
-        List<Integer> show = new ArrayList<>(); if (withAll) show.add(-1); for (int i = 0; i < FOUND.length; i++) if (st.found.containsKey(FOUND[i][0])) show.add(i);
+    private void found() { foundTiles(this, col, st); }
+    /** «Lo que encontré» tiles . */
+    static void foundTiles(Ui a, LinearLayout col, Jobs.Stats st) {
+        List<Integer> show = new ArrayList<>(); for (int i = 0; i < FOUND.length; i++) if (st.found.containsKey(FOUND[i][0])) show.add(i);
         if (show.isEmpty()) return;
         col.addView(a.caption("Lo que encontré"));
         LinearLayout row = null;
         for (int k = 0; k < show.size(); k++) {
-            int i = show.get(k); boolean all = i < 0;
-            String key = all ? "Todas" : FOUND[i][0]; List<Media.Item> l = all ? null : st.found.get(key); int color = all ? 0xff111111 : FCOL[i];
+            int i = show.get(k);
+            String key = FOUND[i][0]; List<Media.Item> l = st.found.get(key); int color = FCOL[i];
             if (k % 2 == 0) { row = new LinearLayout(a); col.addView(row, a.lp(-1, -2, k == 0 ? 0 : 10)); }
             LinearLayout t = new LinearLayout(a); t.setOrientation(LinearLayout.VERTICAL); t.setPadding(a.dp(16), a.dp(14), a.dp(14), a.dp(14));
             GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.BL_TR, new int[]{0xffffffff, 0xffffffff, (color & 0x00ffffff) | 0x30000000}); bg.setCornerRadius(a.dp(24)); t.setBackground(bg); t.setElevation(a.dp(1));
             LinearLayout top = new LinearLayout(a); top.setGravity(Gravity.CENTER_VERTICAL);
-            top.addView(a.display(n(all ? st.items : l.size()), 26, color, 800), new LinearLayout.LayoutParams(0, -2, 1)); top.addView(a.text(all ? "▦" : FOUND[i][1], 20, a.FG, false));
+            top.addView(a.display(n(l.size()), 26, color, 800), new LinearLayout.LayoutParams(0, -2, 1)); top.addView(a.text(FOUND[i][1], 20, a.FG, false));
             t.addView(top);
             t.addView(a.display(Say.of(key), 16, a.FG, 800), a.lp(-2, -2, 4));
-            t.addView(a.text(all ? "cuadrícula, filtros y orden" : FOUND[i][2] + " · " + Media.mb(st.bytes.get(key)), 12, a.MUTED, false), a.lp(-2, -2, 2));
-            a.press(t, () -> { if (all) a.startActivity(new Intent(a, AllActivity.class)); else open(a, key, l); });
+            t.addView(a.text(FOUND[i][2] + " · " + Media.mb(st.bytes.get(key)), 12, a.MUTED, false), a.lp(-2, -2, 2));
+            a.press(t, () -> { open(a, key, l); });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1); if (k % 2 == 1) lp.leftMargin = a.dp(10); row.addView(t, lp);
         }
         if (show.size() % 2 == 1) { LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(0, 1, 1); fl.leftMargin = a.dp(10); row.addView(new View(a), fl); }
     }
     private void open(String title, List<Media.Item> l) { open(this, title, l); }
-    /** Same findings as a compact list (home screen). */
-    static void foundList(Ui a, LinearLayout g, Jobs.Stats st) {
-        boolean first = true;
-        for (int i = 0; i < FOUND.length; i++) {
-            String key = FOUND[i][0]; List<Media.Item> l = st.found.get(key); if (l == null || l.isEmpty()) continue;
-            if (!first) { View sep = new View(a); sep.setBackgroundColor(a.SEP); LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, 1); sl.leftMargin = a.dp(58); g.addView(sep, sl); }
-            first = false;
-            LinearLayout r = new LinearLayout(a); r.setGravity(Gravity.CENTER_VERTICAL); r.setPadding(a.dp(16), a.dp(11), a.dp(14), a.dp(11));
-            TextView ic = a.text(FOUND[i][1], 17, a.FG, false); ic.setGravity(Gravity.CENTER); ic.setBackground(a.round((FCOL[i] & 0x00ffffff) | 0x22000000, 10)); r.addView(ic, new LinearLayout.LayoutParams(a.dp(32), a.dp(32)));
-            LinearLayout tx = new LinearLayout(a); tx.setOrientation(LinearLayout.VERTICAL); tx.setPadding(a.dp(12), 0, 0, 0);
-            tx.addView(a.text(Say.of(key), 15, a.FG, true)); tx.addView(a.text(FOUND[i][2] + " · " + Media.mb(st.bytes.getOrDefault(key, 0L)), 12, a.MUTED, false));
-            r.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
-            r.addView(a.display(n(l.size()), 17, FCOL[i], 800));
-            TextView chev = a.text("›", 20, a.MUTED, false); chev.setPadding(a.dp(8), 0, 0, a.dp(2)); r.addView(chev);
-            r.setOnClickListener(v -> open(a, key, l)); g.addView(r);
-        }
-        if (first) g.addView(a.text("Todavía no hay nada. Toca «Analizar».", 14, a.MUTED, false));
-    }
     static void open(Ui a, String title, List<Media.Item> l) {
         long[] ids = new long[l.size()]; for (int i = 0; i < ids.length; i++) ids[i] = l.get(i).id;
         a.startActivity(new Intent(a, AllActivity.class).putExtra("ids", ids).putExtra("title", title));

@@ -101,7 +101,7 @@ public class DupFilesActivity extends Ui {
                 for (File f : g) if (!go.contains(f) && f.exists()) safe = true;
                 for (File f : g) { if (!go.contains(f)) continue; if (!safe) { skip++; continue; } move.add(f); size.put(f, f.length()); } }
             List<File> gone = Bin.putFiles(this, move); long fr = 0; for (File f : gone) fr += size.get(f); int n = gone.size(); skip += move.size() - n;
-            android.content.SharedPreferences p = Media.prefs(this); p.edit().putLong("freed", p.getLong("freed", 0) + fr).apply(); long b = fr; int k = n, s = skip;
+            Tally.add(this, 0, 0, fr); long b = fr; int k = n, s = skip;
             runOnUiThread(() -> { Toast.makeText(this, k + " a la papelera · " + Media.mb(b) + (s > 0 ? " · " + s + " sin tocar" : ""), Toast.LENGTH_LONG).show(); if (stop) return; status = "Buscando archivos repetidos…"; build(); scan(); }); }).start();
     }
 }

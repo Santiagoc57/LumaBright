@@ -220,7 +220,7 @@ public class FilesActivity extends Ui {
         new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("¿Mandar " + number(l.size()) + " a la papelera?").setMessage("Se pueden restaurar durante 30 días desde Papelera.").setNegativeButton("Cancelar", null)
             .setPositiveButton("A la papelera", (d, w) -> new Thread(() -> { Set<File> gone = new HashSet<>(Bin.putFiles(this, l)); long s = 0; for (File f : l) if (gone.contains(f)) s += len(f); long z = s;
                 runOnUiThread(() -> { Toast.makeText(this, gone.size() + " a la papelera" + (gone.size() < l.size() ? " · " + (l.size() - gone.size()) + " no se pudieron mover" : ""), Toast.LENGTH_SHORT).show();
-                    android.content.SharedPreferences p = Media.prefs(this); p.edit().putLong("freed", p.getLong("freed", 0) + z).apply(); all = new ArrayList<>(all); all.removeAll(gone); copies.removeAll(gone); keepPlace = true; sel.clear(); choosing = false; taps = 0; refresh(); }); }).start()).show();
+                    Tally.add(this, 0, 0, z); all = new ArrayList<>(all); all.removeAll(gone); copies.removeAll(gone); keepPlace = true; sel.clear(); choosing = false; taps = 0; refresh(); }); }).start()).show();
     }
     private static Uri uri(Context a, File f) { return androidx.core.content.FileProvider.getUriForFile(a, a.getPackageName() + ".files", f); }
     private void send(List<File> fs) { send(this, fs); }

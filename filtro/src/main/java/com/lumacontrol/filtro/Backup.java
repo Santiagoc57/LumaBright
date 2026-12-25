@@ -16,7 +16,7 @@ class Backup {
     static final int FORMAT = 1;
     private static final String[] AS_IS = {"imported.tsv", "senders.tsv", "wa_times.tsv", "doctext.json", "vec_learn.bin"}, LINES = {"done.txt", "dhash.txt", "vid3.txt", "hq.txt"};
     private static final Object[][] RECORDS = {{"vec.bin", Meaning.DIM * 4}, {"tvec.bin", Meaning.DIM * 4}, {"faces.bin", 8 + Faces.D * 4}, {"pets.bin", -Meaning.DIM * 4}};
-    private static final String[] PEOPLE = {"pk_", "pin_", "pex_", "pet_", "fb_"}; private static final Set<String> OTHER = new HashSet<>(Arrays.asList("ruled", "vecFail")), SKIP = new HashSet<>(Arrays.asList("peopleUndo", "rulesReady", "lastBackup", "lastVaultBackup", "restoreMsg", "reviewAt", "othersSay", "toPhotos", "autoRun", "waChats"));
+    private static final String[] PEOPLE = {"pk_", "pin_", "pex_", "pet_", "fb_"}; private static final Set<String> OTHER = new HashSet<>(Arrays.asList("ruled", "vecFail")), SKIP = new HashSet<>(Arrays.asList("peopleUndo", "rulesReady", "lastBackup", "lastVaultBackup", "restoreMsg", "reviewAt", "othersSay", "toPhotos", "autoRun", "waChats", "decided"));
     interface Progress { void at(String s); }
     /** Asks for the fingerprint / PIN again and waits. */
     interface Auth { boolean again(); }
@@ -101,7 +101,7 @@ class Backup {
             for (Iterator<String> i = p.keys(); i.hasNext(); ) { String k = i.next(); if (SKIP.contains(k)) continue; JSONObject o = p.getJSONObject(k);
                 switch (o.getString("t")) { case "set": { Set<String> s = new HashSet<>(); JSONArray a = o.getJSONArray("v"); for (int j = 0; j < a.length(); j++) s.add(a.getString(j)); e.putStringSet(k, people(k) || OTHER.contains(k) ? ks.set(s) : s); break; }
                     case "int": e.putInt(k, o.getInt("v")); break; case "long": e.putLong(k, o.getLong("v")); break; case "bool": e.putBoolean(k, o.getBoolean("v")); break; case "float": e.putFloat(k, Float.parseFloat(o.getString("v"))); break; default: e.putString(k, o.getString("v")); } }
-            if (!e.commit()) throw new IOException("No se pudieron guardar los ajustes"); ok = true; new File(c.getFilesDir(), "found.json").delete();
+            if (!e.commit()) throw new IOException("No se pudieron guardar los ajustes"); ok = true;
         } finally { if (!ok) { for (String n : placed) new File(c.getFilesDir(), n).delete(); for (String n : moved) new File(prev, n).renameTo(new File(c.getFilesDir(), n)); } }
         return new int[]{seen, total};
     }

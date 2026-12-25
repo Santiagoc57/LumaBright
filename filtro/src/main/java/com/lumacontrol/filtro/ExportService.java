@@ -129,7 +129,7 @@ public class ExportService extends AccessibilityService {
     private void stop(String msg) {
         Media.prefs(this).edit().putBoolean("autoRun", false).apply(); step = "idle";
         NotificationManager nm = getSystemService(NotificationManager.class); nm.cancel(7);
-        nm.notify(8, new Notification.Builder(this, "export").setSmallIcon(R.drawable.ic_filtro).setContentTitle("Álbumes por chat").setContentText(msg)
+        nm.notify(8, new Notification.Builder(this, "export").setSmallIcon(R.drawable.ic_filtro).setContentTitle("Chats").setContentText(msg)
             .setContentIntent(PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE)).setAutoCancel(true).build());
         Intent i = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP); startActivity(i);
         h.postDelayed(this::off, 1500);

@@ -51,6 +51,31 @@ public class SafetyTest {
     @Test public void startingHalfwaySkipsNothing() {
         List<String> l = new ArrayList<>(Arrays.asList("a", "b", "c", "d")); assertTrue(ReviewActivity.startAt(l, "c", x -> x)); assertEquals(Arrays.asList("c", "d", "a", "b"), l); assertFalse(ReviewActivity.startAt(l, "gone", x -> x)); assertEquals(4, l.size());
     }
+    // ---- one by one ----
+    @Test public void decisionsOutliveTheApp() throws Exception { // Android closes it halfway: what you swiped is still there
+        Media.prefs(c).edit().clear().commit(); Decided.forget(); Media.Item a = photo(901, "IMG-20240101-WA0001.jpg", "a"), b = photo(902, "IMG-20240101-WA0002.jpg", "bb"); a.uri = b.uri = android.net.Uri.parse("content://x/1");
+        Decided.add(c, a, Decided.TRASH); Decided.add(c, b, Decided.KEPT); Decided.forget(); Media.MOVED.clear();
+        assertEquals(set("901", "902"), Decided.keys(c)); assertEquals("a", read(new File(sd, WA + a.name))); // nothing has moved yet
+        List<Media.Item> l = Decided.list(c, 0); long[] r = Media.trashedNow(c, Bin.put(c, l)); Decided.remove(c, l, 0); assertEquals("the original of a saved copy isn't rubbish", 1, r[0]); assertEquals(1, r[1]); assertEquals(2, Bin.list().size()); assertTrue(Decided.keys(c).isEmpty()); assertTrue(Media.done(c).containsAll(set("901", "902"))); assertEquals(1, Media.prefs(c).getInt("trashed", 0));
+    }
+    @Test public void undoLeavesItAsItWas() throws Exception {
+        Media.prefs(c).edit().clear().commit(); Decided.forget(); Media.Item a = photo(903, "IMG-20240101-WA0003.jpg", "a"); a.uri = android.net.Uri.parse("content://x/1");
+        Decided.add(c, a, Decided.TRASH); Decided.remove(c, Collections.singletonList(a), Decided.KEPT); assertEquals("only the kind asked for", set("903"), Decided.keys(c)); Decided.remove(c, Collections.singletonList(a), Decided.TRASH); assertTrue(Decided.keys(c).isEmpty()); assertTrue(new File(sd, WA + a.name).exists());
+        Media.markDone(c, Collections.singletonList(a), true); Media.unkeep(c, a); assertFalse("pending again", Media.done(c).contains("903")); assertTrue(new File(sd, WA + a.name).exists());
+    }
+    @Test public void waysIn() {
+        java.time.LocalDate d = java.time.LocalDate.of(2026, 12, 25); java.util.function.Function<java.time.LocalDate, Long> at = x -> x.atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
+        assertTrue(ReviewActivity.fits("day", at.apply(d.minusYears(2)), d)); assertFalse("not today's", ReviewActivity.fits("day", at.apply(d), d)); assertFalse(ReviewActivity.fits("day", at.apply(d.minusYears(1).minusDays(1)), d));
+        assertTrue(ReviewActivity.fits("recent", at.apply(d.minusDays(30)), d)); assertFalse(ReviewActivity.fits("recent", at.apply(d.minusDays(31)), d)); assertTrue(ReviewActivity.fits("random", 0, d));
+    }
+    @Test public void oldOrderSettingStillCounts() {
+        Media.prefs(c).edit().clear().putBoolean("oldest", true).commit(); String old = ReviewActivity.order(c); Media.prefs(c).edit().putBoolean("oldest", false).commit(); assertNotEquals(old, ReviewActivity.order(c));
+    }
+    @Test public void weeksAndStreak() {
+        JSONObject h = new JSONObject(); java.time.LocalDate fri = java.time.LocalDate.of(2026, 12, 25); Tally.put(h, fri.minusDays(1), 3, 1, 100); Tally.put(h, fri.minusDays(2), 1, 0, 50); Tally.put(h, fri.minusDays(5), 9, 0, 900);
+        assertArrayEquals(new long[]{4, 1, 150}, Tally.week(h, fri, 0)); assertArrayEquals("Sunday belongs to the week before", new long[]{9, 0, 900}, Tally.week(h, fri, 1));
+        assertEquals("today doesn't break it", 2, Tally.streak(h, fri)); Tally.put(h, fri, 0, 1, 0); assertEquals(3, Tally.streak(h, fri)); Tally.put(h, fri, 0, -5, 0); assertEquals("never below zero", 0, Tally.day(h, fri)[1]);
+    }
     @Test public void filterSentence() {
         assertEquals("Se ve solo: Personas o Animales + Último mes, menos Capturas", Ui.sentence(Arrays.asList(Arrays.asList("Personas", "Animales"), Arrays.asList("Último mes")), Arrays.asList("Capturas"))); assertEquals("Se ve todo, menos Memes", Ui.sentence(new ArrayList<>(), Arrays.asList("Memes")));
     }

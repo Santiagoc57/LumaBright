@@ -98,7 +98,7 @@ public class ViewerActivity extends Ui {
     private void trashOne() { Media.Item it = cur(); if (it == null) return; trash(Collections.singletonList(it), () -> removeCur("A la papelera")); }
     private void keepOne() {
         Media.Item it = cur(); if (it == null) return;
-        new Thread(() -> { boolean ok = Media.keep(this, it); Media.markDone(this, Collections.singletonList(it), true);
+        new Thread(() -> { boolean ok = Media.keep(this, it); if (ok) Media.markDone(this, Collections.singletonList(it), true);
             runOnUiThread(() -> { if (!ok) { Toast.makeText(this, "No se pudo guardar", Toast.LENGTH_SHORT).show(); return; }
                 if (it.wa()) trash(Collections.singletonList(it), () -> removeCur("Guardada ♥")); else removeCur("Guardada ♥"); }); }).start();
     }

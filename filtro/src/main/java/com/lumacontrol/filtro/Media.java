@@ -48,7 +48,7 @@ class Media {
         return out;
     }
     static List<Item> pendingAll(Context c, boolean oldestFirst) {
-        Set<String> done = done(c);
+        Set<String> done = new HashSet<>(done(c)); done.addAll(Decided.keys(c));
         List<Item> out = new ArrayList<>();
         Uri files = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL);
         String sel = "(" + MediaStore.Files.FileColumns.RELATIVE_PATH + " LIKE ? OR " + MediaStore.Files.FileColumns.RELATIVE_PATH + " LIKE ? OR " + MediaStore.Files.FileColumns.RELATIVE_PATH + " LIKE ?)"
@@ -153,7 +153,7 @@ class Media {
     /** Copies to Pictures/WhatsApp guardadas (Google Photos backs that folder up once you turn it on). */
     static boolean keep(Context c, Item it) { return keep(c, it, KEEP_DIR); }
     static boolean keep(Context c, Item it, String dir) {
-        if (!it.wa()) { Learn.record(c, it, Ai.KEEP); return true; } // already in the gallery (and Google Photos): just mark it reviewed
+        if (!it.wa()) { Tally.add(c, 0, 1, 0); Learn.record(c, it, Ai.KEEP); return true; } // already in the gallery (and Google Photos): just mark it reviewed
         ContentResolver cr = c.getContentResolver();
         ContentValues v = new ContentValues();
         v.put(MediaStore.MediaColumns.DISPLAY_NAME, it.name);
@@ -169,10 +169,22 @@ class Media {
         } catch (Exception e) { cr.delete(dst, null, null); return false; }
         finally { if (small != null) small.delete(); }
         v.clear(); v.put(MediaStore.MediaColumns.IS_PENDING, 0); cr.update(dst, v, null, null);
-        prefs(c).edit().putInt("kept", prefs(c).getInt("kept", 0) + 1).apply();
+        Tally.add(c, 0, 1, 0); COPIES.put(it.key(), dst);
         synchronized (MOVED) { MOVED.add(it.key()); }
         Learn.record(c, it, Ai.KEEP);
         return true;
+    }
+    private static final Map<String, Uri> COPIES = new java.util.concurrent.ConcurrentHashMap<>();
+    /** Undo of keep: takes away the copy just made (only while the original is still in its place) and the photo is pending again. */
+    static void unkeep(Context c, Item it) {
+        synchronized (MOVED) { MOVED.remove(it.key()); }
+        Uri u = COPIES.remove(it.key()); if (u != null && it.path != null && new File(Environment.getExternalStorageDirectory(), it.path + it.name).exists()) try { c.getContentResolver().delete(u, null, null); } catch (Exception ignored) {}
+        Tally.add(c, 0, -1, 0); markDone(c, Collections.singletonList(it), false);
+    }
+    /** Accounts for what just went to the trash. Originals of saved copies don't count as freed. Returns {to the trash, bytes}. */
+    static long[] trashedNow(Context c, List<Item> l) {
+        long freed = 0; int junk = 0; for (Item it : l) { boolean moved; synchronized (MOVED) { moved = MOVED.remove(it.key()); } COPIES.remove(it.key()); if (!moved) { freed += it.size; junk++; Learn.record(c, it, Ai.TRASH); } }
+        markDone(c, l, true); Tally.add(c, junk, 0, freed); return new long[]{junk, freed};
     }
     /** Copies and makes sure it is all there (full = 0: size unknown). */
     static void copyWhole(InputStream in, OutputStream out, long full) throws IOException {
