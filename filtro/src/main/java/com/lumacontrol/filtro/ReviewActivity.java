@@ -116,7 +116,8 @@ public class ReviewActivity extends Ui {
         Media.Item it = items.get(idx);
         int bin = Decided.list(this, Decided.TRASH).size(), kept = count(1);
         counter.setText((idx + 1) + " de " + items.size() + (bin == 0 ? "" : "  ·  " + bin + " a la papelera") + (kept == 0 ? "" : "  ·  " + kept + (kept == 1 ? " guardada" : " guardadas")));
-        info.setText(new SimpleDateFormat("EEE d MMM yyyy · h:mm a", new Locale("es")).format(new Date(it.date)) + " · " + (it.size < 1048576 ? "<1 MB" : Media.mb(it.size))
+        boolean sent = Math.abs(it.taken - it.date) < 86400_000L; // else the file is newer than the photo: only its real day is known
+        info.setText(new SimpleDateFormat(sent ? "EEE d MMM yyyy · h:mm a" : "EEE d MMM yyyy", new Locale("es")).format(new Date(sent ? it.date : it.taken)) + " · " + (it.size < 1048576 ? "<1 MB" : Media.mb(it.size))
             + (it.path.contains("Video") ? " · video" : ""));
         clip.set(it.video ? it.uri : null); if (resume) Media.prefs(this).edit().putString("reviewAt", it.key()).apply();
         boolean known = it.chat != null && !Media.NO_CHAT.equals(it.chat);

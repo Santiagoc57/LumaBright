@@ -121,7 +121,7 @@ public class MainActivity extends Ui {
                 if (isFinishing() || my != built) return;
                 big.setText(n == 0 ? "Todo listo ✓" : number(n)); sub.setText(n == 0 ? "No queda nada por revisar" : "fotos y videos · " + Media.mb(by)); start.setText(on ? "Seguir donde ibas" : "Empezar"); bot.setVisibility(n == 0 ? View.GONE : View.VISIBLE); few.setVisibility(n > 20 ? View.VISIBLE : View.GONE);
                 day.setText("📅 Un día como hoy · " + number(sd)); day.setVisibility(sd > 0 ? View.VISIBLE : View.GONE);
-                dot(recP, number(rc) + " del último mes", 0xff3ec6ff); dot(ranP, "De todas", 0xffc86bfa); dot(capP, number(cp) + " por revisar", 0xffff6b8b); done.setText((ok + n == 0 ? 100 : Math.round(ok * 100f / (ok + n))) + " %");
+                dot(recP, number(rc) + " en 30 días", 0xff3ec6ff); dot(ranP, "De todas", 0xffc86bfa); dot(capP, number(cp) + " por revisar", 0xffff6b8b); done.setText((ok + n == 0 ? 100 : Math.round(ok * 100f / (ok + n))) + " %");
             });
             Auto.refresh(this, pend); // bursts, designs and private ones, for the filters
         }).start();
