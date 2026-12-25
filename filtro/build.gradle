@@ -18,3 +18,4 @@ android {
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
 dependencies { testImplementation 'junit:junit:4.13.2'; testImplementation 'org.robolectric:robolectric:4.14.1'; implementation 'com.google.mlkit:image-labeling:17.0.9'; implementation 'com.google.mlkit:face-detection:16.1.7'; implementation 'com.google.mlkit:text-recognition:16.0.1'; implementation 'androidx.media3:media3-transformer:1.4.1'; implementation 'androidx.media3:media3-effect:1.4.1'; implementation 'androidx.media3:media3-common:1.4.1'; implementation 'androidx.core:core:1.13.1'; implementation platform('org.jetbrains.kotlin:kotlin-bom:2.4.0'); implementation 'com.google.ai.edge.litertlm:litertlm-android:0.19.1'; implementation 'com.google.ai.edge.litert:litert:1.4.2'; implementation 'com.google.mediapipe:tasks-vision:0.10.29' }
+apply from: rootProject.file('i18n.gradle') // Spanish in the code, English in i18n/en.tsv

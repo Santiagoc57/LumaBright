@@ -29,7 +29,7 @@ public class FilesActivity extends Ui {
     private volatile int readDone, readTotal; private final Handler h = new Handler(Looper.getMainLooper()); private android.media.MediaPlayer player; private File playing;
 
     @Override protected void onCreate(Bundle b) {
-        super.onCreate(b); cat = getIntent().getIntExtra("cat", ALL); order = Media.prefs(this).getString("forder", "Recientes");
+        super.onCreate(b); cat = getIntent().getIntExtra("cat", ALL); order = Say.fileOrder(Media.prefs(this).getString("forder", "Recientes"));
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(BG);
         LinearLayout head = new LinearLayout(this); head.setOrientation(LinearLayout.VERTICAL); head.setPadding(dp(16), dp(50), dp(16), dp(8));
         LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
@@ -100,6 +100,7 @@ public class FilesActivity extends Ui {
     static String ext(String name) { String n = name.toLowerCase(Locale.ROOT).replaceAll("\\s*\\(\\d+\\)$", ""); int i = n.lastIndexOf('.'); return i < 0 ? "" : n.substring(i + 1).trim(); }
     private static final Map<String, String> KIND = new java.util.concurrent.ConcurrentHashMap<>();
     static String type(String name) { return KIND.computeIfAbsent(name, FilesActivity::typeOf); }
+    static boolean audio(String name) { return type(name).equals("Audios"); }
     private static String typeOf(String name) { return EXT.getOrDefault(ext(name), "Otros"); }
     static String glyph(String name) {
         switch (type(name)) { case "PDF": return "📕"; case "Word": return "📘"; case "Excel": return "📗"; case "PowerPoint": return "📙"; case "Comprimidos (zip, rar)": return "🗜"; case "Photoshop (psd)": case "Illustrator (ai, eps)": case "Otros de diseño": return "🎨";
@@ -120,7 +121,7 @@ public class FilesActivity extends Ui {
             case MONTH: return age < 30 * day; case OLD3: return age > 90 * day; case OLD12: return age > 365 * day; case COPY: return copies.contains(f); case JUNK: return why(f) != null; default: return true; }
     }
     private static int groupOf(String k) { if (k.startsWith("t:")) return 100; if (k.startsWith("c:")) return 101; for (int i = 0; i < GROUPS.length; i++) if (Arrays.asList(GROUPS[i]).indexOf(k) > 0) return i; return 102; }
-    private static String label(String k) { return k.startsWith("t:") || k.startsWith("c:") ? k.substring(2) : k; }
+    private static String label(String k) { return k.startsWith("t:") || k.startsWith("c:") ? k.substring(2) : Say.of(k); }
     private String haystack(File f) { String t = DocText.cached(this, f); return Ai.plain(f.getName() + " " + type(f.getName()) + " " + (t == null ? "" : t)); }
     private static boolean has(String hay, String q) { for (String w : Ai.plain(q).split("\\s+")) if (!hay.contains(w)) return false; return true; }
     private void refresh() {

@@ -17,13 +17,13 @@
         <activity android:name=".WeatherActivity" android:exported="true" android:label="Luma Clima">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
-        <activity android:name=".RadarActivity" android:exported="false" android:label="Radar de lluvia" />
+        <activity android:name=".RadarActivity" android:exported="false" android:label="@string/l_radar" />
         <activity android:name=".AlarmSetupActivity" android:exported="false" android:label="Luma Alarmas" android:taskAffinity="com.lumacontrol.clima.alarms" android:icon="@mipmap/ic_launcher_alarms"/>
         <activity-alias android:name=".AlarmsLauncher" android:targetActivity=".AlarmSetupActivity" android:exported="true" android:label="Luma Alarmas" android:icon="@mipmap/ic_launcher_alarms">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity-alias>
         <service android:name=".AlarmSafety" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
-        <activity android:name=".AlarmRingActivity" android:exported="false" android:label="Alarma" android:showWhenLocked="true" android:turnScreenOn="true"
+        <activity android:name=".AlarmRingActivity" android:exported="false" android:label="@string/l_alarm" android:showWhenLocked="true" android:turnScreenOn="true"
             android:launchMode="singleTask" android:excludeFromRecents="true" android:taskAffinity="com.lumacontrol.clima.alarm" android:screenOrientation="portrait"/>
         <receiver android:name=".AlarmFire" android:exported="false"/>
         <receiver android:name=".AlarmImport" android:exported="true" android:permission="com.lumacontrol.clima.permission.IMPORT_ALARM">
@@ -43,7 +43,7 @@
         <receiver android:name=".Reports" android:exported="false"/>
         <provider android:name=".WeatherProvider" android:authorities="com.lumacontrol.clima.weather" android:exported="true"/>
         <activity android:name=".WelcomeActivity" android:exported="false" android:launchMode="singleTop" android:screenOrientation="portrait" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden" android:windowSoftInputMode="adjustResize|stateHidden"/>
-        <activity android:name=".HelpActivity" android:exported="false" android:label="Ayuda"/>
+        <activity android:name=".HelpActivity" android:exported="false" android:label="@string/l_help"/>
         <provider android:name=".ShareProvider" android:authorities="${applicationId}.share" android:exported="false" android:grantUriPermissions="true"/>
     </application>
 </manifest>

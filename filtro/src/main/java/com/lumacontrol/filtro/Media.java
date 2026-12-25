@@ -38,7 +38,8 @@ class Media {
     /** Received WhatsApp media not yet decided, newest first (or oldest first). */
     static final String NO_CHAT = "Antes de activar álbumes";
     /** Chats chosen as "today's albums" (empty = all). */
-    static Set<String> albums(Context c) { return new HashSet<>(prefs(c).getStringSet("albums", new HashSet<>())); }
+    static Set<String> albums(Context c) { Set<String> o = new HashSet<>(); for (String x : prefs(c).getStringSet("albums", new HashSet<>())) o.add(album(x)); return o; }
+    private static String album(String x) { switch (x) { case "Antes de activar álbumes": return NO_CHAT; default: return x; } } // chosen in either language
     static List<Item> pending(Context c, boolean oldestFirst) {
         Set<String> want = albums(c);
         List<Item> all = pendingAll(c, oldestFirst);

@@ -38,12 +38,12 @@ public class AllActivity extends Ui {
         trashMode = "trash".equals(getIntent().getStringExtra("mode"));
         ids = getIntent().getLongArrayExtra("ids");
         String filter = getIntent().getStringExtra("filter"); if (filter != null && !"Todas".equals(filter)) want.add(filter);
-        order = ids != null ? "Relevancia" : Media.prefs(this).getString("order", "Recientes");
+        order = ids != null ? "Relevancia" : Say.order(Media.prefs(this).getString("order", "Recientes"));
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(BG);
         head = new LinearLayout(this); head.setOrientation(LinearLayout.VERTICAL); head.setPadding(dp(16), dp(50), dp(16), dp(8));
         searchMode = getIntent().getBooleanExtra("search", false); if (searchMode) order = "Recientes"; like = getIntent().getStringExtra("like"); if (like != null) order = "Relevancia"; person = getIntent().getStringExtra("person");
         from = getIntent().getLongExtra("from", 0); to = getIntent().getLongExtra("to", Long.MAX_VALUE);
-        String t0 = trashMode ? "Papelera" : like != null ? "Parecidas" : searchMode ? "Buscar" : getIntent().hasExtra("title") ? getIntent().getStringExtra("title") : want.isEmpty() ? "Buscar" : filter;
+        String t0 = trashMode ? "Papelera" : like != null ? "Parecidas" : searchMode ? "Buscar" : getIntent().hasExtra("title") ? getIntent().getStringExtra("title") : want.isEmpty() ? "Buscar" : label(filter);
         // Row 1: title · icon buttons
         LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
         title = largeTitle(t0); title.setTextSize(28); title.setSingleLine(true); title.setEllipsize(android.text.TextUtils.TruncateAt.END); title.setPadding(0, 0, 0, 0);
@@ -140,7 +140,7 @@ public class AllActivity extends Ui {
         TextView t = menuChip(ic, label, on); t.setMaxWidth(dp(190)); t.setEllipsize(android.text.TextUtils.TruncateAt.END); t.setOnClickListener(v -> r.run());
         LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-2, -2); l.rightMargin = dp(8); chips.addView(t, l);
     }
-    private static String label(String k) { if (k.startsWith("p:") || k.startsWith("l:")) return k.substring(2); switch (k) { case Jobs.F_FACE: return "Personas"; case Jobs.F_TRASH: return "Parece basura"; case Jobs.F_KEEP: return "Para guardar"; case Jobs.F_ASK: return "Dudosas"; case Jobs.F_BURST: return "Repetidas de una ráfaga"; case Jobs.F_BURN: return "Con mucha luz"; default: return k; } }
+    private static String label(String k) { if (k.startsWith("p:") || k.startsWith("l:")) return k.substring(2); switch (k) { case Jobs.F_FACE: return "Personas"; case Jobs.F_TRASH: return "Parece basura"; case Jobs.F_KEEP: return "Para guardar"; case Jobs.F_ASK: return "Dudosas"; case Jobs.F_BURST: return "Repetidas de una ráfaga"; case Jobs.F_BURN: return "Con mucha luz"; default: return Say.of(k); } }
     private static final String[][] GROUPS = {{"Tipo", "Fotos", "Videos", K_STICKER, K_AUDIO, K_DOC},
         {"Qué se ve", Jobs.F_FACE, Jobs.F_ANIMAL, Jobs.F_CAP, Jobs.F_DOC, Jobs.F_IMPORTANT, Jobs.F_MEME, Jobs.F_CHAIN, Jobs.F_EXPIRE, Jobs.F_DESIGN, Jobs.F_PRIVATE},
         {"Calidad y copias", Jobs.F_DUP, Jobs.F_BURST, Jobs.F_BLUR, Jobs.F_EYES, Jobs.F_DARK, Jobs.F_BURN},
@@ -183,7 +183,7 @@ public class AllActivity extends Ui {
     /** The trash mixes photos with everything else. */
     private static String kind(Media.Item it) {
         if (it.video) return "Videos"; if (it.binKey == null) return "Fotos"; String n = Bin.original(it.binKey), t = FilesActivity.type(n);
-        return n.toLowerCase(Locale.ROOT).endsWith(".webp") || n.toLowerCase(Locale.ROOT).endsWith(".was") ? K_STICKER : t.equals("Imágenes") ? "Fotos" : t.equals("Videos") ? "Videos" : t.equals("Audios") ? K_AUDIO : K_DOC;
+        return n.toLowerCase(Locale.ROOT).endsWith(".webp") || n.toLowerCase(Locale.ROOT).endsWith(".was") ? K_STICKER : t.equals("Imágenes") ? "Fotos" : t.equals("Videos") ? "Videos" : FilesActivity.audio(n) ? K_AUDIO : K_DOC;
     }
     private boolean match(String f, Media.Item it) {
         long now = System.currentTimeMillis(); Set<String> t = tags.get(it.key()); Integer v = verdict.get(it.key());
@@ -247,8 +247,8 @@ public class AllActivity extends Ui {
             return;
         }
         String sq = yes.length() > 1 ? yes : null;
-        if (sq == null && hide.isEmpty() && only.isEmpty()) { searchGen++; exact = new HashSet<>(); conf = new HashMap<>(); parsed = new ArrayList<>(); shown = base; if ("Relevancia".equals(order) && ids == null) order = Media.prefs(this).getString("order", "Recientes"); labels(); sort(); draw(); preselect(); return; }
-        if (sq == null && "Relevancia".equals(order) && ids == null) { order = Media.prefs(this).getString("order", "Recientes"); labels(); }
+        if (sq == null && hide.isEmpty() && only.isEmpty()) { searchGen++; exact = new HashSet<>(); conf = new HashMap<>(); parsed = new ArrayList<>(); shown = base; if ("Relevancia".equals(order) && ids == null) order = Say.order(Media.prefs(this).getString("order", "Recientes")); labels(); sort(); draw(); preselect(); return; }
+        if (sq == null && "Relevancia".equals(order) && ids == null) { order = Say.order(Media.prefs(this).getString("order", "Recientes")); labels(); }
         int gen = ++searchGen; countPill.setText("Buscando…");
         new Thread(() -> {
             List<Media.Item> l = base; Set<String> ex = new HashSet<>(); Map<String, Integer> cf = new HashMap<>();
@@ -258,7 +258,7 @@ public class AllActivity extends Ui {
             List<String> fpr = pr;
             List<Media.Item> fl = l; Set<String> fe = ex; Map<String, Integer> fc = cf;
             runOnUiThread(() -> { if (gen != searchGen) return; exact = fe; conf = fc; shown = fl; parsed = fpr;
-                if (sq != null && !"Relevancia".equals(order) && Media.prefs(this).getString("order", "Recientes").equals(order)) { order = "Relevancia"; labels(); }
+                if (sq != null && !"Relevancia".equals(order) && Say.order(Media.prefs(this).getString("order", "Recientes")).equals(order)) { order = "Relevancia"; labels(); }
                 sort(); draw();
                 preselect(); });
         }).start();

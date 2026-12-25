@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 
 /** Keeps the last crash in files/crash.txt, so it can go with «Contar un problema». It never leaves the phone by itself. */
 public class App extends android.app.Application {
+    @Override protected void attachBaseContext(android.content.Context c) { super.attachBaseContext(c); L.init(this); }
     @Override public void onCreate() {
         super.onCreate();
         Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();

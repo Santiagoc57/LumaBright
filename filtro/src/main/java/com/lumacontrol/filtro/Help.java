@@ -58,6 +58,8 @@ public abstract class Help extends Activity {
         col.addView(top);
 
         tips("Cómo se usa", how());
+        LinearLayout g = section("Idioma · Language");
+        row(g, L.name(this), "La app se abre otra vez", this::language);
         LinearLayout c = section("Compartir y ayuda");
         row(c, "Invitar a alguien", "Mándale la app", this::invite);
         row(c, "Ver la bienvenida otra vez", "Permisos y tu pase", () -> startActivity(new Intent(this, WelcomeActivity.class)));
@@ -70,6 +72,13 @@ public abstract class Help extends Activity {
         v.setGravity(Gravity.CENTER);
         v.setPadding(dp(12), dp(28), dp(12), 0);
         col.addView(v);
+    }
+
+    /** The phone's language, Spanish or English. */
+    void language() {
+        String[] n = new String[L.NAMES.length]; int on = 0;
+        for (int k = 0; k < n.length; k++) { n[k] = L.NAMES[k][1]; if (L.NAMES[k][0].equals(L.get(this))) on = k; }
+        dialog("Idioma · Language").setSingleChoiceItems(n, on, (d, w) -> { d.dismiss(); if (!L.NAMES[w][0].equals(L.get(this))) L.set(this, L.NAMES[w][0]); }).setNegativeButton("Cancelar", null).show();
     }
 
     int dp(float v) { return Welcome.dp(this, v); }

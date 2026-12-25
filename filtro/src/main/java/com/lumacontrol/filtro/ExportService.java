@@ -111,7 +111,7 @@ public class ExportService extends AccessibilityService {
                     if (!noMedia) { noMedia = true; go("open"); } else { noMedia = false; skipped++; go("back"); }
                     return;
                 }
-                if (clickText(r, "Álbum en Luma Clean", false)) { p.edit().putLong("lastImport", 0).apply(); go("import"); return; }
+                if ((clickText(r, "Álbum en Luma Clean", false) || clickText(r, "Album in Luma Clean", false))) { p.edit().putLong("lastImport", 0).apply(); go("import"); return; }
                 if (!pkg.equals(WA)) { AccessibilityNodeInfo s = scrollable(r); if (s != null) s.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD); }
                 if (waited() > 15 * 60_000) back("list");
                 return;

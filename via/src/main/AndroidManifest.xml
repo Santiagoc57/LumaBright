@@ -44,7 +44,7 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/via_widget"/>
         </receiver>
         <activity android:name=".WelcomeActivity" android:exported="false" android:launchMode="singleTop" android:screenOrientation="portrait" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden" android:windowSoftInputMode="adjustResize|stateHidden"/>
-        <activity android:name=".HelpActivity" android:exported="false" android:label="Ayuda"/>
+        <activity android:name=".HelpActivity" android:exported="false" android:label="@string/l_help"/>
         <provider android:name=".ShareProvider" android:authorities="${applicationId}.share" android:exported="false" android:grantUriPermissions="true"/>
     </application>
 </manifest>

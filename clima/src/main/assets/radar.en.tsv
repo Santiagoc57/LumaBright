@@ -1,0 +1,21 @@
+☔ Lluvia donde estás	☔ Rain where you are
+Calculando…	Working it out…
+>Ahora<	>Now<
+'Ahora'	'Now'
+Cargando radar…	Loading radar…
+☔ Lluvia<	☔ Rain<
+🌡 Temperatura	🌡 Temperature
+>Débil<	>Light<
+>Tormenta<	>Storm<
+['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado']	['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']
+'Pronóstico'	'Forecast'
+'Hace '+Math.max(1,-diff)+' min'	Math.max(1,-diff)+' min ago'
+· alta resolución	· high resolution
+No se pudo cargar el radar. Revisa internet.	Could not load the radar. Check your internet.
+mm<0.5?'débil':mm<2?'moderada':'fuerte'	mm<0.5?'Light':mm<2?'Moderate':'Heavy'
+'🌧 Lluvia '+intensity(max)+' ahora · '	'🌧 '+intensity(max)+' rain now · '
+seguirá las próximas 2 h	it goes on for the next 2 h
+para en ~	stops in ~
+☀ Sin lluvia en las próximas 2 horas	☀ No rain in the next 2 hours
+'🌦 Lluvia '+intensity(max)+' en ~'	'🌦 '+intensity(max)+' rain in ~'
+No se pudo calcular la lluvia en tu ubicación.	Could not work out the rain at your location.

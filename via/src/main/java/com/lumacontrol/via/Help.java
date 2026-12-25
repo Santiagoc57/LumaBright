@@ -67,6 +67,8 @@ public abstract class Help extends Activity {
 
         backup();
         tips("Cómo se usa", how());
+        LinearLayout g = section("Idioma · Language");
+        row(g, L.name(this), "La app se abre otra vez", this::language);
         LinearLayout c = section("Compartir y ayuda");
         row(c, "Invitar a alguien", "Mándale la app", this::invite);
         row(c, "Ver la bienvenida otra vez", "Permisos y tu pase", () -> startActivity(new Intent(this, WelcomeActivity.class)));
@@ -171,6 +173,13 @@ public abstract class Help extends Activity {
         Welcome.once(this).edit().putBoolean("back", true).apply();
         String more = restored();
         tell("Listo ✓", "Tu copia ya está aquí." + (more.isEmpty() ? "" : "\n\n" + more) + "\n\nLos permisos no viajan en la copia: si es un teléfono nuevo, la app te los pide otra vez.", () -> startActivity(Intent.makeRestartActivityTask(new android.content.ComponentName(this, home()))));
+    }
+
+    /** The phone's language, Spanish or English. */
+    void language() {
+        String[] n = new String[L.NAMES.length]; int on = 0;
+        for (int k = 0; k < n.length; k++) { n[k] = L.NAMES[k][1]; if (L.NAMES[k][0].equals(L.get(this))) on = k; }
+        dialog("Idioma · Language").setSingleChoiceItems(n, on, (d, w) -> { d.dismiss(); if (!L.NAMES[w][0].equals(L.get(this))) L.set(this, L.NAMES[w][0]); }).setNegativeButton("Cancelar", null).show();
     }
 
     int dp(float v) { return Welcome.dp(this, v); }

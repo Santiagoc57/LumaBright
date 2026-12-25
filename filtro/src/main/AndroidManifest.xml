@@ -35,7 +35,7 @@
         <activity android:name=".ToolsActivity" android:exported="false"/>
         <activity android:name=".PeopleActivity" android:exported="false"/>
         <provider android:name="androidx.core.content.FileProvider" android:authorities="com.lumacontrol.filtro.files" android:exported="false" android:grantUriPermissions="true"><meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/files"/></provider>
-        <activity android:name=".ImportActivity" android:exported="true" android:label="Álbum en Luma Clean">
+        <activity android:name=".ImportActivity" android:exported="true" android:label="@string/l_album">
             <intent-filter><action android:name="android.intent.action.SEND"/><action android:name="android.intent.action.SEND_MULTIPLE"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="*/*"/></intent-filter>
         </activity>
         <activity android:name=".BackupActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|uiMode"/>
@@ -43,14 +43,14 @@
         <activity android:name=".MatchActivity" android:exported="false"/>
         <activity android:name=".ViewerActivity" android:exported="false" android:configChanges="orientation|screenSize"/>
         <service android:name=".Senders" android:exported="true" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"><intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter></service>
-        <service android:name=".ExportService" android:exported="true" android:label="Luma Clean · exportar chats" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"><intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter><meta-data android:name="android.accessibilityservice" android:resource="@xml/export_service"/></service>
+        <service android:name=".ExportService" android:exported="true" android:label="@string/l_export" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"><intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter><meta-data android:name="android.accessibilityservice" android:resource="@xml/export_service"/></service>
         <receiver android:name=".Daily" android:exported="true">
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter>
         </receiver>
         <service android:name=".MeaningJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE"/>
     <service android:name=".IndexService" android:exported="false" android:foregroundServiceType="dataSync"/>
         <activity android:name=".WelcomeActivity" android:exported="false" android:launchMode="singleTop" android:screenOrientation="portrait" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden" android:windowSoftInputMode="adjustResize|stateHidden"/>
-        <activity android:name=".HelpActivity" android:exported="false" android:label="Ayuda"/>
+        <activity android:name=".HelpActivity" android:exported="false" android:label="@string/l_help"/>
         <provider android:name=".ShareProvider" android:authorities="${applicationId}.share" android:exported="false" android:grantUriPermissions="true"/>
     </application>
 </manifest>

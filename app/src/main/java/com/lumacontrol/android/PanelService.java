@@ -1238,7 +1238,7 @@ public class PanelService extends AccessibilityService {
                     StringBuilder b = new StringBuilder(c.getString(c.getColumnIndexOrThrow("icon"))).append(' ')
                         .append(c.getLong(c.getColumnIndexOrThrow("temp"))).append("° ").append(c.getString(c.getColumnIndexOrThrow("text")));
                     String now = c.getString(c.getColumnIndexOrThrow("nowcast")), tip = c.getString(c.getColumnIndexOrThrow("tip"));
-                    String extra = now != null && !now.startsWith("Sin lluvia") ? now : tip;
+                    String extra = now != null && !now.startsWith("Sin lluvia") && !now.startsWith("No rain") ? now : tip;
                     if (extra != null) b.append("  ·  ").append(extra);
                     line = b.toString();
                 }

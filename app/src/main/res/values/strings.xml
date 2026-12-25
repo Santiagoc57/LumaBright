@@ -3,4 +3,9 @@
     <string name="panel_desc">Luma Panel: muestra un panel de notificaciones propio al deslizar desde el borde superior. Solo dibuja el panel; no lee el contenido de tus pantallas.</string>
     <string name="panel_widget_desc">Toca para abrir Luma Panel</string>
     <string name="events_widget_desc">Música, llamadas, pedidos y descargas mientras ocurren</string>
+    <string name="l_panel">Personalizar panel</string>
+    <string name="l_shot">Editar captura</string>
+    <string name="l_pin">📌 Fijar</string>
+    <string name="l_open">Abrir Luma Panel</string>
+    <string name="l_help">Ayuda</string>
 </resources>

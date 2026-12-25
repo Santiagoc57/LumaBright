@@ -1,0 +1,335 @@
+# Español<TAB>inglés. Cómo funciona: i18n.gradle
+ cámaras	 cameras
+ cámaras activas · 	 active cameras · 
+ cámaras en las listas oficiales	 cameras in the official lists
+ cámaras pasadas · máx 	 cameras passed · max 
+ de 	 of 
+ dispositivo(s)	 device(s)
+ en 	 in 
+ exceso	 time over
+ inactivas	 inactive
+ kilómetro	 kilometer
+ kilómetros	 kilometers
+ km en carretera	 km on the highway
+ m en ciudad y 	 m in town and 
+ metros	 meters
+ metros, radar de velocidad. Pasa a menos de sesenta.	 meters, speed radar. Pass at under sixty.
+ metros, radar»	 meters, radar”
+ sin excesos. Muy bien.	 without speeding. Well done.
+ Vas a 	 You're at 
+ veces por encima del límite	 times over the limit
+ veces por encima del límite.	 times over the limit.
+ y 	 and 
+ y medio	 and a half
+ y una vez por encima del límite.	 and once over the limit.
+ · inactiva	 · inactive
+ · siempre dentro del límite 👏	 · always within the limit 👏
+ · toca para volver a avisar	 · tap to be told again
+ · ¡sin excesos! 👏	 · no speeding! 👏
+%.1f km de viaje	%.1f km trip
+%.1f km en %d min · %d cámaras · máx %d km/h%s	%.1f km in %d min · %d cameras · max %d km/h%s
+%.1f km · %d min · prom %d · máx %d	%.1f km · %d min · avg %d · max %d
+, baja a 	, slow to 
+, pasaste 	, you passed 
+, sin cámaras en el camino.	, with no cameras on the way.
+: un problema	: a problem
+\n\nLos permisos no viajan en la copia: si es un teléfono nuevo, la app te los pide otra vez.	\n\nPermissions don't travel in the copy: on a new phone, the app asks you for them again.
+\n\nNo se puede deshacer.	\n\nIt can't be undone.
+\n\nReemplaza las opciones que tienes ahora.	\n\nIt replaces the options you have now.
+\n\nSi la guardaste en este teléfono, pásala a Drive o a tu computador.	\n\nIf you saved it on this phone, move it to Drive or your computer.
+\n\nTodo sigue como estaba.	\n\nEverything is as it was.
+\nGuárdala fuera de este teléfono, por ejemplo en Drive. El archivo no lleva contraseña.	\nKeep it outside this phone, on Drive for example. The file has no password.
+\nMedellín (SIMM) y área metropolitana (ANSV) · actualizada el 	\nMedellín (SIMM) and metropolitan area (ANSV) · updated on 
+a la altura de 	near 
+Abre Google Maps normal: Luma Vía te habla por encima. Desde la notificación puedes marcar «➕ Cámara aquí».	Open Google Maps as usual: Luma Vía talks over it. From the notification you can mark “➕ Camera here”.
+Abrir los datos de la app ›	Open the app info ›
+Activar voz	Turn voice on
+Activo · 	On · 
+Actualizando…	Updating…
+Actualizar listas oficiales	Update official lists
+Agrégala desde la notificación al pasar por ahí.	Add it from the notification as you drive by.
+Ahora no	Not now
+Ajustes	Settings
+Al detectar que vas en carro	When it detects you're in a car
+Al navegar con Maps, Zaxor o Waze	When navigating with Maps, Zaxor or Waze
+Alcaldía de Medellín y Agencia Nacional de Seguridad Vial (todo el país)	Medellín City Hall and the National Road Safety Agency (all of Colombia)
+Arranca	Starts
+Arrancar solo al conectar el Bluetooth del carro	Start by itself when the car's Bluetooth connects
+Así no tienes que acordarte. También hay un botón para empezar a mano.	So you don't have to remember. There's also a button to start by hand.
+Atrás	Back
+Aunque no navegues ni tengas el Bluetooth del carro	Even if you're not navigating and have no car Bluetooth
+Avisar en carretera a (y otra vez a 500 m)	On the highway, tell me at (and again at 500 m)
+Avisar en ciudad a	In town, tell me at
+Avisos	Alerts
+Avisos en pantalla	On-screen alerts
+Ayuda	Help
+Aún no hay GPS para guardar la cámara	No GPS yet to save the camera
+Aún no hay viajes. Aquí verás cada semana tus kilómetros, velocidad promedio y si pasaste alguna cámara por encima del límite.	No trips yet. Each week you'll see your kilometers here, average speed and whether you passed a camera over the limit.
+Baja a 	Slow to 
+Baja las listas oficiales y la imagen del punto de cada cámara.	It downloads the official lists and each camera's picture.
+Bluetooth del carro	Car Bluetooth
+Borrar todo	Delete everything
+Borrar todo de este teléfono	Delete everything from this phone
+Buen viaje	Have a good trip
+Burbuja	Bubble
+Burbuja encima de Maps	Bubble over Maps
+Burbuja encima del mapa	Bubble over the map
+Busca un lugar o una calle	Search for a place or a street
+Buscando GPS…	Looking for GPS…
+Buscando…	Searching…
+Buscar versión nueva	Look for a new version
+Callar este viaje	Mute this trip
+Calmado	Calm
+Cancelar	Cancel
+Cargando las cámaras…\n 	Loading the cameras…\n 
+Cerrar	Close
+Como recién instalada	As if just installed
+Compartir	Share
+Compartir y ayuda	Share and help
+Contar un problema	Report a problem
+Continuar	Continue
+Copia de seguridad	Backup
+Copia de seguridad y ayuda	Backup and help
+Copia lista ✓	Copy ready ✓
+COPILOTO	COPILOT
+Cuando navegas	When you navigate
+Cuando tú digas	When you say so
+Cuando vas en carro	When you're in a car
+Cámara	Camera
+Cámara (agregada por ti)	Camera (added by you)
+Cámara agregada	Added camera
+cámara agregada por ti	camera added by you
+Cámara cerca	Camera nearby
+Cámara de fotodetección	Traffic camera
+cámara de fotodetección	traffic camera
+Cámara guardada.	Camera saved.
+Cámaras	Cameras
+cámaras	cameras
+cámaras agregadas por ti	cameras added by you
+Cámaras de Medellín y el área	Cameras in Medellín and nearby
+Cámaras más cercanas	Nearest cameras
+cámaras y radares de las listas oficiales, ya en tu teléfono	cameras and radars from the official lists, already on your phone
+Cámaras: Alcaldía de Medellín y Agencia Nacional de Seguridad Vial	Cameras: Medellín City Hall and the National Road Safety Agency
+Cómo se usa	How to use it
+d 'de' MMM	MMM d
+d 'de' MMMM yyyy	MMMM d, yyyy
+d MMM	MMM d
+Deja hundida la cámara en la lista para quitarla.	Hold the camera in the list to remove it.
+Demostración: el aviso sale antes de la cámara	Demo: the alert comes before the camera
+Descargar	Download
+Desde	Since
+Después	Later
+Detener	Stop
+doscientos	two hundred
+DriveService.java|es	en
+EEE d · h:mm a	EEE d · h:mm a
+El teléfono no dejó guardar. ¿Tiene espacio?	The phone didn't let me save. Is there space?
+El teléfono reconoce el movimiento.	The phone recognizes the movement.
+Empezar	Start
+Empezar a manejar	Start driving
+Empezar de cero	Start from scratch
+Empieza cuando arrancas una ruta y termina al acabarla	Starts when you begin a route and ends when it's over
+En 	In 
+en 	in 
+En carretera	On the highway
+En carretera te aviso dos veces: lejos y a 500 metros.	On the highway I tell you twice: from afar and at 500 meters.
+En ciudad	In town
+En este teléfono o en uno nuevo	On this phone or a new one
+En un kilómetro, radar de velocidad a la altura de Aguacatala. Pasa a menos de 60.	In one kilometer, speed radar near Aguacatala. Pass at under 60.
+Entendido	Got it
+Entrar	Enter
+Enviar 	Send 
+Es del 	It's from 
+es-es-x-eea	en-us-x-tpf
+es-us-x-esf	en-us-x-iob
+es-us-x-sfb	en-us-x-sfg
+Esa copia es de otra app de Luma	That copy is from another Luma app
+Esa copia es de una versión más nueva. Actualiza la app primero	That copy is from a newer version. Update the app first
+Esa copia está vacía	That copy is empty
+Ese archivo no es una copia de Luma	That file isn't a Luma copy
+Ese archivo no es una copia de Luma, o está dañado	That file isn't a Luma copy, or it's damaged
+Esperando movimiento…	Waiting for movement…
+Esta semana	This week
+Esta semana · %.0f km	This week · %.0f km
+excesos	over limit
+Falta permitir a Luma Vía ver las notificaciones, para saber cuándo navegas.	Luma Vía still needs to see notifications, to know when you're navigating.
+Falta una cámara	A camera is missing
+femenina suave (automática)	soft female (automatic)
+Foto de la cámara o un mapa con su ubicación y sentido	Photo of the camera or a map with its location and direction
+Guarda tus viajes, invita a alguien y mira qué pasa con tus datos	Save your trips, invite someone and see what happens with your data
+Guarda tus viajes, las cámaras que agregaste, quitaste o silenciaste, tu carro y tus opciones.	Keeps your trips, the cameras you added, removed or muted, your car and your options.
+Habla por encima de Maps o Waze	Talks over Maps or Waze
+Hacer copia	Make a copy
+hacia el 	heading 
+hacia el norte	northbound
+hacia el occidente	westbound
+hacia el oriente	eastbound
+hacia el sur	southbound
+Help.java|es	en
+Hola, esto es	Hi, this is
+Hola. Mientras navegas, yo te cuido de las cámaras.	Hi. While you navigate, I'll watch out for cameras.
+Hola. Te aviso de las cámaras en el camino.	Hi. I'll tell you about the cameras on the way.
+Imagen del punto en la notificación	Picture of the spot in the notification
+Incluir cámaras inactivas	Include inactive cameras
+Instala voces en español en Ajustes › Texto a voz	Install English voices in Settings › Text-to-speech
+Invitar a alguien	Invite someone
+km viaje	km trip
+km/h prom.	km/h avg.
+La Alcaldía las marca inactivas, pero pueden volver a prenderse	The city marks them inactive, but they may be turned on again
+La app se abre otra vez	The app opens again
+Las listas pueden tener errores. Manda lo que digan las señales de la vía.	The lists may have mistakes. The road signs are what counts.
+Lista oficial	Official list
+Listo	Done
+Listo ✓	Done ✓
+Llegaste. Viaje de %s kilómetros	You've arrived. A %s kilometer trip
+Los viajes se sumaron a los que ya tenías.	The trips were added to the ones you had.
+Luma Vía necesita permiso de ubicación	Luma Vía needs location permission
+Luma Vía · manejando	Luma Vía · driving
+Límite en ciudad si la cámara no tiene uno	Limit in town if the camera has none
+MainActivity.java|es	en
+MainActivity.java|noroccidente	northwest
+MainActivity.java|nororiente	northeast
+MainActivity.java|norte	north
+MainActivity.java|occidente	west
+MainActivity.java|oriente	east
+MainActivity.java|sur	south
+MainActivity.java|suroccidente	southwest
+MainActivity.java|suroriente	southeast
+metros	meters
+Mi carro	My car
+Modo manejo	Driving mode
+Muévelo para verlo brillar y tira del talón para entrar	Move it to see it shine and pull the stub to enter
+Mándale la app	Send them the app
+navegando	navigating
+No encontré un navegador	I didn't find a browser
+No hay cámaras con ese nombre	No cameras with that name
+No hay un navegador para abrirla	There's no browser to open it
+No paso por aquí	I don't go this way
+No pude escribir ahí. Prueba en otra carpeta.	I couldn't write there. Try another folder.
+No pude leer ese archivo.	I couldn't read that file.
+No pude mirar. Revisa tu conexión	I couldn't check. Look at your connection
+No se hizo la copia	The copy wasn't made
+No se pudo actualizar	Couldn't update
+No se pudo crear la imagen	Couldn't create the image
+No se pudo preparar la app	Couldn't get the app ready
+No se recuperó	Nothing recovered
+Notificaciones	Notifications
+Para arrancar solo con el Bluetooth del carro, permite la ubicación «Todo el tiempo».	To start only with the car's Bluetooth, allow location “All the time”.
+Para la burbuja, permite «Mostrar sobre otras apps».	For the bubble, allow “Display over other apps”.
+Para saber qué cámara tienes adelante.	To know which camera is ahead of you.
+Pasa a menos de 	Pass at under 
+Pasa con las apps que no vienen de la Play Store. Se arregla una sola vez:\n\n1. Toca «Permitir» arriba y deja que Android diga que no.\n2. Vuelve y toca «Abrir los datos de la app».\n3. En el menú ⋮ elige «Permitir ajustes restringidos».\n4. Vuelve y toca «Permitir» otra vez.	It happens with apps that don't come from the Play Store. You fix it just once:\n\n1. Tap “Allow” above and let Android say no.\n2. Come back and tap “Open the app info”.\n3. In the ⋮ menu choose “Allow restricted settings”.\n4. Come back and tap “Allow” again.
+Pasaste la cámara	You passed the camera
+Paso 	Step 
+Permisos y tu pase	Permissions and your pass
+Permitir	Allow
+Pitido	Beep
+por movimiento	by movement
+Preparando la app…	Getting the app ready…
+Preparando la imagen…	Getting the image ready…
+Próxima cámara	Next camera
+Que se prenda sola	Let it turn itself on
+quinientos	five hundred
+Quitar	Remove
+Qué estaba haciendo y qué pasó:\n\n\n—\n	What I was doing and what happened:\n\n\n—\n
+Qué pasa con tus datos	What happens with your data
+Radar de velocidad	Speed radar
+radar de velocidad	speed radar
+Recuperar	Recover
+Recuperar una copia	Recover a copy
+Respeta el semáforo y pasa a menos de 	Mind the traffic light and pass at under 
+Resumen al llegar	Summary on arrival
+Resumen del viaje	Trip summary
+Ritmo de la voz	Voice pace
+Saltar	Skip
+Saludo al empezar	Greeting when starting
+Se activa con: 	Turns on with: 
+Se activa sola	Turns itself on
+Se baja con tu navegador. Al terminar, ábrela y toca «Actualizar». Tus datos se quedan.	It downloads with your browser. When it finishes, open it and tap “Update”. Your data stays.
+Se borran tus viajes, las cámaras que agregaste o silenciaste y tus opciones.	You lose your trips, the cameras you added or muted and your options.
+Se enciende sola cuando manejas	Turns itself on when you drive
+Se queda en tu teléfono	It stays on your phone
+Se usa mientras manejas y no sale de tu teléfono.	Used while you drive and never leaves your phone.
+Seguir así	Go on like this
+Seguir sin GPS	Go on without GPS
+Semana del 	Week of 
+Semana pasada	Last week
+sentido 	direction 
+Silenciadas	Muted
+Sin cámaras adelante	No cameras ahead
+Sin cámaras cerca	No cameras nearby
+Sin cámaras cerca · 	No cameras nearby · 
+Sin internet para cargar la imagen	No internet to load the picture
+Sin voz en este viaje	No voice on this trip
+Sola cuando navegas, por movimiento o con el Bluetooth del carro. O toca «Empezar a manejar».	On its own when you navigate, by movement or with the car's Bluetooth. Or tap “Start driving”.
+Sola, cuando manejas	By itself, when you drive
+Solo mira si Maps, Waze o Zaxor te está guiando.	It only checks whether Maps, Waze or Zaxor is guiding you.
+Son 3 pasos. Hazlos con el carro parado.	It's 3 steps. Do them with the car parked.
+spa	eng
+Suave	Soft
+Te avisa a	I tell you at
+Te avisa de cámaras y radares con voz	Tells you about cameras and radars out loud
+Te dice dónde está la cámara y el límite	Tells you where the camera is and the limit
+Te dice dónde está la cámara y el límite. Eliges a qué distancia.	Tells you where the camera is and the limit. You choose how far ahead.
+Te dice los km, cámaras y excesos del viaje	Tells you the trip's km, cameras and times over the limit
+Termina el viaje primero: se está guardando.	End the trip first: it's being recorded.
+Terminar	End
+Tiene 	It has 
+Tienes la 	You have 
+Toca para elegir	Tap to choose
+Toca para elegir otra y escucharla	Tap to choose another and hear it
+Toca para empezar	Tap to start
+Todavía no tienes ninguna	You don't have any yet
+trescientos	three hundred
+Trips.java|es	en
+Tu copia ya está aquí.	Your copy is here now.
+Tu teléfono no tiene esa pantalla. Búscala en Ajustes.	Your phone doesn't have that screen. Look for it in Settings.
+Tu teléfono no tiene una app de archivos	Your phone doesn't have a files app
+Tu teléfono no tiene una voz instalada	Your phone has no voice installed
+Tu velocidad encima del mapa. Arrástrala donde quieras.	Your speed on top of the map. Drag it wherever you want.
+Tu velocidad y el límite, siempre a la vista.	Your speed and the limit, always in sight.
+Tu velocidad y la próxima cámara mientras manejas.	Your speed and the next camera while you drive.
+tus opciones	your options
+TUS VIAJES	YOUR TRIPS
+Tus viajes, velocidades y cámaras agregadas. No hay cuenta ni servidor.	Your trips, speeds and added cameras. No account and no server.
+Tú eliges a quién se lo mandas	You choose who you send it to
+Ubicación precisa	Precise location
+Un circulito con tu velocidad y el límite; arrástralo donde quieras	A little circle with your speed and the limit; drag it wherever you want
+Un sonido corto antes de cada aviso	A short sound before each alert
+Una ayuda, no un permiso	A help, not a license
+una cámara	one camera
+Una que sobra	One too many
+Una vez al día la app mira en GitHub si hay versión nueva. No manda datos tuyos.	Once a day the app checks GitHub for a new version. It sends none of your data.
+unos metros	a few meters
+Va con el último error que hubo	Includes the last error there was
+Ve si Maps o Waze te está guiando. Las demás notificaciones las ignora.	It sees whether Maps or Waze is guiding you. It ignores other notifications.
+Velocidad y próxima cámara	Speed and next camera
+Veo que vas manejando. Te aviso de las cámaras.	I see you're driving. I'll tell you about the cameras.
+Ver en Google Maps	See in Google Maps
+Ver la bienvenida otra vez	See the welcome again
+Ver las 	See all 
+Versiones nuevas	New versions
+viaje	trip
+viajes	trips
+Vibrar	Vibrate
+Volver	Back
+Voz	Voice
+Voz (toca para escucharla)	Voice (tap to hear it)
+Voz encendida	Voice on
+Voz: 	Voice: 
+Ya tienes la última versión	You already have the latest version
+Yendo hacia el 	Heading 
+«En 	“In 
+¿Android no te deja activarlo?	Android won't let you turn it on?
+¿Borrar esta cámara que agregaste?	Delete this camera you added?
+¿Borrar todo?	Delete everything?
+¿Con cuánto tiempo?	How far ahead?
+¿Cuál es tu carro?	Which one is your car?
+¿La usabas en otro teléfono? Recupera tu copia	Did you use it on another phone? Recover your copy
+¿Por dónde vas?	Where are you?
+¿Quitar esta cámara de tus avisos? (ya no existe, está mal ubicada…)	Remove this camera from your alerts? (it's gone, it's in the wrong place…)
+¿Recuperar esta copia?	Recover this copy?
+Última: 	Last: 
+✓ Tu copia ya está aquí. Faltan los permisos.	✓ Your copy is here now. Only the permissions are left.
+➕ Cámara aquí	➕ Camera here
+🔊  Escuchar un aviso	🔊  Hear an alert

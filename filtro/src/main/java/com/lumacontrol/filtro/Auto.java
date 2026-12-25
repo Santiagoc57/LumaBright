@@ -14,9 +14,9 @@ import java.util.regex.Pattern;
 class Auto {
     // ---------------- findings ----------------
     private static final Pattern EXPIRE = Pattern.compile("c[oó]digo|verificaci[oó]n|\\botp\\b|\\b\\d{6}\\b|boleto|ticket|entrada|\\bqr\\b|pase de abordar|check.?in|reserva|vuelo"
-        + "|pago exitoso|transacci[oó]n exitosa|comprobante|transferencia|nequi|daviplata|pse|aprobad[ao]|referencia de pago|domicilio|pedido|rappi|tu orden");
+        + "|pago exitoso|transacci[oó]n exitosa|comprobante|transferencia|nequi|daviplata|pse|aprobad[ao]|boarding pass|verification code|security code|tracking number|payment successful|referencia de pago|domicilio|pedido|rappi|tu orden");
     private static final Pattern IMPORTANT = Pattern.compile("c[eé]dula|ciudadan[ií]a|registradur[ií]a|rep[uú]blica de colombia|pasaporte|licencia de conducci[oó]n|tarjeta de identidad"
-        + "|factura|\\bnit\\b|total a pagar|recibo|certificad|diploma|contrato|escritura|\\beps\\b|historia cl[ií]nica|f[oó]rmula m[eé]dica|incapacidad|declaraci[oó]n de renta|soat|tecnomec");
+        + "|passport|driver.?s licen[cs]e|social security|birth certificate|invoice|receipt|total due|tax return|medical record|factura|\\bnit\\b|total a pagar|recibo|certificad|diploma|contrato|escritura|\\beps\\b|historia cl[ií]nica|f[oó]rmula m[eé]dica|incapacidad|declaraci[oó]n de renta|soat|tecnomec");
     /** Picture-meaning sets (computed with «Lo que encontré», kept in memory for the filters). */
     private static volatile Map<String, Set<String>> sem = new HashMap<>();
     static void tags(Context c, Media.Item it, JSONObject o, boolean cap, Set<String> t) {
@@ -72,7 +72,7 @@ class Auto {
         try { if (s != null) return new JSONArray(s); return new JSONArray().put(new JSONObject().put("if", Jobs.F_IMPORTANT).put("do", "docs")); } catch (Exception e) { return new JSONArray(); }
     }
     static void saveRules(Context c, JSONArray a) { Media.prefs(c).edit().putString("rules", a.toString()).apply(); }
-    static String label(JSONObject r) { int i = Arrays.asList(DO).indexOf(r.optString("do")); return r.optString("if") + "  →  " + (i < 0 ? "?" : DO_NAME[i]); }
+    static String label(JSONObject r) { int i = Arrays.asList(DO).indexOf(r.optString("do")); return Say.of(r.optString("if")) + "  →  " + (i < 0 ? "?" : DO_NAME[i]); }
     private static Set<String> ruled(Context c) { return new HashSet<>(Media.prefs(c).getStringSet("ruled", Collections.emptySet())); }
 
     /** What your rules want to do, before doing it. */
@@ -142,8 +142,8 @@ class Auto {
             LinearLayout col = new LinearLayout(a); col.setOrientation(LinearLayout.VERTICAL); Dialog[] d = new Dialog[1]; boolean keep = false;
             col.addView(a.text("Todavía no moví nada. Toca un grupo para ver las fotos.", 14, a.MUTED, false));
             for (int i = 0; i < q.items.size(); i++) { JSONObject r = q.rule.get(i); String cond = r.optString("if"), dd = r.optString("do"); List<Media.Item> l = q.items.get(i); int y = q.yours.get(i); if ("keep".equals(dd)) keep = true;
-                col.addView(a.sheetRow(cond + (isWho(cond) ? "\n" + y + (y == 1 ? " la marcaste tú · " : " las marcaste tú · ") + (l.size() - y) + (l.size() - y == 1 ? " la reconocí yo" : " las reconocí yo") : ""), l.size() + "  ›", true, () -> { d[0].dismiss();
-                    long[] ids = new long[l.size()]; for (int j = 0; j < ids.length; j++) ids[j] = l.get(j).id; Intent in = new Intent(a, AllActivity.class).putExtra("ids", ids).putExtra("title", cond);
+                col.addView(a.sheetRow(Say.of(cond) + (isWho(cond) ? "\n" + y + (y == 1 ? " la marcaste tú · " : " las marcaste tú · ") + (l.size() - y) + (l.size() - y == 1 ? " la reconocí yo" : " las reconocí yo") : ""), l.size() + "  ›", true, () -> { d[0].dismiss();
+                    long[] ids = new long[l.size()]; for (int j = 0; j < ids.length; j++) ids[j] = l.get(j).id; Intent in = new Intent(a, AllActivity.class).putExtra("ids", ids).putExtra("title", Say.of(cond));
                     if (cond.startsWith("🐾 ")) in.putExtra("pet", cond.substring(3)); if (cond.startsWith("👤 ")) in.putExtra("person", cond.substring(3)); a.startActivity(in); }), a.lp(-1, -2, 8));
                 col.addView(a.text("Las " + what(a, dd) + ".", 13, a.MUTED, false), a.lp(-1, -2, 4)); }
             if (keep) col.addView(a.text(PHOTOS, 13, a.MUTED, false), a.lp(-1, -2, 10));
@@ -186,8 +186,8 @@ class Auto {
     private static void newRule(Ui a) {
         List<String> ifs = new ArrayList<>(Arrays.asList(Jobs.F_DESIGN, Jobs.F_IMPORTANT, Jobs.F_CHAIN, Jobs.F_MEME, Jobs.F_EXPIRE, Jobs.F_DUP, Jobs.F_BURST, Jobs.F_BLUR, Jobs.F_DARK, Jobs.F_BURN, Jobs.F_EYES, Jobs.F_CAP));
         for (String n : Faces.named(a).keySet()) ifs.add("👤 " + n); for (String p : Find.pets(a)) ifs.add("🐾 " + p);
-        new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Si la foto es…").setItems(ifs.toArray(new String[0]), (x, w) ->
-            new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle(ifs.get(w) + " → …").setItems(DO_NAME, (y, h) -> {
+        new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Si la foto es…").setItems(ifs.stream().map(Say::of).toArray(String[]::new), (x, w) ->
+            new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle(Say.of(ifs.get(w)) + " → …").setItems(DO_NAME, (y, h) -> {
                 try { JSONArray rs = rules(a); rs.put(new JSONObject().put("if", ifs.get(w)).put("do", DO[h])); saveRules(a, rs);
                     Media.prefs(a).edit().remove("ruled").apply(); // the new rule also looks at what is already there
                     Toast.makeText(a, "Regla guardada · al terminar el análisis te muestro qué encontró", Toast.LENGTH_LONG).show(); Jobs.enqueue(a, Jobs.BASIC); } catch (Exception ignored) {}

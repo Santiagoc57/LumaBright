@@ -1,1 +1,3 @@
-<resources><string name="w_desc">Velocidad y próxima cámara</string></resources>
+<resources><string name="w_desc">Velocidad y próxima cámara</string>
+    <string name="l_help">Ayuda</string>
+</resources>

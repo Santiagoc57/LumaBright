@@ -1,0 +1,160 @@
+/*
+ * English without touching the code: every phrase is written in Spanish in the sources, and i18n/en.tsv says how it
+ * reads in English (Spanish <TAB> English, exactly as between the quotes, spaces included). Before compiling, a copy of
+ * the sources is made where "Hola" becomes (L.en ? "Hello" : "Hola"); the layouts and strings.xml get their -en copy.
+ * What isn't in the file stays as it is. «File.java|Hola<TAB>Hi» counts only in that file; the same text on both sides,
+ * with a file, leaves that one alone. The task prints the phrases still without English.
+ */
+def L_JAVA = '''package PKG;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.content.res.Configuration;
+import android.content.res.Resources;
+import java.time.LocalDate;
+import java.time.format.TextStyle;
+import java.util.Locale;
+
+/** The language of the app: the phone's (Spanish, or English for any other), or the one chosen. Made by i18n.gradle. */
+final class L {
+    static boolean en;
+    /** To choose from: what is kept, and its name. */
+    static final String[][] NAMES = {{"", "Automático · Automatic"}, {"es", "Español"}, {"en", "English"}};
+
+    private static Locale phone() { return Resources.getSystem().getConfiguration().getLocales().get(0); }
+
+    /** The phone speaks another language than the app. */
+    private static boolean other() { return !phone().getLanguage().equals(en ? "en" : "es"); }
+
+    static String get(Context c) { return c.getSharedPreferences("lang", 0).getString("lang", ""); }
+
+    static String name(Context c) { for (String[] n : NAMES) if (n[0].equals(get(c))) return n[1]; return NAMES[0][1]; }
+
+    /** First thing the app does, before any phrase is read. */
+    static void init(Context c) {
+        String v = "";
+        try { v = get(c); } catch (Exception ignored) { }
+        en = v.isEmpty() ? !phone().getLanguage().equals("es") : v.equals("en");
+        if (other()) Locale.setDefault(loc());
+    }
+
+    static Locale loc() { return !other() ? phone() : en ? Locale.US : new Locale("es", "CO"); }
+
+    /** The screens follow the app and not the phone: calendars, clocks, layouts. */
+    static void put(Configuration o) { if (other()) o.setLocale(loc()); }
+
+    static Context wrap(Context c) {
+        if (!other()) return c;
+        Configuration o = new Configuration(c.getResources().getConfiguration());
+        put(o);
+        return c.createConfigurationContext(o);
+    }
+
+    /** Keeps the choice and opens the app again, so that everything is read in that language. */
+    @android.annotation.SuppressLint("ApplySharedPref")
+    static void set(Activity a, String v) {
+        a.getSharedPreferences("lang", 0).edit().putString("lang", v).commit();
+        if (android.os.Build.VERSION.SDK_INT >= 33) try { // the names Android shows (its dialogs, the calendar) follow too
+            a.getSystemService(android.app.LocaleManager.class).setApplicationLocales(v.isEmpty() ? android.os.LocaleList.getEmptyLocaleList() : new android.os.LocaleList(v.equals("en") ? Locale.US : new Locale("es", "CO")));
+        } catch (Exception ignored) { }
+        Intent i = a.getPackageManager().getLaunchIntentForPackage(a.getPackageName());
+        if (i != null) a.startActivity(Intent.makeRestartActivityTask(i.getComponent()));
+        Runtime.getRuntime().exit(0);
+    }
+
+    /** «jueves 24 de diciembre de 2026» or «Thursday, December 24, 2026». */
+    static String day(LocalDate d, boolean week, boolean year) {
+        String w = week ? d.getDayOfWeek().getDisplayName(TextStyle.FULL, loc()) : "", m = d.getMonth().getDisplayName(TextStyle.FULL, loc());
+        if (en) return (week ? w + ", " : "") + m + " " + d.getDayOfMonth() + (year ? ", " + d.getYear() : "");
+        return (week ? w + " " : "") + d.getDayOfMonth() + " de " + m + (year ? " de " + d.getYear() : "");
+    }
+}
+'''
+
+def out = new File(buildDir, 'generated/i18n')
+def tsv = file('i18n/en.tsv')
+
+/** The literals of a Java file, as [start, end], leaving out comments and characters. */
+def literals = { String t ->
+    def r = []; int i = 0, n = t.length()
+    while (i < n) {
+        char c = t.charAt(i)
+        if (t.startsWith('//', i)) { i = t.indexOf('\n', i); if (i < 0) i = n }
+        else if (t.startsWith('/*', i)) i = t.indexOf('*/', i) + 2
+        else if (c == ('\'' as char) || c == ('"' as char)) {
+            int j = i + 1
+            while (t.charAt(j) != c) j += t.charAt(j) == ('\\' as char) ? 2 : 1
+            if (c == ('"' as char)) r << [i, j + 1]
+            i = j + 1
+        } else i++
+    }
+    r
+}
+
+def i18n = tasks.register('i18n') {
+    inputs.dir('src/main/java'); inputs.dir('src/main/res'); inputs.file(tsv); inputs.file(rootProject.file('i18n.gradle'))
+    outputs.dir(out)
+    doLast {
+        def all = [:], one = [:], used = [] as Set, missing = [] as Set
+        tsv.eachLine('UTF-8') { s ->
+            if (s.isEmpty() || s.startsWith('#')) return
+            int k = s.indexOf('\t'); if (k < 0) throw new GradleException("i18n/en.tsv: sin tabulador: $s")
+            def es = s.substring(0, k), en = s.substring(k + 1), m = es =~ /^(\w+\.java)\|(?s)(.*)$/
+            if (m.matches()) one[es] = en else all[es] = en
+        }
+        delete out
+        def src = file('src/main/java')
+        fileTree(src).each { f ->
+            def to = new File(out, 'java/' + src.toPath().relativize(f.toPath())); to.parentFile.mkdirs()
+            if (!f.name.endsWith('.java')) { to.bytes = f.bytes; return }
+            def t = f.getText('UTF-8'), b = new StringBuilder(); int last = 0
+            literals(t).each { p ->
+                def es = t.substring(p[0] + 1, p[1] - 1), k = f.name + '|' + es
+                def en = one.containsKey(k) ? one[k] : all[es]
+                if (en == null) { if (es =~ /[áéíóúñ¿¡«]/) missing << (f.name + '|' + es); return }
+                used << (one.containsKey(k) ? k : es)
+                if (en == es) return
+                def pre = t.substring(Math.max(0, p[0] - 24), p[0])
+                if (pre =~ /\.(opt\w+|getString|getInt|has|isNull|getJSON\w+)\($/) return
+                b.append(t, last, p[0])
+                b.append(pre.endsWith('case ') ? "\"$es\", \"$en\"" : "(L.en ? \"$en\" : \"$es\")")
+                last = p[1]
+            }
+            b.append(t, last, t.length())
+            to.setText(b.toString(), 'UTF-8')
+        }
+        def pkg = android.namespace
+        def l = new File(out, 'java/' + pkg.replace('.', '/') + '/L.java'); l.parentFile.mkdirs()
+        l.setText(L_JAVA.replace('PKG', pkg), 'UTF-8')
+        // layouts and texts of the resources
+        new File(out, 'res/values-en').mkdirs(); new File(out, 'res/layout-en').mkdirs()
+        def xml = { String s -> s.replace('&', '&amp;').replace('<', '&lt;').replace('"', '&quot;') }
+        def tr = { String s -> def e = all[s.replace('&amp;', '&')]; if (e != null) used << s.replace('&amp;', '&'); e }
+        file('src/main/res/layout').listFiles()?.each { f ->
+            boolean any = false
+            def s = f.getText('UTF-8').replaceAll(/(android:(?:text|hint|contentDescription)=")([^"@]+)(")/) { m, a, v, z ->
+                def e = tr(v); if (e == null || e == v) { if (v =~ /[áéíóúñ¿¡]/ && e == null) missing << (f.name + '|' + v); return m }
+                any = true; a + xml(e) + z
+            }
+            if (any) new File(out, 'res/layout-en/' + f.name).setText(s, 'UTF-8')
+        }
+        def st = file('src/main/res/values/strings.xml')
+        if (st.exists()) {
+            def b = new StringBuilder('<resources>\n')
+            (st.getText('UTF-8') =~ /(?s)<string name="(\w+)">(.*?)<\/string>/).each { m ->
+                def e = tr(m[2]); if (e != null) b << "    <string name=\"${m[1]}\">${xml(e).replace("'", "\\'")}</string>\n"
+                else missing << ('strings.xml|' + m[2])
+            }
+            new File(out, 'res/values-en/strings.xml').setText(b.append('</resources>\n').toString(), 'UTF-8')
+        }
+        ((all.keySet() + one.keySet()) - used).each { println "i18n: ya no se usa en el código: $it" }
+        missing.each { println "i18n: falta el inglés: $it" }
+    }
+}
+
+android.sourceSets.main {
+    java.srcDirs = [new File(out, 'java')]
+    res.srcDirs = ['src/main/res', new File(out, 'res')]
+}
+tasks.named('preBuild') { dependsOn i18n }

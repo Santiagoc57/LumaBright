@@ -28,15 +28,15 @@
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
-        <activity android:name=".PanelSettingsActivity" android:exported="false" android:label="Personalizar panel"/>
+        <activity android:name=".PanelSettingsActivity" android:exported="false" android:label="@string/l_panel"/>
         <activity android:name=".ShotTrashActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true"/>
         <activity android:name=".ClipShareActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" android:taskAffinity="com.lumacontrol.android.clip"/>
-        <activity android:name=".ShotEditActivity" android:exported="false" android:label="Editar captura" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:excludeFromRecents="true" android:taskAffinity="com.lumacontrol.android.shot"/>
+        <activity android:name=".ShotEditActivity" android:exported="false" android:label="@string/l_shot" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:excludeFromRecents="true" android:taskAffinity="com.lumacontrol.android.shot"/>
         <receiver android:name=".Extras$DimReceiver" android:exported="false"/>
         <receiver android:name=".Extras$MorningReceiver" android:exported="true"><intent-filter><action android:name="com.lumacontrol.android.MORNING"/></intent-filter></receiver>
         <receiver android:name=".BtVolume$Rx" android:exported="false"/>
         <activity android:name=".AudioActivity" android:exported="true" android:label="Luma Audio" android:icon="@mipmap/ic_launcher_audio" android:taskAffinity="com.lumacontrol.android.audio" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
-        <activity android:name=".PinActivity" android:exported="true" android:label="📌 Fijar" android:theme="@android:style/Theme.Translucent.NoTitleBar"
+        <activity android:name=".PinActivity" android:exported="true" android:label="@string/l_pin" android:theme="@android:style/Theme.Translucent.NoTitleBar"
             android:excludeFromRecents="true" android:noHistory="true" android:taskAffinity="">
             <intent-filter><action android:name="android.intent.action.PROCESS_TEXT"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="text/plain"/></intent-filter>
             <intent-filter><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="text/plain"/></intent-filter>
@@ -64,7 +64,7 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/events_widget_info"/>
         </receiver>
-        <receiver android:name=".PanelWidget" android:exported="true" android:label="Abrir Luma Panel">
+        <receiver android:name=".PanelWidget" android:exported="true" android:label="@string/l_open">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/panel_widget_info"/>
         </receiver>
@@ -77,7 +77,7 @@
         <provider android:name="rikka.shizuku.ShizukuProvider" android:authorities="${applicationId}.shizuku" android:multiprocess="false"
             android:enabled="true" android:exported="true" android:permission="android.permission.INTERACT_ACROSS_USERS_FULL"/>
         <activity android:name=".WelcomeActivity" android:exported="false" android:launchMode="singleTop" android:screenOrientation="portrait" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden" android:windowSoftInputMode="adjustResize|stateHidden"/>
-        <activity android:name=".HelpActivity" android:exported="false" android:label="Ayuda"/>
+        <activity android:name=".HelpActivity" android:exported="false" android:label="@string/l_help"/>
         <provider android:name=".ShareProvider" android:authorities="${applicationId}.share" android:exported="false" android:grantUriPermissions="true"/>
     </application>
 </manifest>

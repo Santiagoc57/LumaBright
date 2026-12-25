@@ -1,0 +1,402 @@
+# Español<TAB>inglés. Cómo funciona: i18n.gradle
+  Hoy 	  Today 
+ % del volumen	 % of the volume
+ %) · lleva paraguas	 %) · take an umbrella
+ (calor 	 (heat 
+ (UV hasta 	 (UV up to 
+ a 	 to 
+ a ~	 ~
+ a. m.	 a.m.
+ ahora	 now
+ Buenos días · hoy	 Good morning · today
+ cosa	 thing
+ cosas	 things
+ de 	 of 
+ en 	 in 
+ en ~	 in ~
+ km al 	 km to the 
+ km/h): no hagas quemas ni dejes fogatas, apaga bien las colillas. Si ves humo o fuego, llama al 123.	 km/h): don't burn anything or leave campfires, put cigarette butts out well. If you see smoke or fire, call the emergency number.
+ Mañana	 Tomorrow
+ min · profundidad 	 min ago · depth 
+ Mínima de 	 Low of 
+ p. m.	 p.m.
+ s hasta el volumen final	 s until the final volume
+ y 	 and 
+ · Datos: Open-Meteo.com · Radar: SIATA / RainViewer	 ago · Data: Open-Meteo.com · Radar: SIATA / RainViewer
+ · hace 	 · 
+ · para en ~	 · stops in ~
+ · sonido de respaldo	 · backup sound
+ — lleva paraguas	 — take an umbrella
+%): lleva sombrilla. 	%): take an umbrella. 
+%, viento 	%, wind 
+): protector solar y gafas	): sunscreen and sunglasses
+): protector solar.	): sunscreen.
+): protector, sombrero, gafas y agua.	): sunscreen, hat, sunglasses and water.
+): usa protector solar	): use sunscreen
+. Puede llegar pronto.	. It may arrive soon.
+. Usa protector.	. Use sunscreen.
+12 a. m.	12 a.m.
+12 m.	12 p.m.
+: un problema	: a problem
+\n\nLos permisos no viajan en la copia: si es un teléfono nuevo, la app te los pide otra vez.	\n\nPermissions don't travel in the copy: on a new phone, the app asks you for them again.
+\n\nNo se puede deshacer.	\n\nIt can't be undone.
+\n\nReemplaza las opciones que tienes ahora.	\n\nIt replaces the options you have now.
+\n\nSi la guardaste en este teléfono, pásala a Drive o a tu computador.	\n\nIf you saved it on this phone, move it to Drive or your computer.
+\n\nTodo sigue como estaba.	\n\nEverything is as it was.
+\nGuárdala fuera de este teléfono, por ejemplo en Drive. El archivo no lleva contraseña.	\nKeep it outside this phone, on Drive for example. The file has no password.
+A quién le pregunta	Who it asks
+Abrir los datos de la app ›	Open the app info ›
+Actualizado ahora	Updated now
+Actualizado hace 	Updated 
+Actualizando…	Updating…
+Actualizar	Update
+Agrega varios y compáralos. Deja uno hundido para quitarlo.	Add several and compare them. Hold one to remove it.
+Agregar lugar	Add place
+Ahora	Now
+ahora	now
+Ahora no	Not now
+Aire	Air
+Aire seco.	Dry air.
+Ajustes	Settings
+Ajustes de Luma Clima	Luma Clima settings
+Al servicio del clima, a los mapas del radar y a las listas públicas de sismos.	The weather service, the radar maps and the public earthquake lists.
+Alarma	Alarm
+alarma	alarm
+Alarma activa	Alarm on
+Alarmas	Alarms
+alarmas	alarms
+AlarmRingActivity.java|es	en
+Alto	High
+Ambiente muy húmedo.	Very humid air.
+Aquí	Here
+Atrás	Back
+Aviso de lluvia	Rain alert
+Avisos	Alerts
+Ayuda	Help
+Ayuda y copia	Help and copy
+Bajo	Low
+Basta con el barrio. Al servicio del clima solo le llegan coordenadas redondeadas.	The neighborhood is enough. The weather service only gets rounded coordinates.
+Borrar alarma	Delete alarm
+Borrar todo	Delete everything
+Borrar todo de este teléfono	Delete everything from this phone
+Brisa.	Breeze.
+Buenas noches	Good night
+Buenas tardes	Good afternoon
+Buenos días	Good morning
+Buenos días ☀️ — toca para abrir	Good morning ☀️ — tap to open
+Busca techo y desconecta lo que no uses. Toca para ver el radar.	Find shelter and unplug what you don't use. Tap to see the radar.
+Buscando…	Searching…
+Buscar	Search
+Buscar versión nueva	Look for a new version
+Calmado.	Calm.
+Cambiar nombre	Change name
+Cancelar	Cancel
+cerca de 	near 
+Chubascos	Showers
+Chubascos de nieve	Snow showers
+Clima	Weather
+Clima en la barra (fijo)	Weather in the bar (pinned)
+Como recién instalada	As if just installed
+Compartir	Share
+Compartir y ayuda	Share and help
+Con eso sé qué cielo mirar.	That tells me which sky to look at.
+Contar un problema	Report a problem
+Continuar	Continue
+Copia de seguridad	Backup
+Copia lista ✓	Copy ready ✓
+Cómo arranca	How it starts
+Cómo se usa	How to use it
+d 'de' MMMM yyyy	MMMM d, yyyy
+Datos: Open-Meteo.com · Radar: SIATA y RainViewer	Data: Open-Meteo.com · Radar: SIATA and RainViewer
+Descargar	Download
+Desde	Since
+Desde las 7 a. m.	From 7 a.m.
+desliza hacia arriba	swipe up
+Desliza para comparar · mantén presionado para quitar	Swipe to compare · hold to remove
+desliza para detener	swipe to stop
+Despejado	Clear
+Después	Later
+Detener	Stop
+dom	Sun
+domingo	Sunday
+Donde estoy	Where I am
+débil	light
+Día tranquilo, sin lluvia a la vista.	Quiet day, no rain in sight.
+EEEE, d 'de' MMMM	EEEE, MMMM d
+Ej.: Gimnasio	E.g.: Gym
+Ej: Guatapé, Bogotá, Rionegro	E.g.: Guatapé, Bogotá, Rionegro
+El audio de tu alarma no está en este teléfono: va a sonar con el video. Puedes elegir otro en Luma Alarmas.\n\n	Your alarm's audio isn't on this phone: it will play the video. You can choose another in Luma Alarmas.\n\n
+El audio del teléfono (por defecto Helium) funciona sin internet y siempre suena; el video necesita conexión.	Phone audio (Helium by default) works offline and always plays; the video needs a connection.
+El teléfono no dejó guardar. ¿Tiene espacio?	The phone didn't let me save. Is there space?
+El video no arrancó	The video didn't start
+Empezar	Start
+Empezar de cero	Start from scratch
+Empieza al 	Starts at 
+en 	in 
+En este teléfono o en uno nuevo	On this phone or a new one
+en ~	in ~
+Entendido	Got it
+Enviar 	Send 
+Es del 	It's from 
+Es otro ícono en tu lista de apps: despierta y te cuenta el día.	It's another icon in your app list: it wakes you up and tells you about the day.
+Esa copia es de otra app de Luma	That copy is from another Luma app
+Esa copia es de una versión más nueva. Actualiza la app primero	That copy is from a newer version. Update the app first
+Esa copia está vacía	That copy is empty
+Escribe una ciudad	Type a city
+Ese archivo no es una copia de Luma	That file isn't a Luma copy
+Ese archivo no es una copia de Luma, o está dañado	That file isn't a Luma copy, or it's damaged
+fuerte	heavy
+Granizo fino	Fine hail
+Guarda tus lugares, tus alarmas con su video y tus avisos. No guarda dónde estás.	Keeps your places, your alarms with their video and your alerts. It doesn't keep where you are.
+Hacer copia	Make a copy
+hacia las 	around 
+Help.java|es	en
+Hola, esto es	Hi, this is
+Hora, próxima alarma y clima	Time, next alarm and weather
+Hoy	Today
+Invitar a alguien	Invite someone
+jue	Thu
+jueves	Thursday
+La app se abre otra vez	The app opens again
+La finca, tu familia, el próximo viaje. Puedes agregar varios.	The country house, your family, the next trip. You can add several.
+La hora, tu próxima alarma y el clima en la pantalla de inicio.	The time, your next alarm and the weather on your home screen.
+La lluvia que viene, en el mapa. Está en la barra de abajo.	The rain on its way, on the map. It's in the bar below.
+La prueba suena igual que la alarma; usa «Detener» para cortarla.	The test sounds just like the alarm; use “Stop” to end it.
+Listo	Done
+Listo para mirar el cielo	Ready to watch the sky
+Listo ✓	Done ✓
+Llega al 	Reaches 
+Llovizna	Drizzle
+Llovizna helada	Freezing drizzle
+Lluvia	Rain
+Lluvia débil	Light rain
+Lluvia fuerte	Heavy rain
+Lluvia helada	Freezing rain
+Lluvia probable desde las 	Rain likely from 
+Los datos guardados están dañados. Toca Ajustes › Actualizar clima.	The saved data is damaged. Tap Settings › Update weather.
+lugar	place
+lugares	places
+Luma Clima necesita tu ubicación aproximada (~1 km) para mostrar el clima. Solo se envían coordenadas redondeadas a Open-Meteo, sin cuenta ni datos personales.	Luma Clima needs your approximate location (~1 km) to show the weather. Only rounded coordinates are sent to Open-Meteo, with no account or personal data.
+lun	Mon
+lunes	Monday
+Mandarte avisos	Send you alerts
+mar	Tue
+martes	Tuesday
+Mayormente despejado	Mostly clear
+Mi ubicación	My location
+Mirando el cielo…	Looking at the sky…
+mié	Wed
+miércoles	Wednesday
+moderada	moderate
+Moderado	Moderate
+Muy alto	Very high
+Muévelo para verlo brillar y tira del talón para entrar	Move it to see it shine and pull the stub to enter
+Mándale la app	Send them the app
+Máx 	High 
+Máxima	High
+Máximas de hoy · UV más alto: 	Today's highs · highest UV: 
+Mínima	Low
+Nada, tú me buscas	Nothing, you come to me
+Niebla	Fog
+Nieve	Snow
+No encontré un navegador	I didn't find a browser
+No encontré «	I didn't find “
+No hay un navegador para abrirla	There's no browser to open it
+No pude escribir ahí. Prueba en otra carpeta.	I couldn't write there. Try another folder.
+No pude leer ese archivo.	I couldn't read that file.
+No pude mirar. Revisa tu conexión	I couldn't check. Look at your connection
+No pude traer el clima todavía. Revisa internet y que la ubicación esté encendida.	I couldn't get the weather yet. Check internet and that location is on.
+No se hizo la copia	The copy wasn't made
+No se pudo actualizar el clima. Revisa internet y ubicación.	Couldn't update the weather. Check internet and location.
+No se pudo crear la imagen	Couldn't create the image
+No se pudo preparar la app	Couldn't get the app ready
+No se recuperó	Nothing recovered
+Nombre de la alarma	Alarm name
+Nubes	Clouds
+Nublado	Cloudy
+Parcialmente nublado	Partly cloudy
+Pasa con las apps que no vienen de la Play Store. Se arregla una sola vez:\n\n1. Toca «Permitir» arriba y deja que Android diga que no.\n2. Vuelve y toca «Abrir los datos de la app».\n3. En el menú ⋮ elige «Permitir ajustes restringidos».\n4. Vuelve y toca «Permitir» otra vez.	It happens with apps that don't come from the Play Store. You fix it just once:\n\n1. Tap “Allow” above and let Android say no.\n2. Come back and tap “Open the app info”.\n3. In the ⋮ menu choose “Allow restricted settings”.\n4. Come back and tap “Allow” again.
+Paso 	Step 
+Permisos y tu pase	Permissions and your pass
+Permitir	Allow
+Permitir ubicación aproximada	Allow approximate location
+Poner el widget	Add the widget
+Posible lluvia (	Possible rain (
+Posponer	Snooze
+Posponer 10 min	Snooze 10 min
+Preparando la app…	Getting the app ready…
+Preparando la imagen…	Getting the image ready…
+Próxima: 	Next: 
+Quitar	Remove
+Qué estaba haciendo y qué pasó:\n\n\n—\n	What I was doing and what happened:\n\n\n—\n
+Qué pasa con tus datos	What happens with your data
+Qué suena	What plays
+Radar de lluvia	Rain radar
+Radar para ver la lluvia venir	Radar to see the rain coming
+RainAlert.java|noroccidente	northwest
+RainAlert.java|nororiente	northeast
+RainAlert.java|norte	north
+RainAlert.java|occidente	west
+RainAlert.java|oriente	east
+RainAlert.java|sur	south
+RainAlert.java|suroccidente	southwest
+RainAlert.java|suroriente	southeast
+Recuperar	Recover
+Recuperar una copia	Recover a copy
+Reporte de la mañana y la noche	Morning and evening report
+Respaldo de la alarma	Alarm backup
+Saltar	Skip
+Se baja con tu navegador. Al terminar, ábrela y toca «Actualizar». Tus datos se quedan.	It downloads with your browser. When it finishes, open it and tap “Update”. Your data stays.
+Se borran tus lugares, tus alarmas y tus opciones. Las alarmas que tengas puestas ya no van a sonar.	You lose your places, your alarms and your options. Alarms you've set won't go off any more.
+Se pide aproximada. Al servicio del clima le llegan coordenadas redondeadas, sin tu nombre.	It asks for an approximate one. The weather service gets rounded coordinates, without your name.
+Se queda en tu teléfono	It stays on your phone
+Se siente más caliente.	Feels hotter.
+Se siente más fresco.	Feels cooler.
+Seguir sin ubicación	Go on without location
+Si algo falla, a los 20 s suena el tono de alarma del teléfono como respaldo.	If something fails, after 20 s the phone's alarm tone plays as a backup.
+Similar a la real.	Similar to the actual one.
+Sin alarma programada	No alarm set
+Sin alarmas activas	No active alarms
+Sin alarmas. Toca + para crear una.	No alarms. Tap + to create one.
+Sin datos aún. Toca Ajustes › Actualizar clima.	No data yet. Tap Settings › Update weather.
+Sin esto, no me puedo comunicar contigo cuando la app está cerrada.	Without this, I can't reach you when the app is closed.
+Sin lluvia a la vista. 	No rain in sight. 
+Sin lluvia en 2 h	No rain for 2 h
+Sismos cercanos	Nearby earthquakes
+Son 2 pasos. Funciona sin cuenta.	It's 2 steps. Works without an account.
+Sonido	Sound
+Suelo	Ground
+sáb	Sat
+sábado	Saturday
+Te avisa antes de que llueva donde estás	Tells you before it rains where you are
+Te aviso de	I tell you about
+Te aviso de 15 a 45 minutos antes de que llueva. Los eliges en Ajustes.	I tell you 15 to 45 minutes before it rains. You choose them in Settings.
+Tiempo de subida	Ramp-up time
+Tiene 	It has 
+Tienes la 	You have 
+Toca lo que no quieras. Lo cambias luego en Ajustes.	Tap what you don't want. You can change it later in Settings.
+Toca para activar el clima	Tap to turn on the weather
+Toca para actualizar	Tap to refresh
+Toca para cargar el clima	Tap to load the weather
+Todavía no tienes ninguna	You don't have any yet
+Todo lo importante	Everything important
+Tono de alarma	Alarm tone
+Tono de la alarma	Alarm tone
+Tormenta	Storm
+Tormenta con granizo	Storm with hail
+Tormentas y aguaceros	Storms and downpours
+Tu audio	Your audio
+TU CIELO	YOUR SKY
+Tu copia ya está aquí.	Your copy is here now.
+Tu teléfono no tiene esa pantalla. Búscala en Ajustes.	Your phone doesn't have that screen. Look for it in Settings.
+Tu teléfono no tiene una app de archivos	Your phone doesn't have a files app
+Tu ubicación	Your location
+Tu ubicación aproximada	Your approximate location
+Tus lugares	Your places
+Tus lugares, alarmas y opciones. No hay cuenta ni servidor propio.	Your places, alarms and options. No account and no server of ours.
+tus opciones	your options
+Tú eliges a quién se lo mandas	You choose who you send it to
+Un despertador que te cuenta el día	An alarm clock that tells you about the day
+Una vez al día la app mira en GitHub si hay versión nueva. No manda datos tuyos.	Once a day the app checks GitHub for a new version. It sends none of your data.
+UV alto: usa protector.	High UV: use sunscreen.
+UV muy alto (	Very high UV (
+UV por hora	UV by the hour
+Va a llover pronto	It's going to rain soon
+Va con el último error que hubo	Includes the last error there was
+Ventoso.	Windy.
+Ver el clima	See the weather
+Ver la bienvenida otra vez	See the welcome again
+Versiones nuevas	New versions
+Video de YouTube	YouTube video
+Video de YouTube (enlace)	YouTube video (link)
+vie	Fri
+viernes	Friday
+Volumen final	Final volume
+Ya miro el cielo por ti	I'm watching the sky for you
+Ya tienes la última versión	You already have the latest version
+°   Mín 	°   Low 
+° más caliente que el aire.	° hotter than the air.
+°): lleva una capa	°): take a layer
+°): toma agua seguido, sobre todo niños y adultos mayores, y busca sombra	°): drink water often, above all children and older adults, and find shade
+°, humedad 	°, humidity 
+°: abrígate	°: wrap up
+°: abrígate.	°: wrap up.
+°: hidrátate	°: stay hydrated
+°: no camines descalzo y cuida las patas de tus mascotas.	°: don't walk barefoot and mind your pets' paws.
+· una vez	· once
+»	”
+¿Android no te deja activarlo?	Android won't let you turn it on?
+¿Borrar todo?	Delete everything?
+¿Cuál?	Which one?
+¿Dónde estás?	Where are you?
+¿La usabas en otro teléfono? Recupera tu copia	Did you use it on another phone? Recover your copy
+¿Quieres ver otro lugar?	Want to see another place?
+¿Quitar 	Remove 
+¿Qué te aviso?	What should I tell you?
+¿Recuperar esta copia?	Recover this copy?
+Última: 	Last: 
+⏰ Alarma	⏰ Alarm
+⏰ Alarmas	⏰ Alarms
+▶  Probar ahora	▶  Test now
+▶ Video de YouTube	▶ YouTube video
+☀️  Sol y calor	☀️  Sun and heat
+☀️  Índice UV	☀️  UV index
+☀️ Cielo casi despejado: el sol pega más fuerte.	☀️ Almost clear sky: the sun hits harder.
+☂ Lluvia 	☂ Rain 
+☂️  Poca lluvia hoy (máx. 	☂️  Little rain today (max. 
+☔  Va a llover	☔  It's going to rain
+☔ Mañana lloverá	☔ Rain tomorrow
+☔ Mañana probable lluvia (	☔ Rain likely tomorrow (
+♪  Sonido y volumen	♪  Sound and volume
+⚠️ Falta «Notificaciones a pantalla completa». Toca aquí y actívalo.	⚠️ “Full-screen notifications” is missing. Tap here and turn it on.
+⚠️ Para que la alarma suene siempre, quita el ahorro de batería de Luma Clima. Toca aquí.	⚠️ So the alarm always goes off, remove Luma Clima's battery saving. Tap here.
+⚠️ Sin permiso de notificaciones la alarma no puede encender la pantalla. Toca aquí.	⚠️ Without notification permission the alarm can't turn the screen on. Tap here.
+⛈  Tormenta	⛈  Storm
+⛈ Aviso de tormenta y aguacero fuerte	⛈ Storm and heavy downpour alert
+⛈ Tormenta eléctrica 	⛈ Thunderstorm 
+✓ Tu copia ya está aquí. Faltan los permisos.	✓ Your copy is here now. Only the permissions are left.
+＋\nAgregar	＋\nAdd
+🌅  Amanecer	🌅  Sunrise
+🌅  Reporte de la mañana	🌅  Morning report
+🌅 Reporte de la mañana (6:30 a. m.)	🌅 Morning report (6:30 a.m.)
+🌇  Atardecer	🌇  Sunset
+🌊 Aguacero fuerte 	🌊 Heavy downpour 
+🌎  Sismos cercanos	🌎  Nearby earthquakes
+🌎 Aviso de sismos cercanos	🌎 Nearby earthquake alert
+🌎 Sismo de %.1f a %d km	🌎 Earthquake %.1f, %d km away
+🌗 Mucha diferencia entre día y noche (	🌗 Big difference between day and night (
+🌙  Reporte de la noche	🌙  Evening report
+🌙 Reporte de la noche (7:30 p. m.)	🌙 Evening report (7:30 p.m.)
+🌡  Sensación	🌡  Feels like
+🌡 El suelo está 	🌡 The ground is 
+🌦 Lluvia 	🌦 Rain 
+🌧  Va a llover hoy desde las 	🌧  It's going to rain today from 
+🌧 Lluvia 	🌧 Rain 
+🎵 Audio del teléfono	🎵 Phone audio
+💧  Humedad	💧  Humidity
+💧 Calor, hidrátate	💧 Hot, stay hydrated
+💧 Máxima de 	💧 High of 
+💨  Viento	💨  Wind
+💵  Dólar hoy: $	💵  Dollar today: $
+💵  Dólar hoy: cargando…	💵  Dollar today: loading…
+💵  Dólar hoy: sin conexión	💵  Dollar today: offline
+📁 Usar un archivo ›	📁 Use a file ›
+📅  Pronóstico de 7 días	📅  7-day forecast
+📌  Clima siempre arriba	📌  Weather always on top
+📌 Clima fijo en la barra de notificaciones	📌 Weather pinned in the notification bar
+📡  Lluvia cerca	📡  Rain nearby
+📡 Avisar si llueve a menos de 10 km	📡 Tell me if it rains within 10 km
+🔔 Aviso de lluvia (15–45 min antes)	🔔 Rain alert (15–45 min before)
+🔔 Elegir tono de alarma ›	🔔 Choose alarm tone ›
+🔥  Calor de hoy en tus lugares	🔥  Today's heat in your places
+🔥 Riesgo ALTO de incendio	🔥 HIGH fire risk
+🔥 Riesgo moderado de incendio	🔥 Moderate fire risk
+🚗  Ver el tráfico ahora ›	🚗  See traffic now ›
+🥵 Calor fuerte (	🥵 Strong heat (
+🦶 El suelo está a 	🦶 The ground is at 
+🧥 Abrígate	🧥 Wrap up
+🧥 Mínima de 	🧥 Low of 
+🧴 Evita el sol directo de 	🧴 Avoid direct sun from 
+🧴 UV alto hoy (	🧴 High UV today (
+🧴 UV alto, usa protector	🧴 High UV, use sunscreen
+🧴 UV muy alto hoy (	🧴 Very high UV today (

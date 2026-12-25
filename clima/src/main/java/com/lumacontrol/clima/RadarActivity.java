@@ -20,13 +20,20 @@ public class RadarActivity extends Activity {
         w.setBackgroundColor(0xff10151c);
         setContentView(w);
         String html;
-        try (InputStream in = getAssets().open("radar.html"); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            byte[] buf = new byte[8192]; int n;
-            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-            html = out.toString("UTF-8");
+        try {
+            html = read("radar.html");
+            if (L.en) for (String p : read("radar.en.tsv").split("\n")) { int t = p.indexOf('\t'); if (t > 0) html = html.replace(p.substring(0, t), p.substring(t + 1)); }
         } catch (IOException e) { finish(); return; }
         html = html.replace("__LAT__", String.format(Locale.US, "%.2f", Weather.lat(this)))
                    .replace("__LON__", String.format(Locale.US, "%.2f", Weather.lon(this)));
         w.loadDataWithBaseURL("https://localhost/", html, "text/html", "UTF-8", null);
+    }
+
+    private String read(String f) throws IOException {
+        try (InputStream in = getAssets().open(f); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buf = new byte[8192]; int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            return out.toString("UTF-8");
+        }
     }
 }

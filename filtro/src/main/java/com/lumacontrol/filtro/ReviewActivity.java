@@ -49,12 +49,12 @@ public class ReviewActivity extends Ui {
         counter.setText("Cargando…");
         boolean oldest = Media.prefs(this).getBoolean("oldest", false);
         long[] only = getIntent().getLongArrayExtra("ids");
-        String mode = getIntent().getStringExtra("mode"); resume = only == null && mode == null && !Find.active() && !"Aleatorio".equals(Media.prefs(this).getString("reviewOrder", "Recientes"));
+        String mode = getIntent().getStringExtra("mode"); resume = only == null && mode == null && !Find.active() && !"Aleatorio".equals(Say.order(Media.prefs(this).getString("reviewOrder", "Recientes")));
         new Thread(() -> { List<Media.Item> l = Media.pending(this, oldest);
             if (only != null) { Map<Long, Media.Item> m = new HashMap<>(); for (Media.Item it : l) m.put(it.id, it); l = new ArrayList<>(); for (long x : only) if (m.containsKey(x)) l.add(m.get(x)); }
             else if (Find.active()) l = Find.run(this, l, Find.q).items;
             if ("captures".equals(mode)) l.removeIf(it -> it.video || !Ai.isCapture(this, it));
-            String ord = "random".equals(mode) ? "Aleatorio" : Media.prefs(this).getString("reviewOrder", "Recientes");
+            String ord = "random".equals(mode) ? "Aleatorio" : Say.order(Media.prefs(this).getString("reviewOrder", "Recientes"));
             if (only == null || getIntent().getBooleanExtra("reorder", false)) {
                 if ("Aleatorio".equals(ord)) Collections.shuffle(l);
                 else if ("Antiguas".equals(ord)) l.sort((x, y) -> Long.compare(x.taken, y.taken));
@@ -70,7 +70,7 @@ public class ReviewActivity extends Ui {
         TextView title = (TextView) top.getChildAt(0);
         title.setText(getIntent().hasExtra("title") ? getIntent().getStringExtra("title") : "random".equals(mode) ? "Aleatorio" : "captures".equals(mode) ? "Capturas" : "Una por una");
         LinearLayout tl = new LinearLayout(this);
-        String ord0 = "random".equals(mode) ? "Aleatorio" : Media.prefs(this).getString("reviewOrder", "Recientes");
+        String ord0 = "random".equals(mode) ? "Aleatorio" : Say.order(Media.prefs(this).getString("reviewOrder", "Recientes"));
         TextView oc = chip("↕ " + (only != null ? "Como en la lista" : ord0) + " ▾", CARD, FG); oc.setElevation(dp(1));
         oc.setOnClickListener(v -> { String[] o = {"Recientes", "Antiguas", "Aleatorio"};
             new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Ordenar").setItems(o, (d, w) -> {

@@ -1,1 +1,5 @@
-<resources><string name="clock_desc">Hora, próxima alarma y clima</string></resources>
+<resources><string name="clock_desc">Hora, próxima alarma y clima</string>
+    <string name="l_radar">Radar de lluvia</string>
+    <string name="l_alarm">Alarma</string>
+    <string name="l_help">Ayuda</string>
+</resources>

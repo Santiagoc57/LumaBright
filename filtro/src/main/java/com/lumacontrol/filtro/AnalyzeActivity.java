@@ -213,7 +213,7 @@ public class AnalyzeActivity extends Ui {
             LinearLayout r = new LinearLayout(a); r.setGravity(Gravity.CENTER_VERTICAL); r.setPadding(a.dp(16), a.dp(11), a.dp(14), a.dp(11));
             TextView ic = a.text(FOUND[i][1], 17, a.FG, false); ic.setGravity(Gravity.CENTER); ic.setBackground(a.round((FCOL[i] & 0x00ffffff) | 0x22000000, 10)); r.addView(ic, new LinearLayout.LayoutParams(a.dp(32), a.dp(32)));
             LinearLayout tx = new LinearLayout(a); tx.setOrientation(LinearLayout.VERTICAL); tx.setPadding(a.dp(12), 0, 0, 0);
-            tx.addView(a.text(key, 15, a.FG, true)); tx.addView(a.text(FOUND[i][2] + " · " + Media.mb(st.bytes.getOrDefault(key, 0L)), 12, a.MUTED, false));
+            tx.addView(a.text(Say.of(key), 15, a.FG, true)); tx.addView(a.text(FOUND[i][2] + " · " + Media.mb(st.bytes.getOrDefault(key, 0L)), 12, a.MUTED, false));
             r.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
             r.addView(a.display(n(l.size()), 17, FCOL[i], 800));
             TextView chev = a.text("›", 20, a.MUTED, false); chev.setPadding(a.dp(8), 0, 0, a.dp(2)); r.addView(chev);

@@ -31,7 +31,7 @@ class Ai {
         text = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
     }
     static final String[] CHAIN = {"buenos dias", "buenos días", "buenas noches", "buenas tardes", "bendicion", "bendición", "feliz dia", "feliz día", "feliz lunes", "feliz martes",
-        "feliz miercoles", "feliz miércoles", "feliz jueves", "feliz viernes", "feliz sabado", "feliz sábado", "feliz domingo", "dios te", "dios los", "amen", "amén", "comparte", "reenvia", "reenvía", "jajaja"};
+        "feliz miercoles", "feliz miércoles", "feliz jueves", "feliz viernes", "feliz sabado", "feliz sábado", "feliz domingo", "dios te", "dios los", "amen", "amén", "comparte", "reenvia", "reenvía", "jajaja", "good morning", "happy friday", "happy monday", "have a blessed", "god bless", "share this with", "forward this to"};
     private static final Set<String> NICE = new HashSet<>(Arrays.asList("Baby", "Child", "Smile", "Selfie", "Team", "Dog", "Cat", "Pet", "Bird", "Flower", "Beach", "Mountain", "Lake",
         "Sky", "Sunset", "Food", "Cake", "Party", "Wedding", "Christmas", "Event", "Bride", "Pool", "Garden", "Snow", "Vacation", "Skyscraper", "Car"));
     private static final Set<String> FLAT = new HashSet<>(Arrays.asList("Poster", "Comics", "Cartoon", "Font", "Menu", "Text", "Paper", "Screenshot", "Web page", "Document"));

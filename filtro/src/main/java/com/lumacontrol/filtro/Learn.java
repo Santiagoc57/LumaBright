@@ -17,7 +17,7 @@ class Learn {
     static String ruleName(String r) { for (int i = 0; i < RULES.length; i++) if (RULES[i].equals(r)) return RULE_NAMES[i]; return RULE_NAMES[0]; }
 
     static String kindKey(String why) {
-        String k = why.replaceAll("\\s*[(«].*$", "").trim();
+        String k = why.replaceAll("\\s*[(«“].*$", "").trim();
         if (k.endsWith("personas") || k.equals("Una persona")) return "Personas";
         return k.isEmpty() ? "?" : k;
     }

@@ -19,7 +19,7 @@ class Places {
     static List<JSONObject> search(String q) {
         List<JSONObject> out = new ArrayList<>();
         try {
-            JSONArray r = new JSONObject(Weather.download("https://geocoding-api.open-meteo.com/v1/search?count=6&language=es&name=" + URLEncoder.encode(q, "UTF-8"))).optJSONArray("results");
+            JSONArray r = new JSONObject(Weather.download("https://geocoding-api.open-meteo.com/v1/search?count=6&language=" + (L.en ? "en" : "es") + "&name=" + URLEncoder.encode(q, "UTF-8"))).optJSONArray("results");
             if (r != null) for (int i = 0; i < r.length(); i++) {
                 JSONObject g = r.getJSONObject(i);
                 out.add(new JSONObject().put("n", g.optString("name")).put("sub", (g.optString("admin1") + ", " + g.optString("country")).replaceAll("^, ", ""))
