@@ -179,7 +179,7 @@ public class AllActivity extends Ui {
         return o;
     }
     private Set<String> cachedKeys(List<Media.Item> l, String k) { String ck = Find.precision(this) + k; Set<String> s = hidden.get(ck); if (s == null) { s = k.startsWith("l:") ? placeKeys(l, k.substring(2)) : wordKeys(l, k.substring(2)); if (l == all) hidden.put(ck, s); } return s; }
-    private static String n(int v) { return String.format(Locale.getDefault(), "%,d", v).replace(',', '.'); }
+    private static String n(int v) { return String.format(Locale.US, "%,d", v).replace(',', L.en ? ',' : '.'); }
     /** The trash mixes photos with everything else. */
     private static String kind(Media.Item it) {
         if (it.video) return "Videos"; if (it.binKey == null) return "Fotos"; String n = Bin.original(it.binKey), t = FilesActivity.type(n);

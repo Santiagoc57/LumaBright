@@ -6,7 +6,8 @@
  de 	 of 
  dispositivo(s)	 device(s)
  en 	 in 
- exceso	 time over
+ exceso	 over limit
+ excesos	 over limit
  inactivas	 inactive
  kilómetro	 kilometer
  kilómetros	 kilometers
@@ -273,6 +274,7 @@ Te dice dónde está la cámara y el límite	Tells you where the camera is and t
 Te dice dónde está la cámara y el límite. Eliges a qué distancia.	Tells you where the camera is and the limit. You choose how far ahead.
 Te dice los km, cámaras y excesos del viaje	Tells you the trip's km, cameras and times over the limit
 Termina el viaje primero: se está guardando.	End the trip first: it's being recorded.
+Termina primero el viaje: cambiar el idioma cierra la app un momento	End the trip first: changing the language closes the app for a moment
 Terminar	End
 Tiene 	It has 
 Tienes la 	You have 

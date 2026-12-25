@@ -9,6 +9,7 @@ class Say {
     static String of(String k) {
         if (k == null) return "";
         switch (k) {
+            case "Todas": return "Todas";
             case "Capturas": return "Capturas";
             case "Memes y cadenas": return "Memes y cadenas";
             case "Duplicados": return "Duplicados";

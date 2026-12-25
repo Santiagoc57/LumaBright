@@ -291,7 +291,7 @@ abstract class Ui extends Activity {
     /** The button of the open filter sheet («Ver 234»), null when closed. */
     TextView applyBtn;
     interface Sections { void fill(LinearLayout c, Runnable upd); }
-    static String number(int v) { return String.format(Locale.getDefault(), "%,d", v).replace(',', '.'); }
+    static String number(int v) { return String.format(Locale.US, "%,d", v).replace(',', L.en ? ',' : '.'); }
     private boolean hiding; private final Set<String> unfolded = new HashSet<>(); private List<List<String>> saysYes; private List<String> saysNo;
     /** Pick «Ver solo» or «Esconder» once and then tap things. A sentence on top says what the list will show, and the button how many are left. */
     void filterSheet(String hint, String note, Set<String> want, Set<String> excl, Set<String> words, int now, Sections sections, Runnable changed) {

@@ -62,7 +62,7 @@ public class MainActivity extends Activity {
             String[] names = new String[vs.size()];
             for (int i = 0; i < vs.size(); i++) { android.speech.tts.Voice v = vs.get(i); names[i] = v.getLocale().getDisplayCountry(new Locale("es")) + " · " + v.getName().replaceAll("^[a-z]{2}-[a-z]{2}-x-", "").replace("-local", ""); }
             new AlertDialog.Builder(this).setTitle("Voz (toca para escucharla)")
-                .setItems(names, (d, w) -> { p().edit().putString("voice_name", vs.get(w).getName()).apply(); preview(); build(); })
+                .setItems(names, (d, w) -> { p().edit().putString(L.en ? "voice_name_en" : "voice_name", vs.get(w).getName()).apply(); preview(); build(); })
                 .setNegativeButton("Cerrar", null).show();
         });
     }
@@ -114,7 +114,7 @@ public class MainActivity extends Activity {
         if (p().getBoolean("bubble", true) && !Settings.canDrawOverlays(this)) target().addView(warn("Para la burbuja, permite «Mostrar sobre otras apps».", () ->
             startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())))));
         section("Voz", "🔊", 0xff378add);
-        String vn = p().getString("voice_name", null);
+        String vn = p().getString(L.en ? "voice_name_en" : "voice_name", null);
         TextView voice = row("Voz: " + (vn == null ? "femenina suave (automática)" : vn.replaceAll("^[a-z]{2}-[a-z]{2}-x-", "").replace("-local", "")), "Toca para elegir otra y escucharla");
         voice.setOnClickListener(v -> pickVoice());
         choiceF("Ritmo de la voz", "rate", 0.9f, new float[]{0.8f, 0.9f, 1.0f}, new String[]{"Calmado", "Suave", "Normal"});

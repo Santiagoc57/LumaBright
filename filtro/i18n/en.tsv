@@ -26,7 +26,7 @@
  borradas para siempre	 deleted forever
  borradas)	 deleted)
  cada uno	 each
- cadenas y memes	 chains and memes
+ cadenas y memes	 forwards and memes
  capturas viejas	 old screenshots
  chats exportados	 chats exported
  cifradas en la bóveda. Ahora borra los originales de WhatsApp.	 encrypted in the vault. Now delete the originals from WhatsApp.
@@ -357,10 +357,10 @@ Bóveda: 	Vault:
 Búsqueda por significado · EmbeddingGemma (foto, texto y 3 momentos de cada video)	Search by meaning · EmbeddingGemma (photo, text and 3 moments of each video)
 c:Descargas	c:Downloads
 Cada trabajo solo procesa lo que le falta: si se corta o lo pausas, sigue donde quedó. «Rehacer todo» borra solo los resultados de ese trabajo. 	Each job only processes what it's missing: if it stops or you pause it, it carries on from there. “Redo everything” only deletes that job's results. 
-Cadena	Chain
-Cadena / saludo («	Chain / greeting (“
-Cadenas y saludos	Chains and greetings
-Cadenas, memes, capturas y duplicadas	Chains, memes, screenshots and duplicates
+Cadena	Forward
+Cadena / saludo («	Forward / greeting (“
+Cadenas y saludos	Forwards and greetings
+Cadenas, memes, capturas y duplicadas	Forwards, memes, screenshots and duplicates
 Calidad y copias	Quality and copies
 Cambiar qué quiero hacer	Change what I want to do
 Cancelar	Cancel
@@ -530,6 +530,7 @@ Esconder	Hide
 Escondido: 	Hidden: 
 Escribe lo que se ve: «perro en la playa», «factura».	Type what's in the picture: “dog on the beach”, “invoice”.
 Espera a que termine el análisis, o páusalo	Wait for the analysis to finish, or pause it
+Espera a que termine lo que está en marcha: cambiar el idioma cierra la app un momento	Wait for the running task to finish: changing the language closes the app for a moment
 Esta copia es de una versión más nueva: actualiza Luma Clean	This backup comes from a newer version: update Luma Clean
 esta semana	this week
 Esta semana entraron 	This week brought 
@@ -645,7 +646,7 @@ Hacer copia	Make a copy
 Hacerlo · 	Do it · 
 Haciendo la copia	Making the backup
 Hasta aquí · 	Up to here · 
-Hay %d memes y cadenas (%s)	There are %d memes and chains (%s)
+Hay %d memes y cadenas (%s)	There are %d memes and forwards (%s)
 hecho	done
 Hola, esto es	Hi, this is
 hoy	today
@@ -693,7 +694,7 @@ La copia queda en «WhatsApp guardadas»; la original ya no se borra	The copy st
 La copia quedó incompleta	The backup is incomplete
 La de mejor calidad	The best quality
 La enviaste a Google Fotos	You sent it to Google Photos
-La IA busca cadenas, memes, capturas y duplicadas	The AI looks for chains, memes, screenshots and duplicates
+La IA busca cadenas, memes, capturas y duplicadas	The AI looks for forwards, memes, screenshots and duplicates
 La IA busca personas, mascotas, paseos y momentos	The AI looks for people, pets, outings and moments
 La IA no está segura: tú decides	The AI isn't sure: you decide
 La mejor de cada grupo no está aquí	The best of each group isn't here
@@ -772,8 +773,8 @@ Meaning.java|una mascota, un perro o un gato	una mascota, un perro o un gato
 Meme / afiche	Meme / poster
 Meme o captura con mucho texto	Meme or text-heavy screenshot
 Memes con mucho texto	Text-heavy memes
-Memes y cadenas	Memes and chains
-memes, cadenas, saludos	memes, chains, greetings
+Memes y cadenas	Memes and forwards
+memes, cadenas, saludos	memes, forwards, greetings
 Menos de 40 KB (stickers, reenvíos) → basura	Under 40 KB (stickers, forwards) → junk
 misma escena, otro ángulo	same scene, another angle
 Mismo contenido exacto, aunque cambie el nombre o la carpeta. Se queda la copia más antigua; toca un archivo para cambiarlo.	Exactly the same content, even if the name or folder changes. The oldest copy stays; tap a file to change that.
@@ -881,7 +882,7 @@ Otras apps	Other apps
 Otros	Others
 Otros archivos	Other files
 Otros de diseño	Other design files
-Otros memes y cadenas	Other memes and chains
+Otros memes y cadenas	Other memes and forwards
 pagos y recibos	payments and receipts
 Palabras escondidas	Hidden words
 Pantalla completa	Full screen

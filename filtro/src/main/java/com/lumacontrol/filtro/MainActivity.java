@@ -155,7 +155,7 @@ public class MainActivity extends Ui {
             int done = Media.done(this).size(); int pct = done + n == 0 ? 100 : Math.round(done * 100f / (done + n));
             runOnUiThread(() -> {
                 if (isFinishing()) return;
-                big.setText(n == 0 ? "Todo listo ✓" : String.format(Locale.getDefault(), "%,d", n).replace(',', '.'));
+                big.setText(n == 0 ? "Todo listo ✓" : String.format(Locale.US, "%,d", n).replace(',', L.en ? ',' : '.'));
                 sub.setText(n == 0 ? "No queda nada por revisar" : "fotos y videos · " + Media.mb(by));
                 prog.setText(Jobs.running >= 0 ? "⚡ " + Jobs.NAME[Jobs.running] + " · " + pct(Jobs.done, Jobs.total) : Meaning.indexing ? "⚡ Entender" : Meaning.downloading ? "⬇️ Modelo" : pct + " % revisado");
                 if (Jobs.running >= 0) anaP.setText(Jobs.NAME[Jobs.running] + " · " + pct(Jobs.done, Jobs.total));
@@ -191,7 +191,7 @@ public class MainActivity extends Ui {
             runOnUiThread(() -> { if (!isFinishing()) for (int i = 0; i < t.length; i++) t[i].setText(s[i]); }); }).start();
     }
     private void files(int cat, boolean one) { startActivity(new Intent(this, FilesActivity.class).putExtra("cat", cat).putExtra("one", one)); }
-    private static String n(int v) { return String.format(Locale.getDefault(), "%,d", v).replace(',', '.'); }
+    private static String n(int v) { return String.format(Locale.US, "%,d", v).replace(',', L.en ? ',' : '.'); }
     private TextView heroProg;
     /** While analyzing: only the progress text changes (no full rebuild, no recount). */
     private void tickBusy() {

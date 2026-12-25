@@ -226,8 +226,8 @@ public class WeatherActivity extends Activity {
         long m = Weather.age(this) / 60_000L;
         if (busy) return "Actualizando…";
         if (m < 1) return "Actualizado ahora";
-        if (m < 60) return "Actualizado hace " + m + " min";
-        return "Actualizado hace " + (m / 60) + " h";
+        if (m < 60) return L.en ? "Updated " + m + " min ago" : "Actualizado hace " + m + " min";
+        return L.en ? "Updated " + (m / 60) + " h ago" : "Actualizado hace " + (m / 60) + " h";
     }
 
     private void footer() {

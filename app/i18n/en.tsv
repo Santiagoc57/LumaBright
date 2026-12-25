@@ -28,6 +28,9 @@
 1 hora	1 hour
 1. Activar Luma Panel (Accesibilidad)	1. Turn on Luma Panel (Accessibility)
 10 min más	10 more min
+10:00 p. m.	10:00 p.m.
+10:30 p. m.	10:30 p.m.
+11:00 p. m.	11:00 p.m.
 12:00 a. m.	12:00 a.m.
 2 filas	2 rows
 2. Permitir acceso a notificaciones	2. Allow notification access
@@ -38,8 +41,10 @@
 7:00, 12:00 y 19:00	7:00, 12:00 and 19:00
 8 colores o el de tu fondo de pantalla	8 colors or your wallpaper's
 8:00 a. m.	8:00 a.m.
+8:00 p. m.	8:00 p.m.
 8:00 y 18:00	8:00 and 18:00
 9:00 a. m.	9:00 a.m.
+9:00 p. m.	9:00 p.m.
 9:00 y 21:00	9:00 and 21:00
 : contenido oculto hasta tocar ⌄	: content hidden until you tap ⌄
 : un problema	: a problem
@@ -205,7 +210,7 @@ Código 	Code
 Cómo se usa	How to use it
 d 'de' MMMM yyyy	MMMM d, yyyy
 Dale, llámame	Sure, call me
-Datos	Details
+Datos	Data
 de brillo	brightness
 De noche	At night
 Define el intervalo que Luma puede usar.	Sets the range Luma can use.
@@ -360,6 +365,7 @@ Luz ambiental: —	Ambient light: —
 Luz de la casa	House light
 LUZ PROPIA	OWN LIGHT
 Límites de brillo	Brightness limits
+MainActivity.java|Desde	From
 Mantén pulsada una notificación para el menú: posponer, silenciar y más opciones.	Hold a notification for the menu: snooze, mute and more options.
 Mantén y arrastra, o toca uno y luego su nuevo sitio	Hold and drag, or tap one and then its new place
 Marca los que quieres y ordénalos con ▲ ▼.	Check the ones you want and sort them with ▲ ▼.

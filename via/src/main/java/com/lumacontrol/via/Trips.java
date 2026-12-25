@@ -51,7 +51,7 @@ class Trips {
         bc.addView(text(a, String.format(Locale.getDefault(), "Esta semana · %.0f km", tot), 13, MainActivity.MUTED, false));
         LinearLayout bars = new LinearLayout(a); bars.setGravity(android.view.Gravity.BOTTOM);
         LinearLayout labels = new LinearLayout(a);
-        String[] dn = {"L", "M", "M", "J", "V", "S", "D"};
+        String[] dn = L.en ? new String[]{"M", "T", "W", "T", "F", "S", "S"} : new String[]{"L", "M", "M", "J", "V", "S", "D"};
         int todayIdx = (int) Math.min(6, (System.currentTimeMillis() - thisWeek) / 86400_000L);
         for (int i = 0; i < 7; i++) {
             android.view.View b = new android.view.View(a);
@@ -91,7 +91,7 @@ class Trips {
             JSONObject t = trips.get(i);
             double avg = t.optLong("mv") > 0 ? t.optDouble("km") / (t.optLong("mv") / 3600_000.0) : 0;
             String s = df.format(new Date(t.optLong("t"))) + "   " + String.format(Locale.getDefault(), "%.1f km · %d min · prom %d · máx %d", t.optDouble("km"), t.optLong("min"), Math.round(avg), t.optInt("max"))
-                + (t.optInt("over") > 0 ? " · " + t.optInt("over") + " exceso" + (t.optInt("over") > 1 ? "s" : "") : "");
+                + (t.optInt("over") > 0 ? " · " + t.optInt("over") + (t.optInt("over") > 1 ? " excesos" : " exceso") : "");
             TextView tv = text(a, s, 12.5f, MainActivity.MUTED, false); tv.setPadding(a.dp(14), a.dp(6), a.dp(14), 0);
             col.addView(tv);
         }

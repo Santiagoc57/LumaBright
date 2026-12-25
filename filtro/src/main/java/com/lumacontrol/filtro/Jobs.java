@@ -116,8 +116,8 @@ class Jobs {
         org.json.JSONObject o = Ai.entry(c, it); if (o == null || !o.has("f")) return t;
         String w = Ai.why(c, it); boolean cap = Ai.isCapture(c, it);
         if (cap) t.add(F_CAP);
-        if (w.startsWith("Meme") || w.startsWith("Cadena")) t.add(F_MEME);
-        if (w.startsWith("Documento")) t.add(F_DOC);
+        if (w.matches("(?s)(Meme|Cadena|Forward).*")) t.add(F_MEME);
+        if (w.matches("(?s)Document.*")) t.add(F_DOC);
         if (o.optInt("f") > 0) t.add(F_FACE);
         Auto.tags(c, it, o, cap, t);
         for (String l : o.optString("L").split("\\|")) if (ANIMALS.contains(l)) { t.add(F_ANIMAL); break; }

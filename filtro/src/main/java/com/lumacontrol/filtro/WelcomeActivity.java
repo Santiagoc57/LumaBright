@@ -65,7 +65,7 @@ public class WelcomeActivity extends Welcome {
         return out[0];
     }
 
-    static String many(int n) { return String.format(Locale.ROOT, "%,d", n).replace(',', '.'); }
+    static String many(int n) { return String.format(Locale.US, "%,d", n).replace(',', L.en ? ',' : '.'); }
 
     // ---------- the gesture ----------
     View tryIt() {

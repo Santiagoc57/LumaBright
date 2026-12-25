@@ -156,7 +156,7 @@ public class DriveService extends Service implements LocationListener, TextToSpe
     static void applyVoice(TextToSpeech t, Context c) {
         SharedPreferences p = Cams.prefs(c);
         t.setLanguage(new Locale("es", "US"));
-        String want = p.getString("voice_name", null);
+        String want = p.getString(L.en ? "voice_name_en" : "voice_name", null);
         android.speech.tts.Voice pick = null;
         try {
             List<android.speech.tts.Voice> es = spanish(t);

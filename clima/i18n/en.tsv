@@ -22,7 +22,7 @@
  p. m.	 p.m.
  s hasta el volumen final	 s until the final volume
  y 	 and 
- · Datos: Open-Meteo.com · Radar: SIATA / RainViewer	 ago · Data: Open-Meteo.com · Radar: SIATA / RainViewer
+ · Datos: Open-Meteo.com · Radar: SIATA / RainViewer	 · Data: Open-Meteo.com · Radar: SIATA / RainViewer
  · hace 	 · 
  · para en ~	 · stops in ~
  · sonido de respaldo	 · backup sound
@@ -37,6 +37,7 @@
 . Usa protector.	. Use sunscreen.
 12 a. m.	12 a.m.
 12 m.	12 p.m.
+12 p. m.	12 p.m.
 : un problema	: a problem
 \n\nLos permisos no viajan en la copia: si es un teléfono nuevo, la app te los pide otra vez.	\n\nPermissions don't travel in the copy: on a new phone, the app asks you for them again.
 \n\nNo se puede deshacer.	\n\nIt can't be undone.
@@ -73,7 +74,7 @@ Atrás	Back
 Aviso de lluvia	Rain alert
 Avisos	Alerts
 Ayuda	Help
-Ayuda y copia	Help and copy
+Ayuda y copia	Help
 Bajo	Low
 Basta con el barrio. Al servicio del clima solo le llegan coordenadas redondeadas.	The neighborhood is enough. The weather service only gets rounded coordinates.
 Borrar alarma	Delete alarm
@@ -312,6 +313,7 @@ Video de YouTube (enlace)	YouTube video (link)
 vie	Fri
 viernes	Friday
 Volumen final	Final volume
+WeatherActivity.java|Actualizado hace 	Actualizado hace 
 Ya miro el cielo por ti	I'm watching the sky for you
 Ya tienes la última versión	You already have the latest version
 °   Mín 	°   Low 

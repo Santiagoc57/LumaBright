@@ -222,7 +222,7 @@ public class AlarmSetupActivity extends Activity {
         left.addView(top);
         String ds = a.optString("days", "1111100");
         LinearLayout days = new LinearLayout(this); days.setPadding(0, dp(6), 0, 0);
-        String[] names = {"L", "M", "X", "J", "V", "S", "D"};
+        String[] names = L.en ? new String[]{"M", "T", "W", "T", "F", "S", "S"} : new String[]{"L", "M", "X", "J", "V", "S", "D"};
         for (int k = 0; k < 7; k++) {
             final int idx = k; boolean sel = ds.charAt(k) == '1';
             TextView d = text(names[k], 13, sel ? (on ? ACC : 0xff8a6a4a) : 0xff3a414b); d.setTypeface(Typeface.DEFAULT_BOLD);

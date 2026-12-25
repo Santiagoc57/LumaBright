@@ -26,7 +26,7 @@ public class AnalyzeActivity extends Ui {
         if (!counting) { counting = true; new Thread(() -> { try { Jobs.Stats s = Jobs.stats(c); runOnUiThread(() -> { st = s; if (!isFinishing()) build(); }); } finally { counting = false; } }).start(); }
         col.removeCallbacks(loop); if (live) col.postDelayed(loop, 3000);
     }
-    private static String n(int v) { return String.format(Locale.getDefault(), "%,d", v).replace(',', '.'); }
+    private static String n(int v) { return String.format(Locale.US, "%,d", v).replace(',', L.en ? ',' : '.'); }
     private boolean modelOk() { return Meaning.ready(this); }
 
     private void build() {
@@ -195,7 +195,7 @@ public class AnalyzeActivity extends Ui {
             LinearLayout top = new LinearLayout(a); top.setGravity(Gravity.CENTER_VERTICAL);
             top.addView(a.display(n(all ? st.items : l.size()), 26, color, 800), new LinearLayout.LayoutParams(0, -2, 1)); top.addView(a.text(all ? "▦" : FOUND[i][1], 20, a.FG, false));
             t.addView(top);
-            t.addView(a.display(key, 16, a.FG, 800), a.lp(-2, -2, 4));
+            t.addView(a.display(Say.of(key), 16, a.FG, 800), a.lp(-2, -2, 4));
             t.addView(a.text(all ? "cuadrícula, filtros y orden" : FOUND[i][2] + " · " + Media.mb(st.bytes.get(key)), 12, a.MUTED, false), a.lp(-2, -2, 2));
             a.press(t, () -> { if (all) a.startActivity(new Intent(a, AllActivity.class)); else open(a, key, l); });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1); if (k % 2 == 1) lp.leftMargin = a.dp(10); row.addView(t, lp);
