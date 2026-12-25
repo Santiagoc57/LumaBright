@@ -45,14 +45,17 @@ final class Say {
     /** Why the cloud couldn't help, short enough for the line under the state. */
     static String why(Exception e) {
         String m = String.valueOf(e.getMessage()).toLowerCase();
-        if (m.contains("caduc") || m.contains("sesión")) return "Tu sesión de Xiaomi caducó";
+        if (m.contains("caduc") || m.contains("sesión") || m.contains("session")) return "Tu sesión de Xiaomi caducó";
         return e instanceof Miio.DeviceError ? "Apagada o sin Wi-Fi" : "Sin respuesta de Xiaomi";
     }
     static String ago(long ms) {
         long min = ms / 60000;
         if (min < 1) return "ahora mismo";
-        if (min < 60) return "hace " + min + " min";
-        if (min < 24 * 60) return "hace " + min / 60 + " h";
-        long d = min / (24 * 60); return "hace " + d + (d == 1 ? " día" : " días");
+        if (min < 60) return back(min + " min");
+        if (min < 24 * 60) return back(min / 60 + " h");
+        long d = min / (24 * 60); return back(d + (d == 1 ? " día" : " días"));
     }
+    private static String back(String t) { return L.en ? t + " ago" : "hace " + t; }
+    /** 1,5 or 1.5. */
+    static String num(double v) { return String.format(L.en ? java.util.Locale.US : new java.util.Locale("es"), "%.1f", v); }
 }

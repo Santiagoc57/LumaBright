@@ -278,7 +278,7 @@ public class MainActivity extends Activity {
 
     /** What it's doing, in a few words. */
     private String stateTitle() {
-        if (st == null) return offline ? prefs.getString("lastText", "Sin conexión") : "Conectando";
+        if (st == null) return offline ? Home.lastText(this, "Sin conexión") : "Conectando";
         if (st.cleaning() && !(st.error > 0 && st.error < 2000)) {
             double[] at = trail.robot; int room = at == null ? -1 : mapView.roomAt(at[0], at[1]);
             return (st.mopMode == 2 ? "Trapeando" : "Limpiando") + (room >= 0 ? " " + mapView.plan.name(room) : "");
@@ -947,6 +947,13 @@ public class MainActivity extends Activity {
         s.addView(careRow(R.drawable.i_timer, "Programaciones", on == 0 ? "Ninguna" : on + (on == 1 ? " activa" : " activas"), false, SCHEDULES));
         s.addView(careRow(R.drawable.i_moon, "Hábitos y silencio", "", false, HABITS));
         s.addView(careRow(R.drawable.i_cloud, "Conexión y copia", "", false, LINK));
+        View lang = careRow(R.drawable.i_edit, "Idioma · Language", L.get(this).isEmpty() ? "Auto" : L.name(this), false, CARE); lang.setOnClickListener(v -> language()); s.addView(lang);
+    }
+    private void language() {
+        String[] n = new String[L.NAMES.length]; int on = 0;
+        for (int k = 0; k < n.length; k++) { n[k] = L.NAMES[k][1]; if (L.NAMES[k][0].equals(L.get(this))) on = k; }
+        new android.app.AlertDialog.Builder(this).setTitle("Idioma · Language")
+            .setSingleChoiceItems(n, on, (d, w) -> { d.dismiss(); if (!L.NAMES[w][0].equals(L.get(this))) L.set(this, L.NAMES[w][0]); }).setNegativeButton("Cancelar", null).show();
     }
     private View careRow(int icon, String name, String value, boolean warn, int to) {
         LinearLayout l = new LinearLayout(this); l.setGravity(Gravity.CENTER_VERTICAL); l.setMinimumHeight(dp(52));
@@ -1041,7 +1048,7 @@ public class MainActivity extends Activity {
         int nr = runs == null ? 0 : runs.length(), nc = ch == null ? 0 : ch.length();
         LinearLayout c = card(this);
         LinearLayout big = new LinearLayout(this); big.setGravity(Gravity.BOTTOM);
-        big.addView(text(this, String.format(java.util.Locale.US, "%.1f", t.optDouble("cycles", 0)).replace('.', ','), 40, INK, SANS_MED));
+        big.addView(text(this, Say.num(t.optDouble("cycles", 0)), 40, INK, SANS_MED));
         big.addView(text(this, "  ciclos de carga contados", 14, MUTED, SANS), new LinearLayout.LayoutParams(-2, -2));
         c.addView(big, lp(-1, -2, 6));
         int health = Tracker.health(runs);
@@ -1161,7 +1168,7 @@ public class MainActivity extends Activity {
         double weeks = Math.max(1, (System.currentTimeMillis() - first) / (7.0 * 86400000));
         int best = 0; for (int i = 1; i < 7; i++) if (perDay[i] > perDay[best]) best = i;
         String[] dn = {"los lunes", "los martes", "los miércoles", "los jueves", "los viernes", "los sábados", "los domingos"};
-        String perWeek = String.format(java.util.Locale.US, "%.1f", hist.length() / weeks).replace('.', ',');
+        String perWeek = Say.num(hist.length() / weeks);
         c.addView(text(this, "Unas " + perWeek + " limpiezas por semana. Limpia más " + dn[best] + ".", 14, MUTED, SANS), lp(-1, -2, 10));
         return c;
     }

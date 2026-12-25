@@ -48,7 +48,7 @@ public final class Home {
         if (run) try { moved = t.add(r.positions()); } catch (Exception ignored) { }
         if ((moved && System.currentTimeMillis() - savedAt > 30000) || (wasRun && !run)) { t.save(); savedAt = System.currentTimeMillis(); }
         if (wasRun && !run) finished(c, r, s, t);
-        prefs(c).edit().putString("lastText", Robot.stateText(s)).putInt("lastBattery", s.battery).putBoolean("lastRun", s.cleaning())
+        prefs(c).edit().putInt("lastBattery", s.battery).putBoolean("lastRun", s.cleaning())
             .putString("lastStatus", s.save()).putLong("lastAt", System.currentTimeMillis()).apply();
         if (s.state != prevState) {
             Widget.paint(c);
@@ -126,6 +126,8 @@ public final class Home {
         }
     }
 
+    /** The last known state in words, in the language of now. */
+    static String lastText(Context c, String none) { Robot.Status s = lastStatus(c); return s == null ? none : Robot.stateText(s); }
     static Robot.Status lastStatus(Context c) { return Robot.Status.read(prefs(c).getString("lastStatus", "")); }
 
     // ───────────── still, away from the dock ─────────────
@@ -237,11 +239,10 @@ public final class Home {
 
     static NotificationManager channels(Context c) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
-        if (nm.getNotificationChannel("vigila") == null) {
-            nm.createNotificationChannel(new NotificationChannel("ayuda", "Necesita ayuda", NotificationManager.IMPORTANCE_HIGH));
-            nm.createNotificationChannel(new NotificationChannel("avisos", "Avisos de limpieza", NotificationManager.IMPORTANCE_DEFAULT));
-            nm.createNotificationChannel(new NotificationChannel("vigila", "Vigilando la limpieza", NotificationManager.IMPORTANCE_MIN));
-        }
+        // again each time: their names follow the language
+        nm.createNotificationChannel(new NotificationChannel("ayuda", "Necesita ayuda", NotificationManager.IMPORTANCE_HIGH));
+        nm.createNotificationChannel(new NotificationChannel("avisos", "Avisos de limpieza", NotificationManager.IMPORTANCE_DEFAULT));
+        nm.createNotificationChannel(new NotificationChannel("vigila", "Vigilando la limpieza", NotificationManager.IMPORTANCE_MIN));
         return nm;
     }
 

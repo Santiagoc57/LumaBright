@@ -1,0 +1,454 @@
+# Español<TAB>inglés. Cómo funciona: i18n.gradle
+Primero conecta la aspiradora en la app	Connect the vacuum in the app first
+La aspiradora no contesta. ¿Estás en el Wi-Fi de la casa?	The vacuum isn't answering. Are you on the home Wi-Fi?
+Vuelve a la base	Going back to the dock
+Haciéndola sonar	Making it beep
+En pausa	Paused
+Empieza a limpiar	Starting to clean
+Esa zona ya no existe	That zone no longer exists
+Limpiando 	Cleaning 
+Sigue limpiando	Cleaning again
+Bienvenido a casa	Welcome home
+La aspiradora sigue limpiando (	The vacuum is still cleaning (
+ m²). ¿La mando a la base?	 m²). Send it to the dock?
+A la base	To the dock
+Ese archivo no es una copia de Luma, o está dañado	That file isn't a Luma copy, or it's damaged
+Ese archivo no es una copia de Luma	That file isn't a Luma copy
+Esa copia es de otra app de Luma	That copy is from another Luma app
+ zonas, 	 zones, 
+ programaciones y 	 schedules and 
+ limpiezas	 cleanings
+¿Saliste de casa?	Did you leave home?
+La aspiradora está en la base con 	The vacuum is on the dock at 
+ %. ¿La pongo a limpiar?	 %. Shall I start it?
+Limpiar ahora	Clean now
+Toca un repaso	Time for a wipe
+Limpia con un paño seco los sensores de abajo, las ruedas y los contactos de carga.	Wipe the bottom sensors, the wheels and the charging contacts with a dry cloth.
+Hay que cambiar: 	Time to replace: 
+Le quedan unas 	It has about 
+ h. Cuando la cambies, toca «Nueva» en Cuidado.	 h left. When you replace it, tap “New” in Care.
+Xiaomi no terminó el inicio de sesión	Xiaomi didn't finish signing in
+Tu sesión de Xiaomi caducó: vuelve a iniciarla	Your Xiaomi session expired: sign in again
+Xiaomi no entregó la sesión	Xiaomi didn't hand over the session
+Aspiradora	Vacuum
+ (servidor 	 (server 
+Entraste, pero no encontré la aspiradora en tu cuenta	You're signed in, but I didn't find the vacuum in your account
+Sin sesión de Xiaomi	No Xiaomi session
+Entra con tu cuenta de Xiaomi para ver el plano	Sign in with your Xiaomi account to see the floor plan
+Xiaomi no tiene plano guardado (	Xiaomi has no saved floor plan (
+sin url	no url
+No pude bajar el plano (	I couldn't download the floor plan (
+La nube de Xiaomi respondió 	The Xiaomi cloud answered 
+La aspiradora necesita ayuda	The vacuum needs help
+ m² en 	 m² in 
+Volvió a la base	It's back on the dock
+Terminó de limpiar	Finished cleaning
+. Buen momento para vaciar el depósito.	. Good time to empty the dustbin.
+No me alcanza la batería	Not enough battery
+Quedan 	There's 
+ %, así que vuelvo a la base.	 % left, so I'm going back to the dock.
+ Sigo cuando cargue.	 I'll go on once charged.
+Sigo limpiando	Cleaning again
+Ya cargué 	Charged to 
+La mandé a la base	I sent it to the dock
+Llevaba un rato quieta fuera de la base, con 	It had been still away from the dock for a while, with 
+ % de batería.	 % battery.
+Sigue fuera de la base	Still away from the dock
+La mandé a cargar y no llegó. Le queda 	I sent it to charge and it didn't get there. It has 
+ %: quizá tengas que llevarla tú.	 % left: you may have to carry it.
+Vacía el depósito	Empty the dustbin
+Lleva unos 	It has done about 
+ m² desde la última vez. Si lo sacas y lo vuelves a poner, la cuenta empieza de cero.	 m² since the last time. If you take it out and put it back, the count starts over.
+Rellena el tanque de agua	Refill the water tank
+ min trapeando desde que lo llenaste.	 min of mopping since you filled it.
+Necesita ayuda	Needs help
+Avisos de limpieza	Cleaning notices
+Vigilando la limpieza	Watching the cleaning
+https://account.xiaomi.com/pass/serviceLogin?sid=xiaomiio&_locale=es_ES	https://account.xiaomi.com/pass/serviceLogin?sid=xiaomiio&_locale=en_US
+Entra con tu cuenta de Xiaomi	Sign in with your Xiaomi account
+Es la página de Xiaomi: la clave va directo a ellos. La app solo guarda la sesión para hablar con la aspiradora fuera de casa.	This is Xiaomi's page: your password goes straight to them. The app only keeps the session, to reach the vacuum when you're out.
+Sesión iniciada. Buscando tu aspiradora…	Signed in. Looking for your vacuum…
+Conectada por internet: 	Connected over the internet: 
+No se pudo terminar	It couldn't be finished
+Hola, vamos a\nconocer tu aspiradora	Hi, let's meet\nyour vacuum
+La app habla directo con la Mop P por tu Wi-Fi, sin pasar por Xiaomi. Solo necesita su token: los 32 caracteres que te dio el extractor.	The app talks straight to the Mop P over your Wi-Fi, without going through Xiaomi. It only needs its token: the 32 characters the extractor gave you.
+32 letras y números	32 letters and numbers
+Dirección en tu Wi-Fi	Address on your Wi-Fi
+Se busca sola	Found automatically
+Buscar en mi Wi-Fi	Search my Wi-Fi
+Buscando…	Searching…
+No contestó ningún aparato Xiaomi. Escribe la IP a mano (la muestra el extractor o tu router).	No Xiaomi device answered. Type the IP by hand (the extractor or your router shows it).
+Encontrado en 	Found at 
+¿Cuál es la aspiradora?	Which one is the vacuum?
+Contestaron 	There were answers from 
+ aparatos Xiaomi.	 Xiaomi devices.
+Conectar	Connect
+¿Sin token? Entra con tu cuenta de Xiaomi y lo busco yo	No token? Sign in with your Xiaomi account and I'll find it
+El token debe tener 32 caracteres (0-9 y a-f).	The token must have 32 characters (0-9 and a-f).
+Falta la dirección: toca «Buscar en mi Wi-Fi».	The address is missing: tap “Search my Wi-Fi”.
+Probando…	Trying…
+No contestó. Revisa el token y que el teléfono esté en la misma Wi-Fi. (	No answer. Check the token and that the phone is on the same Wi-Fi. (
+No se pudo: 	Couldn't do it: 
+Cuidado	Care
+Limpieza y sonido	Cleaning and sound
+Se guarda en la aspiradora y vale para la próxima vez.	It's kept in the vacuum and applies next time.
+Programaciones	Schedules
+Hábitos y silencio	Habits and quiet
+Conexión y copia	Connection and backup
+Depósito y agua	Dustbin and water
+Piezas	Parts
+Batería	Battery
+Tus limpiezas	Your cleanings
+Volver	Back
+El teléfono no está en el Wi-Fi de la casa. 	The phone isn't on the home Wi-Fi. 
+La aspiradora no contesta. 	The vacuum isn't answering. 
+Sigo intentando.	Still trying.
+Ves lo último que se supo, 	This is the last thing known, 
+Sin conexión	No connection
+Conectando	Connecting
+Trapeando	Mopping
+Limpiando	Cleaning
+Buscando la aspiradora	Looking for the vacuum
+Sin el Wi-Fi de la casa	Not on the home Wi-Fi
+No contesta	No answer
+, visto 	, seen 
+, por internet	, over the internet
+Termina en unos 	Done in about 
+, batería 	, battery 
+Batería 	Battery 
+Potencia	Power
+cambiar la potencia	change the power
+Aspirar	Vacuum
+Ambos	Both
+Trapear	Mop
+cambiar el modo	change the mode
+Para trapear, pon el tanque de agua con la mopa.	To mop, fit the water tank with the mop.
+Agua	Water
+cambiar el agua	change the water
+Repetir	Replay
+Guardar	Save
+Compartir	Share
+Listo	Done
+Compartir la limpieza	Share the cleaning
+Limpieza 	Cleaning 
+Guardada en tus fotos	Saved to your photos
+No se pudo hacer la imagen	The picture couldn't be made
+Limpiar un punto	Clean a spot
+Limpiar una zona	Clean an area
+Editar paredes y zonas	Edit walls and zones
+Ver toda la casa	See the whole house
+¿Salir sin guardar los cambios del mapa?	Leave without saving the map changes?
+Salir	Leave
+Seguir editando	Keep editing
+Esta zona prohibida tapa la base: la aspiradora no podría salir ni volver a cargar.	This no-go zone covers the dock: the vacuum couldn't leave or come back to charge.
+Corregir	Fix it
+Guardar igual	Save anyway
+Guardado en la aspiradora	Saved in the vacuum
+La aspiradora no contestó. Tus cambios siguen aquí: prueba otra vez.	The vacuum didn't answer. Your changes are still here: try again.
+Zona 	Zone 
+Plano actualizado. Xiaomi todavía no lo ha dividido en cuartos.	Floor plan updated. Xiaomi hasn't split it into rooms yet.
+Plano actualizado: 	Floor plan updated: 
+ cuarto	 room
+ cuartos	 rooms
+. Toca uno para limpiarlo.	. Tap one to clean it.
+No pude bajar el plano	I couldn't download the floor plan
+Editar mapa	Edit map
+Toca algo para moverlo, estirarlo o borrarlo	Tap something to move, stretch or delete it
+Casa 3D	3D house
+Oscuro: casi nunca pasa. Brillante: pasa siempre  ✕	Dark: it hardly ever goes there. Bright: it always does  ✕
+Bajando el plano…	Downloading the floor plan…
+Todavía no hay mapa.\nPon a limpiar la aspiradora y verás su recorrido, aunque cierres la app.	No map yet.\nStart the vacuum and you'll see its path, even if you close the app.
+Cancelar	Cancel
+Guardando…	Saving…
+Pared virtual	Virtual wall
+Zona prohibida	No-go zone
+Ojo: tapa la base. No podría salir ni volver.	Careful: it covers the dock. It couldn't leave or come back.
+Arrástrala, o estira sus esquinas.	Drag it, or stretch its corners.
+Mueve cada punta. No cruzará esta línea.	Move each end. It won't cross this line.
+No entrará aquí. Estira las esquinas.	It won't go in here. Stretch the corners.
+Borrar	Delete
+Renombrar	Rename
+Añadir pared	Add wall
+Añadir zona prohibida	Add no-go zone
+Añadir zona con nombre	Add named zone
+Toda la casa	Whole house
+Cambiar nombre	Change name
+ % de batería	 % battery
+Todavía no hay conexión con la aspiradora	There's no connection with the vacuum yet
+Unos 	About 
+ min, con 	 min, with 
+Con 	With 
+Se limpió 	Cleaned 
+Solo este cuarto	Just this room
+, con 	, with 
+Empezar a limpiar	Start cleaning
+limpiar el cuarto	clean the room
+Limpiar aquí	Clean here
+, dos pasadas	, two passes
+Limpiar 	Clean 
+limpiar 	clean 
+Arrastra el cuadro y estira sus esquinas.	Drag the box and stretch its corners.
+Limpiar esta zona	Clean this area
+limpiar la zona	clean the area
+Un cuadro de 1,5 m. Toca otro sitio para cambiarlo.	A 1.5 m square. Tap somewhere else to change it.
+limpiar el punto	clean the spot
+Toca en el mapa el sitio que quieres limpiar.	Tap the place you want to clean on the map.
+Una pasada	One pass
+Dos pasadas	Two passes
+Mover o estirar	Move or stretch
+Nombre y opciones	Name and options
+Guardar con nombre	Save with a name
+Nombre del cuarto	Room name
+Pausar	Pause
+Seguir	Resume
+Limpiar	Clean
+Base	Dock
+volver a la base	go back to the dock
+Parar	Stop
+Después de comer: 	After eating: 
+Cuidado y ajustes	Care and settings
+Todo en orden	All good
+Hacerla sonar	Make it beep
+Para encontrarla si se perdió	To find it if it got lost
+Mapa	Map
+Paredes y zonas	Walls and zones
+ límite	 limit
+ límites	 limits
+ y 	 and 
+ zona con nombre	 named zone
+ zonas con nombre	 named zones
+Ocultar el mapa de calor	Hide the heat map
+Por dónde pasa más	Where it goes most
+Descubre los rincones que se le olvidan	Find the corners it forgets
+Actualizar el plano	Update the floor plan
+Baja de Xiaomi el de la última limpieza	Gets the one from the last cleaning from Xiaomi
+Borrar el dibujo	Clear the drawing
+Empieza de nuevo el recorrido de esta app	Starts this app's path over
+¿Borrar el mapa dibujado? La aspiradora no pierde nada; solo se borra el dibujo de esta app.	Clear the drawn map? The vacuum loses nothing; only this app's drawing is cleared.
+Tus zonas	Your zones
+Verla en el mapa para limpiarla o cambiarla	See it on the map to clean or change it
+Donde se atasca	Where it gets stuck
+Se atascó 	Got stuck 
+ veces	 times
+ en 	 in 
+ en el mismo sitio	 in the same place
+Prohibir	Block
+«Prohibir» pone una zona prohibida de 1,2 m alrededor.	“Block” puts a 1.2 m no-go zone around it.
+Historial	History
+Esta semana: 	This week: 
+ limpieza, 	 cleaning, 
+ limpiezas, 	 cleanings, 
+Toca una para verla otra vez. En el mapa, el suelo se apaga con los días sin limpiar.	Tap one to watch it again. On the map, the floor dims with the days since it was cleaned.
+EEE d MMM, HH:mm	EEE, MMM d, HH:mm
+La aspiradora no aceptó los límites	The vacuum didn't accept the limits
+Nombre (p. ej. Comedor)	Name (e.g. Dining room)
+Qué hace	What it does
+Igual	Same
+Asp.+trap.	Vac+mop
+Silencio	Quiet
+Media	Medium
+Pasadas	Passes
+Una	One
+Dos	Two
+Botón «Después de comer»	“After eating” button
+Un botón propio en el panel de abajo y en el icono de la app	Its own button in the bottom panel and on the app icon
+Guardar zona	Save zone
+Editar zona	Edit zone
+Después de comer	After eating
+Pasada doble	Double pass
+Limpia todo dos veces	Cleans everything twice
+cambiar la pasada doble	change the double pass
+Bordes primero	Edges first
+Repasa las paredes (solo la próxima limpieza)	Goes along the walls (next cleaning only)
+cambiar bordes	change the edges
+Ruta al trapear	Mopping route
+En S  (rápida)	S shape  (fast)
+En Y  (a fondo)	Y shape  (deep)
+cambiar la ruta	change the route
+Volumen de la voz	Voice volume
+cambiar el volumen	change the volume
+Luz del botón	Button light
+El anillo de luz de la aspiradora	The vacuum's light ring
+cambiar la luz	change the light
+Manejarla a mano	Drive it by hand
+Mantén pulsada una flecha.	Hold down an arrow.
+Nada que hacer hoy	Nothing to do today
+Depósito	Dustbin
+Vacío	Empty
+ % lleno	 % full
+Sin usar	Unused
+ % usada	 % used
+Sin datos	No data
+Cambiar una	Replace one
+Bien	Good
+Salud 	Health 
+Midiendo, 	Measuring, 
+ de 6	 of 6
+Última limpieza	Last cleaning
+Ninguna	None
+Ajustes	Settings
+ activa	 on
+ activas	 on
+Se verán cuando la aspiradora conteste.	You'll see them when the vacuum answers.
+Leyendo…	Reading…
+  Nueva	  New
+¿Pusiste 	Did you fit a new 
+ nuevo? El contador vuelve a cero.	? The counter goes back to zero.
+Sí, es nuevo	Yes, it's new
+reiniciar la pieza	reset the part
+No molestar	Do not disturb
+Se verá cuando la aspiradora conteste.	You'll see it when the vacuum answers.
+Sin voz ni seguir limpiando tras cargar en esas horas	No voice and no resuming after charging during those hours
+cambiar no molestar	change do not disturb
+Desde	From
+Hasta	Until
+Copia de seguridad	Backup
+Zonas, límites, programaciones, historial, batería, el dibujo del mapa y la clave de tu aspiradora, en un archivo. Guárdalo en un lugar privado.	Zones, limits, schedules, history, battery, the map drawing and your vacuum's key, in one file. Keep it somewhere private.
+Guardar copia	Save a copy
+Recuperar	Restore
+Conexión	Connection
+No contesta por Wi-Fi, uso internet	No answer over Wi-Fi, using the internet
+Conectada	Connected
+. Dirección 	. Address 
+Desde cualquier lugar	From anywhere
+Con tu cuenta de Xiaomi (	With your Xiaomi account (
+). Si el Wi-Fi no llega, las órdenes van por internet.	). If the Wi-Fi doesn't reach, commands go over the internet.
+Entra con tu cuenta de Xiaomi para manejarla desde la calle y para el aviso al salir de casa.	Sign in with your Xiaomi account to control it when you're out and to be asked when you leave home.
+Preguntar al llegar a casa	Ask when I get home
+Si sigue limpiando cuando vuelves, te ofrece mandarla a la base	If it's still cleaning when you're back, it offers to send it to the dock
+Preguntar al salir de casa	Ask when I leave home
+Al irte, te ofrece ponerla a limpiar (se revisa cada 15 min)	When you leave, it offers to start cleaning (checked every 15 min)
+Cerrar sesión de Xiaomi	Sign out of Xiaomi
+Entrar con Xiaomi	Sign in with Xiaomi
+Cambiar token o dirección	Change token or address
+  ciclos de carga contados	  charge cycles counted
+Salud estimada: 	Estimated health: 
+, ya rinde bastante menos	, it lasts a good deal less now
+, empieza a gastarse	, starting to wear
+, como nueva	, like new
+Para estimar la salud necesito 6 limpiezas de al menos 3 m² (llevo 	To estimate its health I need 6 cleanings of at least 3 m² (so far 
+Gasta %.0f %% por cada 10 m² (últimas limpiezas)	Uses %.0f %% per 10 m² (last cleanings)
+Carga completa: unas %d h %02d min	Full charge: about %d h %02d min
+Contando desde el 	Counting since 
+d 'de' MMMM	MMMM d
+. Se revisa sola cada 15 min cuando estás en el Wi-Fi de la casa.	. Checked by itself every 15 min while you're on the home Wi-Fi.
+Para cuidarla: déjala en la base entre limpiezas, no la dejes descargada días y, si la guardas, que quede a media carga.	To look after it: leave it on the dock between cleanings, don't leave it empty for days and, if you store it, leave it half charged.
+Depósito de polvo	Dustbin
+ % lleno, 	 % full, 
+Agua del tanque	Water in the tank
+ % usada, 	 % used, 
+Lo vacié	I emptied it
+Lo llené	I filled it
+Es una estimación por m² y minutos de trapeo. Sacar y volver a poner el depósito también lo pone a cero.	It's an estimate from m² and mopping minutes. Taking the dustbin out and putting it back also resets it.
+Batería baja	Low battery
+Si limpiando baja de este nivel, vuelve a la base y te avisa.	If it drops below this level while cleaning, it goes back to the dock and tells you.
+Seguir cuando cargue	Go on once charged
+Al llegar al 80 % retoma la limpieza	At 80 % it picks the cleaning up again
+Quieta fuera de la base	Still, away from the dock
+Si se queda parada o en pausa este tiempo, vuelve sola a cargar y te avisa.	If it stays stopped or paused this long, it goes back to charge by itself and tells you.
+Modo noche	Night mode
+Al empezar de noche: potencia Silencio y voz baja	When it starts at night: Quiet power and a low voice
+Desde que usas la app	Since you started using the app
+Aquí verás los m², las horas y tus días de limpieza.	You'll see the m², the hours and your cleaning days here.
+m² limpios	m² cleaned
+limpiando	cleaning
+limpieza	cleaning
+limpiezas	cleanings
+los lunes	on Mondays
+los martes	on Tuesdays
+los miércoles	on Wednesdays
+los jueves	on Thursdays
+los viernes	on Fridays
+los sábados	on Saturdays
+los domingos	on Sundays
+Unas 	About 
+ limpiezas por semana. Limpia más 	 cleanings a week. It cleans most 
+Las lanza el teléfono, así que solo funcionan si estás en el Wi-Fi de la casa a esa hora.	The phone starts them, so they only work if you're on the home Wi-Fi at that time.
+Zona borrada	Deleted zone
+. Mantén pulsado para cambiar	. Hold to change
+Nueva programación	New schedule
+Qué limpia	What it cleans
+Programación	Schedule
+Puede empezar unos minutos tarde: Android no dio permiso de alarmas exactas	It may start a few minutes late: Android didn't allow exact alarms
+Copia guardada	Copy saved
+Ese archivo es demasiado grande	That file is too big
+Recuperado: 	Restored: 
+No se pudo	It couldn't be done
+cambiar la hora	change the time
+Muda	Mute
+Nivel 	Level 
+El token debe tener 32 caracteres	The token must have 32 characters
+Sin respuesta	No answer
+Plano con tamaño raro	Floor plan with an odd size
+Plano dañado	Damaged floor plan
+Plano demasiado grande	Floor plan too big
+Cuarto 	Room 
+Enviando…	Sending…
+Toca para limpiar	Tap to clean
+Sin Wi-Fi de la casa ni sesión de Xiaomi	No home Wi-Fi and no Xiaomi session
+Cepillo principal	Main brush
+Cepillo lateral	Side brush
+Filtro	Filter
+Mopa	Mop
+Aspirar y trapear	Vacuum and mop
+Poca	Low
+Mucha	High
+Lista	Ready
+Aspirando	Vacuuming
+Volviendo a la base	Going back to the dock
+En la base, cargada	On the dock, charged
+Cargando en la base	Charging on the dock
+Aspirando y trapeando	Vacuuming and mopping
+El sensor láser no responde	The laser sensor isn't responding
+Ruedas atascadas	Wheels stuck
+Falta el depósito de polvo	The dustbin is missing
+Suelo desnivelado	Uneven floor
+Error en el sensor de caída	Drop sensor error
+Error en el sensor de choque	Bump sensor error
+No pudo volver a la base	It couldn't get back to the dock
+No encuentra el camino	It can't find the way
+Se quedó atascada	It got stuck
+Error al cargar	Charging error
+Temperatura de la mopa	Mop temperature
+Falta el tanque de agua	The water tank is missing
+Falta la mopa	The mop is missing
+Poca agua en el tanque	Little water in the tank
+Quita la mopa	Take the mop off
+Faltan la mopa y el tanque	The mop and the tank are missing
+Cambia: 	Replace: 
+Tu sesión de Xiaomi caducó	Your Xiaomi session expired
+Apagada o sin Wi-Fi	Off or without Wi-Fi
+Sin respuesta de Xiaomi	No answer from Xiaomi
+ahora mismo	just now
+Say.java|sesión	sesión
+toda la casa	the whole house
+una zona borrada	a deleted zone
+Limpieza programada	Scheduled cleaning
+Empezó: 	Started: 
+No pude empezar la limpieza programada	I couldn't start the scheduled cleaning
+Tocaba limpiar 	It was time to clean 
+, pero el teléfono no está en el Wi-Fi de la casa o la aspiradora no contestó.	, but the phone isn't on the home Wi-Fi or the vacuum didn't answer.
+Todos los días	Every day
+Entre semana	Weekdays
+Fines de semana	Weekends
+Sched.java|L	Mo
+Sched.java|M	Tu
+Sched.java|X	We
+Sched.java|J	Th
+Sched.java|V	Fr
+Sched.java|S	Sa
+Sched.java|D	Su
+Abrir o cerrar el panel	Open or close the panel
+Casa limpia	Clean house
+de suelo	of floor
+EEEE d 'de' MMMM, HH:mm	EEEE, MMMM d, HH:mm
+Toca para abrir	Tap to open
+es	en
+Batería, estado y botones de la aspiradora	Battery, state and buttons for the vacuum
+ día	 day
+ días	 days
+parar	stop it
+pausar	pause it
+seguir	go on
+empezar	start
+buscarla	find it

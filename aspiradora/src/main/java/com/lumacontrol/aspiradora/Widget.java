@@ -21,7 +21,7 @@ public class Widget extends AppWidgetProvider {
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
         int b = p.getInt("lastBattery", -1);
         v.setTextViewText(R.id.w_batt, b < 0 ? "—" : b + " %");
-        v.setTextViewText(R.id.w_state, p.getString("lastText", "Toca para abrir"));
+        v.setTextViewText(R.id.w_state, Home.lastText(c, "Toca para abrir"));
         v.setTextViewText(R.id.w_go, run ? "Pausar" : "Limpiar");
         android.graphics.Bitmap map = MapView.snapshot(c, 560, 300);
         if (map != null) { v.setImageViewBitmap(R.id.w_map, map); v.setViewVisibility(R.id.w_map, android.view.View.VISIBLE); }

@@ -1,4 +1,5 @@
 <resources>
+    <string name="l_tile">Aspiradora</string>
     <string name="w_desc">Batería, estado y botones de la aspiradora</string>
     <string name="s_clean">Limpiar</string>
     <string name="s_home">A la base</string>

@@ -1,6 +1,10 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <group android:scaleX="0.72" android:scaleY="0.72" android:translateX="15.1" android:translateY="15.1">
-        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M54,54m-34,0a34,34 0,1 1,68 0a34,34 0,1 1,-68 0zM54,42m-10,0a10,10 0,1 1,20 0a10,10 0,1 1,-20 0zM43,60h8a2.8,2.8 0,0 1,0 5.6h-8a2.8,2.8 0,0 1,0 -5.6zM57,60h8a2.8,2.8 0,0 1,0 5.6h-8a2.8,2.8 0,0 1,0 -5.6z"/>
-        <path android:fillColor="#FFFFFFFF" android:pathData="M54,42m-4,0a4,4 0,1 1,8 0a4,4 0,1 1,-8 0z"/>
+    <!-- The robot seen from the front and a little above, with its laser tower, and a sparkle -->
+    <group android:scaleX="0.92" android:scaleY="0.92" android:translateX="4.3" android:translateY="4.8">
+        <path android:fillColor="#9EFFFFFF" android:pathData="M27,58v7c0,6.5 12,11.5 27,11.5s27,-5 27,-11.5v-7z"/>
+        <path android:fillColor="#FFFFFFFF" android:pathData="M54,43c15,0 27,6.4 27,14.6s-12,14.6 -27,14.6s-27,-6.4 -27,-14.6s12,-14.6 27,-14.6z"/>
+        <path android:fillColor="#FF0F7F6B" android:pathData="M44.5,50.5v4.2c0,2.6 4.2,4.6 9.5,4.6s9.5,-2 9.5,-4.6v-4.2z"/>
+        <path android:fillColor="#FF8FF0D2" android:pathData="M54,45.6c5.3,0 9.5,2.2 9.5,4.9s-4.2,4.9 -9.5,4.9s-9.5,-2.2 -9.5,-4.9s4.2,-4.9 9.5,-4.9z"/>
+        <path android:fillColor="#FFFFFFFF" android:pathData="M70,26c0.9,4.6 2.4,6.1 7,7c-4.6,0.9 -6.1,2.4 -7,7c-0.9,-4.6 -2.4,-6.1 -7,-7c4.6,-0.9 6.1,-2.4 7,-7z"/>
     </group>
 </vector>

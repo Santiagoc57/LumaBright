@@ -75,6 +75,15 @@ public class HouseTest {
         assertEquals(15, Say.left(a, 10, 20)); // half way at half the pace: between the usual 10 and today's 20
         assertEquals(0, Say.left(a, 21, 22)); assertEquals(0, Say.left(runs(), 5, 5));
     }
+    @Test public void inEnglish() {
+        L.en = true;
+        try {
+            assertEquals("3 days ago", Say.ago(3 * 86400000L)); assertEquals("just now", Say.ago(1000));
+            assertEquals("Your Xiaomi session expired", Say.why(new Exception("Your Xiaomi session expired: sign in again")));
+            assertEquals("1.5", Say.num(1.5));
+        } finally { L.en = false; }
+        assertEquals("hace 3 días", Say.ago(3 * 86400000L)); assertEquals("1,5", Say.num(1.5));
+    }
     @Test public void theFloorFadesWithTheDays() {
         assertEquals(1, Say.fresh(0), 0.01); assertTrue(Say.fresh(2) < Say.fresh(1)); assertEquals(0, Say.fresh(8), 0.001);
     }
