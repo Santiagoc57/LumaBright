@@ -2,7 +2,7 @@ plugins { id 'com.android.application' }
 android {
     namespace 'com.lumacontrol.aspiradora'
     compileSdk 34
-    defaultConfig { applicationId 'com.lumacontrol.aspiradora'; minSdk 26; targetSdk 34; versionCode 11; versionName '0.11' }
+    defaultConfig { applicationId 'com.lumacontrol.aspiradora'; minSdk 26; targetSdk 34; versionCode 12; versionName '0.12' }
     signingConfigs {
         luma {
             // Fixed key from GitHub secrets (see workflow); falls back to the default debug key locally.

@@ -34,16 +34,16 @@ public final class Home {
 
     // ───────────── run bookkeeping (one place, whoever is polling) ─────────────
 
-    private static int prevState = -1;
+    private static int prevState = -1; private static boolean prevRun;
     private static long savedAt;
 
     /** Feed every status here. Returns true if the map got new points. */
     static synchronized boolean observe(Context c, Robot r, Robot.Status s) {
         Check.note(c, s);
-        Trail t = Trail.of(c);
-        boolean run = s.cleaning() || s.returning() || s.paused();
-        boolean wasRun = prevState == 3 || prevState == 6 || prevState == 7 || prevState == 4 || prevState == 2;
-        if (s.cleaning() && !wasRun && !t.running()) t.newRun();
+        Trail t = Trail.of(c); Jobs.observe(c, r, s);
+        boolean run = s.cleaning() || s.returning() || s.paused() || Jobs.active(c) && t.running(); // between two rooms it's still the same cleaning
+        boolean wasRun = prevRun; prevRun = run;
+        if (s.cleaning() && !t.running()) { t.newRun(); prefs(c).edit().remove("addArea").remove("addMin").apply(); }
         boolean moved = false;
         if (run) try { moved = t.add(r.positions()); } catch (Exception ignored) { }
         if ((moved && System.currentTimeMillis() - savedAt > 30000) || (wasRun && !run)) { t.save(); savedAt = System.currentTimeMillis(); }
@@ -69,21 +69,50 @@ public final class Home {
 
     private static void finished(Context c, Robot r, Robot.Status s, Trail t) {
         t.endRun();
-        if (s.area < 1 && t.path.size() < 5) return;
+        int area = s.area + prefs(c).getInt("addArea", 0), min = s.minutes + prefs(c).getInt("addMin", 0); // the rooms before the last one
+        prefs(c).edit().remove("addArea").remove("addMin").apply();
+        if (area < 1 && t.path.size() < 5) return;
+        String missed = "";
         JSONObject done = null;
         try {
-            JSONObject run = new JSONObject().put("t", System.currentTimeMillis()).put("area", s.area).put("min", s.minutes).put("part", prefs(c).getBoolean("part", false));
+            JSONObject run = new JSONObject().put("t", System.currentTimeMillis()).put("area", area).put("min", min).put("part", prefs(c).getBoolean("part", false));
+            missed = look(c, run, t);
             JSONArray p = new JSONArray(); int step = Math.max(1, t.path.size() / 400);
             for (int i = 0; i < t.path.size(); i += step) p.put(Math.round(t.path.get(i)[0] * 100)).put(Math.round(t.path.get(i)[1] * 100));
             run.put("path", p);
-            JSONArray h = history(c); h.put(run); while (h.length() > 60) h.remove(0);
+            JSONArray h = history(c); h.put(run); thin(h);
             prefs(c).edit().putString("history", h.toString()).apply(); done = run;
         } catch (Exception ignored) { }
-        String what = s.area > 0 ? s.area + " m² en " + s.minutes + " min" : "Volvió a la base";
+        String what = (area > 0 ? area + " m² en " + min + " min" : "Volvió a la base") + missed;
         android.graphics.Bitmap pic = null; try { if (done != null) pic = Ticket.draw(c, done); } catch (Exception | OutOfMemoryError ignored) { }
         PendingIntent open = PendingIntent.getActivity(c, 3, new Intent(c, MainActivity.class).putExtra("run", done == null ? 0 : done.optLong("t")), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         notify(c, 3, "Terminó de limpiar", what + (s.box == 1 || s.box == 3 ? ". Buen momento para vaciar el depósito." : ""), false, open, pic);
         Check.maintenance(c, r, s);
+    }
+
+    /** Notes which rooms it cleaned and the pieces it missed; says so in a few words. */
+    private static String look(Context c, JSONObject run, Trail t) {
+        try {
+            Plan p = Plan.cached(c); if (p == null || p.boxes.isEmpty()) return "";
+            JSONArray ids = new JSONArray(); for (int id : Rooms.of(p, t.path)) ids.put(id); run.put("rooms", ids);
+            if (prefs(c).getBoolean("resumeLater", false)) return ""; // it only went to charge: the rest is coming
+            List<Integer> meant = new ArrayList<>();
+            if (!run.optBoolean("part")) meant.addAll(p.boxes.keySet());
+            else { JSONArray a = new JSONArray(prefs(c).getString("runRooms", "[]")); for (int i = 0; i < a.length(); i++) meant.add(a.getInt(i)); }
+            JSONArray g = new JSONArray(); for (double[] q : Rooms.gaps(p, t.path, meant, walls(c), Jobs.furniture(c), t.visits)) g.put(new JSONArray().put(q[0]).put(q[1]).put(q[2]).put(q[3]).put(q[4]));
+            if (g.length() == 0) return "";
+            run.put("gaps", g); return g.length() == 1 ? ". Quedó un hueco sin pasar: toca para repasarlo" : ". Quedaron " + g.length() + " huecos sin pasar: toca para repasarlos";
+        } catch (Exception | OutOfMemoryError e) { return ""; }
+    }
+    static List<double[]> gaps(JSONObject run) {
+        List<double[]> l = new ArrayList<>(); JSONArray g = run.optJSONArray("gaps");
+        for (int i = 0; g != null && i < g.length(); i++) { double[] q = new double[5]; for (int k = 0; k < 5; k++) q[k] = g.optJSONArray(i).optDouble(k); l.add(q); }
+        return l;
+    }
+    /** The drawing of the last 60 cleanings is kept; of the older ones, up to about three years, only the numbers. */
+    static void thin(JSONArray h) {
+        while (h.length() > 1000) h.remove(0);
+        for (int i = 0; i < h.length() - 60; i++) { h.optJSONObject(i).remove("path"); h.optJSONObject(i).remove("gaps"); }
     }
 
     // ───────────── where it gets stuck ─────────────
@@ -114,15 +143,17 @@ public final class Home {
     static void lowBattery(Context c, Robot r, Robot.Status s) {
         SharedPreferences p = prefs(c);
         int limit = p.getInt("lowLimit", 15);
+        boolean more = p.getBoolean("resumeAfter", true) && (Jobs.of(c) != null || !p.getBoolean("part", false)); // a spot isn't worth going back out for the whole house
         if (limit > 0 && s.cleaning() && s.battery > 0 && s.battery <= limit && !p.getBoolean("lowSent", false)) {
-            p.edit().putBoolean("lowSent", true).putBoolean("resumeLater", p.getBoolean("resumeAfter", true)).apply();
-            try { r.home(); } catch (Exception ignored) { }
-            notify(c, 7, "No me alcanza la batería", "Quedan " + s.battery + " %, así que vuelvo a la base." + (p.getBoolean("resumeAfter", true) ? " Sigo cuando cargue." : ""), false);
+            p.edit().putBoolean("lowSent", true).putBoolean("resumeLater", more).apply();
+            if (more) Jobs.hold(c);
+            try { if (more) r.home(); else Jobs.home(c, r); } catch (Exception ignored) { }
+            notify(c, 7, "No me alcanza la batería", "Quedan " + s.battery + " %, así que vuelvo a la base." + (more ? " Sigo cuando cargue." : ""), false);
         }
         if (s.docked() && p.getBoolean("lowSent", false) && s.battery > limit + 5) p.edit().putBoolean("lowSent", false).apply();
         if (s.docked() && p.getBoolean("resumeLater", false) && s.battery >= 80) {
-            p.edit().putBoolean("resumeLater", false).apply();
-            try { beforeStart(c, r); r.start(s.edge); notify(c, 7, "Sigo limpiando", "Ya cargué " + s.battery + " %.", false); } catch (Exception ignored) { }
+            boolean held = Jobs.of(c) != null; p.edit().putBoolean("resumeLater", false).apply();
+            try { if (held) Jobs.resume(c, r); else { beforeStart(c, r); r.start(s.edge); } notify(c, 7, "Sigo limpiando", "Ya cargué " + s.battery + " %.", false); } catch (Exception ignored) { }
         }
     }
 
@@ -139,7 +170,7 @@ public final class Home {
         Idle i = Idle.read(p.getString("idle", ""));
         int what = i.step(s, System.currentTimeMillis(), limit);
         if (what == Idle.GO_HOME) {
-            try { r.home(); notify(c, 9, "La mandé a la base", "Llevaba un rato quieta fuera de la base, con " + s.battery + " % de batería.", false); }
+            try { Jobs.home(c, r); notify(c, 9, "La mandé a la base", "Llevaba un rato quieta fuera de la base, con " + s.battery + " % de batería.", false); }
             catch (Exception e) { i.notSent(limit); }
         } else if (what == Idle.NOT_BACK) notify(c, 9, "Sigue fuera de la base", "La mandé a cargar y no llegó. Le queda " + s.battery + " %: quizá tengas que llevarla tú.", true);
         p.edit().putString("idle", i.save()).apply();
@@ -178,7 +209,7 @@ public final class Home {
     }
     /** Call right before any start: at night, quiet power and low voice; by day, the voice goes back to how it was. */
     static void beforeStart(Context c, Robot r) {
-        SharedPreferences p = prefs(c); p.edit().putBoolean("part", false).apply();
+        SharedPreferences p = prefs(c); p.edit().putBoolean("part", false).putBoolean("resumeLater", false).remove("queue").apply(); // whatever was waiting, this comes instead
         try {
             if (night(c)) {
                 Robot.Status s = r.status();
@@ -207,14 +238,6 @@ public final class Home {
     static void saveZones(Context c, JSONArray z) { prefs(c).edit().putString("zones", z.toString()).apply(); }
     static JSONObject zone(Context c, long id) {
         JSONArray z = zones(c); for (int i = 0; i < z.length(); i++) if (z.optJSONObject(i).optLong("id") == id) return z.optJSONObject(i); return null;
-    }
-
-    /** Applies the zone's own power and mode, then cleans it. */
-    static void cleanZone(Robot r, JSONObject z) throws Exception {
-        if (appContext != null) beforePart(appContext, r);
-        if (z.optInt("mop", -1) >= 0) r.mopMode(z.optInt("mop"));
-        if (z.optInt("suction", -1) >= 0) r.suction(z.optInt("suction"));
-        r.zone(z.getDouble("a"), z.getDouble("b"), z.getDouble("c"), z.getDouble("d"), Math.max(1, z.optInt("times", 1)));
     }
 
     // ───────────── no-go zones and walls ─────────────

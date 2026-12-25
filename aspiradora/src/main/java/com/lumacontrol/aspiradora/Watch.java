@@ -44,7 +44,7 @@ public class Watch extends Service {
                 Home.observe(this, r, s);
                 boolean run = s.cleaning() || s.returning() || s.paused();
                 homeCount = run ? 0 : homeCount + 1;
-                if (homeCount >= 3 && !Home.idleWaiting(this) && System.currentTimeMillis() - started > 20000) break;
+                if (homeCount >= 3 && !Jobs.active(this) && !Home.idleWaiting(this) && System.currentTimeMillis() - started > 20000) break;
                 String t = Robot.stateText(s) + (s.area > 0 ? " · " + s.area + " m²" : "") + " · " + s.battery + " %";
                 if (n++ % 5 == 0) { pic = MapView.snapshot(this, 720, 400); Widget.paint(this); }
                 Notification.Builder b = builder(t);

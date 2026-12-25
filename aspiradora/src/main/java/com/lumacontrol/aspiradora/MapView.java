@@ -13,11 +13,11 @@ import android.view.View;
 public class MapView extends View {
     public interface Listener {
         /** The map was touched. */ void touched();
-        /** A spot was picked (or a room was tapped). */ void spot(double x, double y);
+        /** A spot was picked (or a room was tapped). */ void spot(double x, double y); void room(int id);
         /** The box was moved or resized. */ void changed();
         /** A saved wall or zone was tapped (null = empty floor, only while editing). */ void selected(org.json.JSONObject o);
     }
-    public static final int CLEAN = 1, WALL = 2, NOGO = 3, NAMED = 4;
+    public static final int CLEAN = 1, WALL = 2, NOGO = 3, NAMED = 4, FURN = 5;
     /** 0 just look, 1 a tap picks a spot, 2 adjusting a zone to clean. */
     public int pick;
     /** Editing walls, no-go areas and named zones. */
@@ -27,7 +27,26 @@ public class MapView extends View {
     /** A finger is on the map: don't rebuild the screen now. */
     public boolean touching;
     static final int FLOOR = 0xff1a2931, WALL_TOP = 0xffa9c6c8, WALL_LOW = 0xff20343c, WALL_HIGH = 0xff34525c, DOT = 0xff1c2a31;
-    private org.json.JSONArray zones, walls;
+    private org.json.JSONArray zones, walls, furniture;
+    public void furniture(org.json.JSONArray f) { furniture = f; }
+    private java.util.List<double[]> gaps = new java.util.ArrayList<>();
+    /** Pieces a cleaning missed. */
+    public void gaps(java.util.List<double[]> g) { gaps = g; invalidate(); }
+    /** Rooms chosen to clean, in order. */
+    public java.util.List<Integer> picked = new java.util.ArrayList<>(); private String look = "";
+    private final java.util.Map<Integer, String> floors = new java.util.HashMap<>();
+    /** Paints the rooms again when the choice or a kind of floor changes. */
+    public void looks(java.util.List<Integer> chosen) {
+        picked = new java.util.ArrayList<>(chosen); floors.clear();
+        if (plan != null) for (int id : plan.boxes.keySet()) { String f = Jobs.opts(getContext(), id).optString("floor"); if (!f.isEmpty()) floors.put(id, f); }
+        String l = picked + "" + floors; if (!l.equals(look)) { look = l; if (plan != null) plan(plan, offX, offY); }
+    }
+    /** Planks and tiles, faintly. */
+    private int floorColor(int id, int x, int y) {
+        String f = floors.get(id); int col = ROOM_COLORS[id % ROOM_COLORS.length]; if (f == null) return col;
+        if (f.equals("wood")) return y % 5 == 0 || (x + y / 5 * 17) % 34 == 0 ? 0xff241d18 : 0xff33291f;
+        return x % 8 == 0 || y % 8 == 0 ? 0xff14222a : 0xff243b46;
+    }
     private java.util.List<double[]> other; // a past cleaning to show instead of today's path
     public void overlays(org.json.JSONArray zones, org.json.JSONArray walls) { this.zones = zones; this.walls = walls; invalidate(); }
     public void showPath(java.util.List<double[]> p) { other = p == null || p.size() < 2 ? null : p; playAt = 0; invalidate(); }
@@ -52,24 +71,17 @@ public class MapView extends View {
     private final java.util.List<java.util.List<double[]>> runs = new java.util.ArrayList<>(); private final java.util.List<Long> runAt = new java.util.ArrayList<>(); private long runsKey = -1;
     public void history(org.json.JSONArray h) {
         long key = h.length() == 0 ? 0 : h.optJSONObject(h.length() - 1).optLong("t"); if (key == runsKey) return;
-        runsKey = key; runs.clear(); runAt.clear();
+        runsKey = key; runs.clear(); runAt.clear(); hist = h; when.clear();
         for (int i = Math.max(0, h.length() - 10); i < h.length(); i++) { java.util.List<double[]> p = Home.path(h.optJSONObject(i)); if (p.size() > 1) { runs.add(p); runAt.add(h.optJSONObject(i).optLong("t")); } }
         invalidate();
     }
-    /** When a room was last cleaned (not just crossed); 0 if it isn't known. */
-    public long cleanedAt(int room) {
-        for (int i = runs.size() - 1; i >= 0; i--) {
-            int in = 0; for (double[] q : runs.get(i)) if (roomAt(q[0], q[1]) == room) in++;
-            if (in >= 12 && in >= runs.get(i).size() * 0.08) return runAt.get(i);
-        }
-        return 0;
-    }
-    /** Rooms a path really cleaned. */
-    public java.util.List<String> roomsOf(java.util.List<double[]> path) {
-        java.util.Map<Integer, Integer> n = new java.util.TreeMap<>(); for (double[] q : path) n.merge(roomAt(q[0], q[1]), 1, Integer::sum);
-        java.util.List<String> out = new java.util.ArrayList<>();
-        for (java.util.Map.Entry<Integer, Integer> e : n.entrySet()) if (e.getKey() >= 0 && e.getValue() >= 12 && e.getValue() >= path.size() * 0.08) out.add(plan.name(e.getKey()));
-        return out;
+    private org.json.JSONArray hist = new org.json.JSONArray(); private final java.util.Map<Integer, Long> when = new java.util.HashMap<>();
+    /** When a room was last cleaned; 0 if it isn't known. */
+    public long cleanedAt(int room) { return when.computeIfAbsent(room, k -> Rooms.cleanedAt(plan, hist, k)); }
+    /** The room that has waited the longest; -1 without a plan. */
+    public int due() { int best = -1; if (plan != null) for (int id : plan.boxes.keySet()) if (best < 0 || cleanedAt(id) < cleanedAt(best)) best = id; return best; }
+    public String roomsOf(org.json.JSONObject run) {
+        java.util.List<String> n = new java.util.ArrayList<>(); if (plan != null) for (int id : Rooms.of(plan, run)) n.add(plan.name(id)); return String.join(", ", n);
     }
     private Path line(java.util.List<double[]> pts, int n) {
         Path pa = new Path(); for (int i = 0; i < n; i++) { double[] q = pts.get(i); if (i == 0) pa.moveTo(sx(q[0]), sy(q[1])); else pa.lineTo(sx(q[0]), sy(q[1])); }
@@ -78,12 +90,12 @@ public class MapView extends View {
 
     // ── real floor plan from the cloud, heat map, stuck spots ──
     public Plan plan; private Bitmap planBmp, wallBmp; private final java.util.Map<Integer, int[]> centers = new java.util.HashMap<>(); public double offX, offY; // plan frame = our frame + off
-    private int pMinX, pMinY, pMaxX, pMaxY; public int selRoom = -1;
+    private int pMinX, pMinY, pMaxX, pMaxY;
     public boolean heat; private java.util.List<double[]> stuck = new java.util.ArrayList<>();
     public void stuck(java.util.List<double[]> pts) { stuck = pts; invalidate(); }
     static final int[] ROOM_COLORS = {0xff1a2931, 0xff20304a, 0xff2a2b42, 0xff1d3a3f, 0xff33303a, 0xff263a2f, 0xff2c3338, 0xff1f3244};
     public void plan(Plan p, double ox, double oy) {
-        if (p != plan) turn = Double.NaN;
+        if (p != plan) { turn = Double.NaN; when.clear(); }
         plan = p; edge = null; offX = ox; offY = oy; planBmp = null; wallBmp = null; centers.clear();
         if (p != null && p.pixels != null) {
             int w = p.width, h = p.height;
@@ -96,7 +108,7 @@ public class MapView extends View {
                 for (int y = 0; y < ch; y++) for (int x = 0; x < cw; x++) {
                     int v = p.pixels[(pMaxY - y) * w + pMinX + x] & 0xff; if (v == 0) continue; // flip: row 0 of the file is the lowest y
                     boolean wall = v == Plan.WALL; int id = Plan.room(v) ? Plan.roomId(v) : -1;
-                    int col = wall ? WALL_LOW : id < 0 ? FLOOR : id == selRoom ? 0xff2f7263 : ROOM_COLORS[id % ROOM_COLORS.length];
+                    int col = wall ? WALL_LOW : id < 0 ? FLOOR : picked.contains(id) ? 0xff2f7263 : floorColor(id, x, y);
                     for (int b = 0; b < k; b++) for (int a = 0; a < k; a++) { int q = (y * k + b) * cw * k + x * k + a; fl[q] = col; if (wall) wa[q] = Color.WHITE; }
                 }
                 planBmp = Bitmap.createBitmap(fl, cw * k, ch * k, Bitmap.Config.ARGB_8888);
@@ -115,7 +127,6 @@ public class MapView extends View {
     }
     private double[] edge; private double turn = Double.NaN; // outline around its middle, metres, y down; the turn it starts with
     /** Lights up one room (-1 = none). */
-    public void selectRoom(int id) { if (id != selRoom) { selRoom = id; plan(plan, offX, offY); } }
     /** Room under a point of our frame. */
     public int roomAt(double x, double y) { return plan == null ? -1 : plan.roomAt(x + offX, y + offY); }
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -131,8 +142,8 @@ public class MapView extends View {
         return o.optInt("kind") == WALL ? new double[]{o.optDouble("x1"), o.optDouble("y1"), o.optDouble("x2"), o.optDouble("y2")}
             : new double[]{o.optDouble("a"), o.optDouble("b"), o.optDouble("c"), o.optDouble("d")};
     }
-    static int kindOf(org.json.JSONObject o) { int k = o.optInt("kind"); return k == WALL || k == NOGO ? k : NAMED; }
-    public void select(org.json.JSONObject o) { boxObj = o; box = o == null ? null : boxOf(o); boxKind = o == null ? 0 : kindOf(o); spot = null; selectRoom(-1); invalidate(); }
+    static int kindOf(org.json.JSONObject o) { if (o.has("furn")) return FURN; int k = o.optInt("kind"); return k == WALL || k == NOGO ? k : NAMED; }
+    public void select(org.json.JSONObject o) { boxObj = o; box = o == null ? null : boxOf(o); boxKind = o == null ? 0 : kindOf(o); spot = null; invalidate(); }
     /** A new box in the middle of what's on screen, about a thumb wide. */
     public double[] fresh(int kind) {
         double[] m = world(getWidth() / 2f, insetTop + (getHeight() - insetTop - insetBottom) / 2f);
@@ -180,7 +191,7 @@ public class MapView extends View {
         for (int kind : new int[]{WALL, NOGO}) for (int i = 0; edit && walls != null && i < walls.length(); i++) {
             org.json.JSONObject o = walls.optJSONObject(i); if (kindOf(o) == kind && hits(boxOf(o), kind, x, y)) return o;
         }
-        for (int i = 0; zones != null && i < zones.length(); i++) { org.json.JSONObject o = zones.optJSONObject(i); if (hits(boxOf(o), NAMED, x, y)) return o; }
+        for (org.json.JSONArray l : new org.json.JSONArray[]{furniture, zones}) for (int i = l == null ? -1 : l.length() - 1; i >= 0; i--) { org.json.JSONObject o = l.optJSONObject(i); if (hits(boxOf(o), NAMED, x, y)) return o; }
         return null;
     }
     private void writeBack() {
@@ -195,9 +206,10 @@ public class MapView extends View {
     static Bitmap snapshot(Context c, int w, int h, java.util.List<double[]> run) {
         Trail t = Trail.of(c);
         if (t.cells.isEmpty() && t.path.isEmpty()) return null;
-        MapView v = new MapView(c); v.set(t, null); v.view3d(Home.prefs(c).getBoolean("view3d", true), true); v.history(Home.history(c));
+        MapView v = new MapView(c); v.set(t, null); v.view3d(Home.prefs(c).getBoolean("view3d", true), true); v.history(Home.history(c)); v.furniture(Jobs.furniture(c));
         if (run != null) { v.showPath(run); v.state(3); }
         Plan p = Plan.cached(c);
+        if (p != null) v.plan = p; v.looks(new java.util.ArrayList<>());
         if (p != null) v.plan(p, Home.prefs(c).getFloat("planOffX", 0), Home.prefs(c).getFloat("planOffY", 0));
         v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
         v.layout(0, 0, w, h);
@@ -208,7 +220,7 @@ public class MapView extends View {
 
     public MapView(Context c) { super(c); d = c.getResources().getDisplayMetrics().density; }
     public void set(Trail t, Listener l) { trail = t; listener = l; invalidate(); }
-    public void clearSelection() { selectRoom(-1); spot = null; box = null; boxObj = null; boxKind = 0; invalidate(); }
+    public void clearSelection() { spot = null; box = null; boxObj = null; boxKind = 0; invalidate(); }
 
     private void fit() {
         minX = -1; minY = -1; maxX = 1; maxY = 1;
@@ -313,7 +325,7 @@ public class MapView extends View {
         Matrix lie = new Matrix(); lie.setValues(tilt.matrix());
         c.save(); c.concat(lie); floor(c); c.restore();
         if (wallBmp != null) walls(c, lie, e);
-        fences(c);
+        fences(c); furniture(c, e);
         for (double[] s : stuck) { // where it got stuck
             boolean many = s.length > 2 && s[2] >= 2; float[] q = tilt.to(sx(s[0]), sy(s[1]), 0);
             p.setStyle(Paint.Style.FILL); p.setColor(Ui.CLAY); p.setAlpha(many ? 255 : 150); c.drawCircle(q[0], q[1], (many ? 8 : 4) * d, p); p.setAlpha(255);
@@ -346,7 +358,7 @@ public class MapView extends View {
             long now = System.currentTimeMillis();
             if (other == null) for (int i = 0; i < runs.size(); i++) { // the newest on top, and the brightest
                 float k = Say.fresh((now - runAt.get(i)) / 86400000.0); if (k <= 0) continue;
-                p.setStrokeWidth(wide); p.setColor(mix(FLOOR, Ui.SAGE, 0.08f + 0.3f * k)); p.setAlpha(selRoom < 0 ? 255 : 70); c.drawPath(line(runs.get(i), runs.get(i).size()), p);
+                p.setStrokeWidth(wide); p.setColor(mix(FLOOR, Ui.SAGE, 0.08f + 0.3f * k)); p.setAlpha(picked.isEmpty() ? 255 : 70); c.drawPath(line(runs.get(i), runs.get(i).size()), p);
             }
             java.util.List<double[]> shown = other != null ? other : state == 1 || state == 2 || runs.isEmpty() ? trail.path : runs.get(runs.size() - 1);
             if (shown.size() > 1) {
@@ -356,6 +368,11 @@ public class MapView extends View {
                 if (lit) { p.setStrokeWidth(wide); p.setAlpha(120); c.drawPath(pa, p); }
                 p.setStrokeWidth(1.2f * d); p.setAlpha(lit ? 170 : 60); c.drawPath(pa, p); p.setAlpha(255);
             }
+        }
+        for (double[] g : gaps) { // what it missed
+            RectF r = new RectF(sx(g[0]), sy(g[3]), sx(g[2]), sy(g[1]));
+            p.setStyle(Paint.Style.FILL); p.setColor(Ui.CLAY); p.setAlpha(60); c.drawRoundRect(r, 5 * d, 5 * d, p); p.setAlpha(255);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.6f * d); p.setPathEffect(new DashPathEffect(new float[]{5 * d, 4 * d}, 0)); c.drawRoundRect(r, 5 * d, 5 * d, p); p.setPathEffect(null);
         }
         // saved zones
         for (int i = 0; zones != null && i < zones.length(); i++) {
@@ -371,7 +388,7 @@ public class MapView extends View {
             p.setStyle(Paint.Style.FILL); p.setColor(Ui.CLAY); p.setAlpha(70); c.drawRect(r, p); p.setAlpha(255);
             p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f * d); c.drawRect(r, p);
         }
-        if (spot != null && selRoom < 0) {
+        if (spot != null) {
             float half = (float) (0.75 * scale); p.setStyle(Paint.Style.FILL); p.setColor(Ui.SAGE); p.setAlpha(90);
             c.drawRoundRect(new RectF(sx(spot[0]) - half, sy(spot[1]) - half, sx(spot[0]) + half, sy(spot[1]) + half), 6 * d, 6 * d, p);
             p.setAlpha(255); c.drawCircle(sx(spot[0]), sy(spot[1]), 5 * d, p);
@@ -394,6 +411,13 @@ public class MapView extends View {
         int o = 0xff; for (int sh = 16; sh >= 0; sh -= 8) { int x = a >> sh & 0xff, y = b >> sh & 0xff; o = o << 8 | Math.round(x + (y - x) * k) & 0xff; }
         return o;
     }
+    private void furniture(Canvas c, double e) {
+        if (furniture == null || heat) return;
+        java.util.List<org.json.JSONObject> l = new java.util.ArrayList<>(); for (int i = 0; i < furniture.length(); i++) l.add(furniture.optJSONObject(i));
+        java.util.function.ToDoubleFunction<org.json.JSONObject> far = o -> { double[] b = o == boxObj && box != null ? box : boxOf(o); return tilt.to(sx((b[0] + b[2]) / 2), sy((b[1] + b[3]) / 2), 0)[1]; };
+        l.sort(java.util.Comparator.comparingDouble(far));
+        for (org.json.JSONObject o : l) { double[] b = o == boxObj && box != null ? box : boxOf(o); Furniture.draw(c, p, tilt, o.optString("furn"), o.optInt("dir"), sx(b[0]), sy(b[3]), sx(b[2]), sy(b[1]), (float) scale); }
+    }
     /** Virtual walls: a line on the flat map, a see-through fence in 3D. */
     private void fences(Canvas c) {
         float tall = (float) (WALL_M * scale);
@@ -412,7 +436,8 @@ public class MapView extends View {
         java.util.List<float[]> taken = new java.util.ArrayList<>();
         if (plan != null) for (java.util.Map.Entry<Integer, int[]> e : centers.entrySet()) {
             int[] b = plan.boxes.get(e.getKey()), m = e.getValue(); if (m == null || (b[2] - b[0]) * (b[3] - b[1]) < 400) continue;
-            float[] q = tilt.to(sx(Plan.toM(m[0] + 0.5) - offX), sy(Plan.toM(m[1] + 0.5) - offY), 0); label(c, taken, plan.name(e.getKey()), q[0], q[1], Ui.INK);
+            float[] q = tilt.to(sx(Plan.toM(m[0] + 0.5) - offX), sy(Plan.toM(m[1] + 0.5) - offY), 0); int at = picked.indexOf(e.getKey());
+            label(c, taken, (at < 0 ? "" : at + 1 + "  ·  ") + plan.name(e.getKey()), q[0], q[1], at < 0 ? Ui.INK : Ui.SAGE);
         }
         for (int i = 0; zones != null && i < zones.length(); i++) {
             org.json.JSONObject z = zones.optJSONObject(i); if (hidden(z)) continue;
@@ -473,7 +498,7 @@ public class MapView extends View {
             p.setColor(col); c.drawCircle(h[0], h[1], 5 * d, p);
         }
         // name and size on a chip above it
-        String t = sizeText(); if (boxObj != null && boxKind == NAMED) t = boxObj.optString("name") + "  ·  " + t;
+        String t = sizeText(); if (boxObj != null && boxKind >= NAMED) t = (boxKind == FURN ? Furniture.name(boxObj.optString("furn")) : boxObj.optString("name")) + "  ·  " + t;
         p.setTypeface(Ui.SANS_MED); p.setTextSize(12 * d); p.setTextAlign(Paint.Align.CENTER);
         float w = p.measureText(t) / 2 + 9 * d, cx = Math.max(w + 4 * d, Math.min(getWidth() - w - 4 * d, (x1 + x2) / 2)), cy = Math.min(y1, y2) - 26 * d;
         p.setStyle(Paint.Style.FILL); p.setColor(col); c.drawRoundRect(new RectF(cx - w, cy - 12 * d, cx + w, cy + 12 * d), 12 * d, 12 * d, p);
@@ -556,7 +581,7 @@ public class MapView extends View {
         lastTap = now;
         float[] q = tilt.back(x, y); org.json.JSONObject at = itemAt(q[0], q[1]); double[] w = world(x, y); int room = roomAt(w[0], w[1]);
         org.json.JSONObject o = at != null && room >= 0 && covers(boxOf(at), plan.boxes.get(room)) ? null : at;
-        pendingTap = o != null ? () -> listener.selected(o) : room >= 0 ? () -> { selectRoom(room); spot = w; invalidate(); listener.spot(w[0], w[1]); } : null;
+        pendingTap = o != null ? () -> listener.selected(o) : room >= 0 ? () -> listener.room(room) : null;
         if (pendingTap != null) postDelayed(pendingTap, 310); // wait: it may be a double tap
     }
 }

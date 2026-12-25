@@ -1,7 +1,11 @@
-• Tu casa en 3D, hecha con el plano real: gírala con un dedo y mira cómo se ilumina el suelo por donde ya limpió
-• Cambia al mapa normal cuando quieras; la app recuerda cuál prefieres
-• Todo en una pantalla: toca Limpiar, o toca un cuarto, y elige entre cuatro botones: Silencio, Normal, Media o Turbo
-• Te dice cuánto le falta para terminar
-• Cuidado enseña primero lo que hay que hacer hoy, y los ajustes van aparte
-• Sin conexión ves lo último que se supo, desde cuándo y por qué no contesta
-• Diseño nuevo, oscuro con verde menta, y aviso, widget e icono a juego
+• Toca varios cuartos y los limpia en ese orden, uno detrás de otro
+• Cada cuarto a su manera: recuerda la potencia, el agua y las pasadas de cada uno
+• «Limpiar lo que falta» va al cuarto que lleva más tiempo esperando
+• Al terminar te enseña el recorrido, marca los huecos por donde no pasó y te ofrece repasarlos
+• Rutinas: varios sitios seguidos con un toque, por ejemplo antes de una visita
+• Programa la hora de un cuarto, una zona o una rutina
+• Pon tus muebles en la casa 3D y limpia alrededor de la mesa
+• Marca los suelos de madera: ahí siempre trapea con poca agua
+• Resumen del mes y de cada limpieza en una imagen, para guardar o compartir
+• El suelo se apaga con los días sin limpiar
+• Icono nuevo, y la app en español o en inglés

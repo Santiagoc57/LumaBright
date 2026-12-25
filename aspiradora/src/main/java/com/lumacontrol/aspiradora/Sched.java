@@ -10,7 +10,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Schedules kept by the phone: {id, days (bit 0 = Monday … bit 6 = Sunday), h, m, zone (0 = whole house), suction (-1 = as is), on}.
+ * Schedules kept by the phone: {id, days (bit 0 = Monday … bit 6 = Sunday), h, m, what (see Jobs), suction (-1 = as is), on}.
  * The phone sends the order, so it only works while the phone is on the home Wi-Fi.
  */
 public class Sched extends BroadcastReceiver {
@@ -65,14 +65,14 @@ public class Sched extends BroadcastReceiver {
         Watch.start(app);
         new Thread(() -> {
             for (JSONObject o : due) {
-                String what = o.optLong("zone") == 0 ? "toda la casa" : (Home.zone(app, o.optLong("zone")) != null ? Home.zone(app, o.optLong("zone")).optString("name") : "una zona borrada");
+                String what = what(o).equals("all") ? "toda la casa" : Jobs.label(app, Plan.cached(app), what(o));
                 try {
                     Robot r = Home.robot(app);
                     if (r == null || Check.wifi(app) == null) throw new IllegalStateException();
                     Robot.Status s = r.status();
                     if (s.cleaning()) continue;
-                    if (o.optLong("zone") != 0) { JSONObject z = Home.zone(app, o.optLong("zone")); if (z == null) continue; Home.cleanZone(r, z); }
-                    else { Home.beforeStart(app, r); if (o.optInt("suction", -1) >= 0) r.suction(o.optInt("suction")); r.start(s.edge); }
+                    JSONObject step = Jobs.step(what(o)); if (o.optInt("suction", -1) >= 0) step.put("suction", o.optInt("suction"));
+                    if (what(o).equals("all") && !step.has("suction")) Jobs.house(app, r); else Jobs.start(app, r, Jobs.one(step));
                     Home.notify(app, 5, "Limpieza programada", "Empezó: " + what + ".", false);
                 } catch (Exception e) {
                     Home.notify(app, 5, "No pude empezar la limpieza programada", "Tocaba limpiar " + what + ", pero el teléfono no está en el Wi-Fi de la casa o la aspiradora no contestó.", true);
@@ -84,6 +84,8 @@ public class Sched extends BroadcastReceiver {
         }).start();
     }
 
+    /** What it cleans; the older ones only knew the whole house (0) or a zone. */
+    static String what(JSONObject o) { return o.has("what") ? o.optString("what") : o.optLong("zone") == 0 ? "all" : "zone:" + o.optLong("zone"); }
     static String label(JSONObject o) {
         StringBuilder d = new StringBuilder(); int days = o.optInt("days");
         if (days == 0x7f) d.append("Todos los días"); else if (days == 0x1f) d.append("Entre semana"); else if (days == 0x60) d.append("Fines de semana");

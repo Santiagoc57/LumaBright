@@ -8,7 +8,7 @@ import org.json.JSONObject;
 
 /**
  * Invisible: does one thing and closes. Used by the launcher shortcuts, the notification, Luma Panel and Google.
- * Actions: toggle, start, pause, home, find, zone (extra "zone" = saved zone id).
+ * Actions: toggle, start, pause, home, find, zone and routine (extra "zone" = its id).
  */
 public class Act extends Activity {
     @Override protected void onCreate(Bundle b) {
@@ -35,24 +35,31 @@ public class Act extends Activity {
         }).start();
     }
 
+    private static void pause(Context app, Robot r, Robot.Status s) throws Exception { if (Jobs.zone(app)) r.pauseZone(); else r.pause(s.edge); }
+
     static String act(Context app, String a, long zone) throws Exception {
         Robot r = Home.robot(app);
         if (r == null) throw new IllegalStateException();
         Robot.Status s = r.status();
         switch (a) {
-            case "home": r.home(); return "Vuelve a la base";
+            case "home": Jobs.home(app, r); return "Vuelve a la base";
             case "find": r.find(); return "Haciéndola sonar";
-            case "pause": if (s.cleaning()) { r.pause(s.edge); return "En pausa"; } return Robot.stateText(s);
-            case "start": Home.beforeStart(app, r); r.start(s.edge); return "Empieza a limpiar";
+            case "pause": if (s.cleaning()) { pause(app, r, s); return "En pausa"; } return Robot.stateText(s);
+            case "start": Jobs.house(app, r); return "Empieza a limpiar";
             case "zone": {
                 JSONObject z = Home.zone(app, zone);
                 if (z == null) return "Esa zona ya no existe";
-                Home.cleanZone(r, z); return "Limpiando " + z.optString("name");
+                Jobs.start(app, r, Jobs.one(Jobs.step("zone:" + zone))); return "Limpiando " + z.optString("name");
+            }
+            case "routine": {
+                JSONObject z = Jobs.routine(app, zone);
+                if (z == null) return "Esa rutina ya no existe";
+                Jobs.start(app, r, Jobs.one(Jobs.step("routine:" + zone))); return "Empieza la rutina " + z.optString("name");
             }
             default: // toggle
-                if (s.cleaning()) { r.pause(s.edge); return "En pausa"; }
-                if (!s.paused()) Home.beforeStart(app, r);
-                r.start(s.edge); return s.paused() ? "Sigue limpiando" : "Empieza a limpiar";
+                if (s.cleaning()) { pause(app, r, s); return "En pausa"; }
+                if (!s.paused()) Jobs.house(app, r); else if (Jobs.zone(app)) r.resumeZone(); else r.start(s.edge);
+                return s.paused() ? "Sigue limpiando" : "Empieza a limpiar";
         }
     }
 }

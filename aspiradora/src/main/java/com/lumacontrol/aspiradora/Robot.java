@@ -104,6 +104,7 @@ public class Robot {
         m.call("set_mode", new JSONArray().put(3).put(1));
     }
     public void pauseZone() throws Exception { m.call("set_mode", new JSONArray().put(3).put(3)); }
+    public void resumeZone() throws Exception { m.call("set_mode", new JSONArray().put(3).put(1)); }
     public void stopZone() throws Exception { m.call("set_mode", new JSONArray().put(3).put(0)); }
     public void resetPart(int i) throws Exception { m.call("set_consumables", new JSONArray().put(i + 1).put(0)); }
 

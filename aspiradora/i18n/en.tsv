@@ -168,9 +168,6 @@ Mueve cada punta. No cruzará esta línea.	Move each end. It won't cross this li
 No entrará aquí. Estira las esquinas.	It won't go in here. Stretch the corners.
 Borrar	Delete
 Renombrar	Rename
-Añadir pared	Add wall
-Añadir zona prohibida	Add no-go zone
-Añadir zona con nombre	Add named zone
 Toda la casa	Whole house
 Cambiar nombre	Change name
  % de batería	 % battery
@@ -179,8 +176,6 @@ Unos 	About
  min, con 	 min, with 
 Con 	With 
 Se limpió 	Cleaned 
-Solo este cuarto	Just this room
-, con 	, with 
 Empezar a limpiar	Start cleaning
 limpiar el cuarto	clean the room
 Limpiar aquí	Clean here
@@ -198,7 +193,6 @@ Dos pasadas	Two passes
 Mover o estirar	Move or stretch
 Nombre y opciones	Name and options
 Guardar con nombre	Save with a name
-Nombre del cuarto	Room name
 Pausar	Pause
 Seguir	Resume
 Limpiar	Clean
@@ -211,7 +205,6 @@ Todo en orden	All good
 Hacerla sonar	Make it beep
 Para encontrarla si se perdió	To find it if it got lost
 Mapa	Map
-Paredes y zonas	Walls and zones
  límite	 limit
  límites	 limits
  y 	 and 
@@ -244,7 +237,6 @@ La aspiradora no aceptó los límites	The vacuum didn't accept the limits
 Nombre (p. ej. Comedor)	Name (e.g. Dining room)
 Qué hace	What it does
 Igual	Same
-Asp.+trap.	Vac+mop
 Silencio	Quiet
 Media	Medium
 Pasadas	Passes
@@ -364,7 +356,6 @@ los domingos	on Sundays
 Unas 	About 
  limpiezas por semana. Limpia más 	 cleanings a week. It cleans most 
 Las lanza el teléfono, así que solo funcionan si estás en el Wi-Fi de la casa a esa hora.	The phone starts them, so they only work if you're on the home Wi-Fi at that time.
-Zona borrada	Deleted zone
 . Mantén pulsado para cambiar	. Hold to change
 Nueva programación	New schedule
 Qué limpia	What it cleans
@@ -422,7 +413,6 @@ Sin respuesta de Xiaomi	No answer from Xiaomi
 ahora mismo	just now
 Say.java|sesión	sesión
 toda la casa	the whole house
-una zona borrada	a deleted zone
 Limpieza programada	Scheduled cleaning
 Empezó: 	Started: 
 No pude empezar la limpieza programada	I couldn't start the scheduled cleaning
@@ -452,3 +442,79 @@ pausar	pause it
 seguir	go on
 empezar	start
 buscarla	find it
+Empieza la rutina 	Starting the routine 
+Esa rutina ya no existe	That routine no longer exists
+Armario	Wardrobe
+Cama	Bed
+Mesa	Table
+Mueble	Furniture
+Sofá	Sofa
+ huecos sin pasar: toca para repasarlos	 spots were missed: tap to go over them
+. Quedaron 	. 
+. Quedó un hueco sin pasar: toca para repasarlo	. One spot was missed: tap to go over it
+Jobs.java| de 	 of 
+, luego 	, then 
+Cada cuarto a su manera	Each room its own way
+Como siempre	As usual
+Lo que falta	What's due
+No terminé la lista	I didn't finish the list
+Paso 	Step 
+Quedó sin limpiar: 	Left to clean: 
+Una zona	A zone
+Ya no existe	No longer exists
+ cuartos, en este orden	 rooms, in this order
+ huecos por donde no pasó.	 spots it missed.
+ limpieza	 cleaning
+, no hay ninguna limpieza guardada	, no saved cleanings yet
+, se limpió 	, cleaned 
+: ninguna limpieza.	: no cleanings.
+Anterior	Previous
+Añadir otro sitio	Add another place
+Añadir: 	Add: 
+Baldosa	Tile
+Cambiar	Change
+Cerrar	Close
+Con poca agua, porque el suelo es de madera.	With little water, because the floor is wood.
+Empieza al tocarlo	Starts when tapped
+Dónde	Where
+Empezar	Start
+En madera, al trapear usa siempre poca agua.	On wood, it always mops with little water.
+En naranja, el hueco por donde no pasó.	In orange, the spot it missed.
+En naranja, los 	In orange, the 
+Girar	Turn
+Igual en todos	Same for all
+Limpia el mueble y 60 cm a cada lado.	Cleans the spot and 60 cm on every side.
+Limpiar lo que falta	Clean what's due
+Madera	Wood
+Nombre de la rutina	Routine name
+Nombre y suelo	Name and floor
+Nueva rutina	New routine
+Pared	Wall
+Paredes, zonas y muebles	Walls, zones and furniture
+Ponlo en su sitio y estira las esquinas a su tamaño.	Put it in place and stretch its corners to size.
+Quitar	Remove
+Repasar el hueco	Go over the spot
+Repasar los huecos	Go over the spots
+Resumen %d-%02d	Summary %d-%02d
+Resumen del mes	Month summary
+Rutina 	Routine 
+Se hace todo seguido, en este orden.	Done one after another, in this order.
+Siguiente	Next
+Sin marcar	Not set
+Subir	Move up
+Suelo	Floor
+También la puedes programar a una hora, y sale al mantener pulsado el icono de la app.	You can also schedule it, and it shows when you press and hold the app icon.
+Toca otro cuarto para añadirlo	Tap another room to add it
+Varios sitios seguidos, cada uno a su manera	Several places in a row, each its own way
+Visitas	Guests
+Zona con nombre	Named zone
+empezar la rutina	start the routine
+limpiar alrededor	clean around it
+limpiar lo que falta	clean what's due
+limpiar los cuartos	clean the rooms
+repasar los huecos	go over the spots
+¿Borrar esta rutina?	Delete this routine?
+¿Qué mueble?	Which one?
+Así quedó tu casa	How your home did
+El cuarto que más limpió: 	Most cleaned room: 
+Limpiar alrededor	Clean around it

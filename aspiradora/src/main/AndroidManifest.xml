@@ -13,10 +13,10 @@
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
-        <!-- One-shot actions for shortcuts, the notification, the widget, Luma Panel and Google: toggle, start, pause, home, find, zone -->
+        <!-- One-shot actions for shortcuts, the notification, the widget, Luma Panel and Google: toggle, start, pause, home, find, zone, routine -->
         <activity android:name=".Act" android:exported="true" android:theme="@style/Invisible" android:excludeFromRecents="true" android:noHistory="true" android:taskAffinity="">
             <intent-filter>
-                <action android:name="toggle"/><action android:name="start"/><action android:name="pause"/><action android:name="home"/><action android:name="find"/><action android:name="zone"/>
+                <action android:name="toggle"/><action android:name="start"/><action android:name="pause"/><action android:name="home"/><action android:name="find"/><action android:name="zone"/><action android:name="routine"/>
                 <category android:name="android.intent.category.DEFAULT"/>
             </intent-filter>
         </activity>

@@ -53,8 +53,8 @@ public final class Ui {
         LinearLayout row = new LinearLayout(c); row.setBackground(round(BG, 22)); row.setPadding(dp(4), dp(4), dp(4), dp(4));
         for (int i = 0; i < opts.length; i++) {
             final int k = i;
-            TextView t = text(c, opts[i], 13.5f, i == sel ? INK : MUTED, i == sel ? SANS_MED : SANS);
-            t.setGravity(Gravity.CENTER); t.setPadding(dp(4), dp(10), dp(4), dp(10)); t.setMaxLines(2);
+            TextView t = text(c, opts[i], opts.length > 4 ? 12 : 13.5f, i == sel ? INK : MUTED, i == sel ? SANS_MED : SANS);
+            t.setGravity(Gravity.CENTER); int side = dp(opts.length > 4 ? 1 : 4); t.setPadding(side, dp(10), side, dp(10)); t.setMaxLines(2);
             if (i == sel) { t.setBackground(round(LINE, 18)); }
             t.setOnClickListener(v -> { if (k != sel) pick.on(k); });
             row.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
