@@ -10,6 +10,7 @@ public class App extends android.app.Application {
     @Override protected void attachBaseContext(android.content.Context c) { super.attachBaseContext(c); L.init(this); }
     @Override public void onCreate() {
         super.onCreate();
+        new Thread(() -> { try { Weekly.start(this); } catch (Throwable ignored) { } }, "weekly").start();
         Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
             try {

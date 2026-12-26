@@ -84,7 +84,7 @@ public abstract class Help extends Activity {
     }
 
     // ---------- backup ----------
-    static final int SAVE = 41, OPEN = 42;
+    static final int SAVE = 41, OPEN = 42, WEEK = 43;
     /** Where the app keeps its things. */
     abstract SharedPreferences data();
     /** The name inside the file: never change it, old copies carry it. */
@@ -107,10 +107,20 @@ public abstract class Help extends Activity {
         LinearLayout c = section("Copia de seguridad");
         long t = Welcome.once(this).getLong("copied", 0);
         row(c, "Hacer copia", t == 0 ? "Todavía no tienes ninguna" : "Última: " + day(t), this::save);
+        TextView w0 = row(c, "Copia automática cada semana", Weekly.state(this), this::weekly);
+        if (Weekly.bad(this)) w0.setTextColor(light() ? 0xFFC81E3A : 0xFFFCA5A5);
         row(c, "Recuperar una copia", "En este teléfono o en uno nuevo", this::open);
         TextView w = text(saves() + "\nGuárdala fuera de este teléfono, por ejemplo en Drive. El archivo no lleva contraseña.", 14, dim);
         w.setPadding(0, dp(6), 0, dp(10));
         c.addView(w);
+    }
+    void weekly() {
+        if (!Weekly.on(this)) { Weekly.pick(this, WEEK); return; }
+        dialog("Copia automática").setItems(new String[]{"Cambiar de carpeta", "Apagar"}, (d, w) -> { if (w == 0) Weekly.pick(this, WEEK); else { Weekly.off(this); build(); } }).show();
+    }
+    private void weekly(Uri u) {
+        boolean ok = Weekly.chosen(this, u);
+        runOnUiThread(() -> { if (isDestroyed()) return; build(); Toast.makeText(this, ok ? "Copia guardada. Haré una cada semana" : "No pude guardar en esa carpeta", Toast.LENGTH_LONG).show(); });
     }
     static String day(long t) { return new java.text.SimpleDateFormat("d 'de' MMMM yyyy", new java.util.Locale("es")).format(new java.util.Date(t)); }
     void save() { pick(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").putExtra(Intent.EXTRA_TITLE, java.text.Normalizer.normalize(name(), java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "").replace(' ', '-') + "-" + java.time.LocalDate.now() + ".json"), SAVE); }
@@ -122,7 +132,7 @@ public abstract class Help extends Activity {
         super.onActivityResult(req, res, d);
         if (res != RESULT_OK || d == null || d.getData() == null) return;
         Uri u = d.getData();
-        if (req == SAVE) new Thread(() -> write(u)).start(); else if (req == OPEN) new Thread(() -> read(u)).start();
+        if (req == SAVE) new Thread(() -> write(u)).start(); else if (req == OPEN) new Thread(() -> read(u)).start(); else if (req == WEEK) new Thread(() -> weekly(u)).start();
     }
     private String text(Uri u) throws java.io.IOException {
         try (java.io.InputStream in = getContentResolver().openInputStream(u)) {
