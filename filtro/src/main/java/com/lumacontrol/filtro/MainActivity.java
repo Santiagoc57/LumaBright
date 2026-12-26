@@ -119,7 +119,7 @@ public class MainActivity extends Ui {
         gradTile(r2, R.drawable.ic_similar, "Similares", "Elige la mejor", 0xff34d399, 0xff10a36a, () -> go(SimilarActivity.class));
         TextView capP = gradTile(r2, R.drawable.ic_capture, "Capturas", "…", 0xffff6b8b, 0xffe8365d, () -> startActivity(new Intent(this, AllActivity.class).putExtra("filter", Jobs.F_CAP)));
         gradTile(r3, R.drawable.ln_calendar, "Por mes", "Mes a mes", 0xff2fc4d6, 0xff1795ad, () -> go(MonthsActivity.class));
-        gradTile(r3, R.drawable.ln_folder, "Otros archivos", "PDF, audios, zip…", 0xffc58bf2, 0xffaf52de, () -> go(OtherActivity.class));
+        gradTile(r3, R.drawable.ln_folder, "Archivos", "PDF, audios…", 0xffc58bf2, 0xffaf52de, () -> go(OtherActivity.class));
         col.addView(r1, lp(-1, -2, 20)); col.addView(r2, lp(-1, -2, 12)); col.addView(r3, lp(-1, -2, 12));
 
         // The rest, one line each
@@ -128,14 +128,14 @@ public class MainActivity extends Ui {
 
         String at = Media.prefs(this).getString("reviewAt", null); java.time.LocalDate today = java.time.LocalDate.now();
         new Thread(() -> {
-            List<Media.Item> pend = Media.pending(this, false); long bytes = 0; int caps = 0, same = 0; Media.Item mark = null, newest = null;
-            for (Media.Item it : pend) { bytes += it.size; if (Ai.isCapture(this, it)) caps++; if (ReviewActivity.fits("day", it.taken, today)) same++; if (it.key().equals(at)) mark = it; if (newest == null || it.taken > newest.taken) newest = it; }
-            int n = pend.size(), cp = caps, sd = same; long by = bytes; Media.Item where = mark == newest ? null : mark; int[] an = Jobs.share(this, pend); int pc = an[1] == 0 ? 100 : Math.round(an[0] * 100f / an[1]);
+            List<Media.Item> pend = Media.pending(this, false); int caps = 0, same = 0; Media.Item mark = null, newest = null;
+            for (Media.Item it : pend) { if (Ai.isCapture(this, it)) caps++; if (ReviewActivity.fits("day", it.taken, today)) same++; if (it.key().equals(at)) mark = it; if (newest == null || it.taken > newest.taken) newest = it; }
+            int n = pend.size(), cp = caps, sd = same; Media.Item where = mark == newest ? null : mark; int[] an = Jobs.share(this, pend); int pc = an[1] == 0 ? 100 : Math.round(an[0] * 100f / an[1]);
             runOnUiThread(() -> {
                 if (isFinishing() || my != built) return;
-                stopped = where; big.setText(n == 0 ? "Todo listo ✓" : pc + " %"); sub.setText(n == 0 ? "No queda nada por revisar" : number(n) + " por revisar · " + Media.mb(by)); start.setText(pc >= 100 ? "Ver lo que encontré" : "Analizar lo que falta"); few.setVisibility(n > 20 ? View.VISIBLE : View.GONE);
+                stopped = where; big.setText(n == 0 ? "Todo listo ✓" : pc + " %"); sub.setText(n == 0 ? "No queda nada por revisar" : "analizado · " + number(n) + " por revisar"); start.setText(pc >= 100 ? "Ver lo que encontré" : "Analizar lo que falta"); few.setVisibility(n > 20 ? View.VISIBLE : View.GONE);
                 day.setText("📅 Un día como hoy · " + number(sd)); day.setVisibility(sd > 0 ? View.VISIBLE : View.GONE);
-                dot(recP, where != null ? "Seguir donde ibas" : number(n) + " por revisar", 0xff3ec6ff); dot(ranP, "De todas", 0xffc86bfa); dot(capP, number(cp) + " por revisar", 0xffff6b8b);
+                dot(recP, number(n) + " por revisar", 0xff3ec6ff); dot(ranP, "De todas", 0xffc86bfa); dot(capP, number(cp) + " por revisar", 0xffff6b8b);
             });
             Auto.refresh(this, pend); // bursts, designs and private ones, for the filters
         }).start();
