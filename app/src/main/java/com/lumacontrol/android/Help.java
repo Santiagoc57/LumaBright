@@ -84,7 +84,7 @@ public abstract class Help extends Activity {
     }
 
     // ---------- backup ----------
-    static final int SAVE = 41, OPEN = 42, WEEK = 43;
+    static final int SAVE = 41, OPEN = 42, WEEK = 43, CLOUD = 44;
     /** Where the app keeps its things. */
     abstract SharedPreferences data();
     /** The name inside the file: never change it, old copies carry it. */
@@ -109,6 +109,8 @@ public abstract class Help extends Activity {
         row(c, "Hacer copia", t == 0 ? "Todavía no tienes ninguna" : "Última: " + day(t), this::save);
         TextView w0 = row(c, "Copia automática cada semana", Weekly.state(this), this::weekly);
         if (Weekly.bad(this)) w0.setTextColor(light() ? 0xFFC81E3A : 0xFFFCA5A5);
+        TextView w1 = row(c, "Copia semanal en Google Drive", Cloud.state(this), this::cloud);
+        if (Cloud.bad(this)) w1.setTextColor(light() ? 0xFFC81E3A : 0xFFFCA5A5);
         row(c, "Recuperar una copia", "En este teléfono o en uno nuevo", this::open);
         TextView w = text(saves() + "\nGuárdala fuera de este teléfono, por ejemplo en Drive. El archivo no lleva contraseña.", 14, dim);
         w.setPadding(0, dp(6), 0, dp(10));
@@ -122,6 +124,15 @@ public abstract class Help extends Activity {
         boolean ok = Weekly.chosen(this, u);
         runOnUiThread(() -> { if (isDestroyed()) return; build(); Toast.makeText(this, ok ? "Copia guardada. Haré una cada semana" : "No pude guardar en esa carpeta", Toast.LENGTH_LONG).show(); });
     }
+    void cloud() {
+        if (!Cloud.on(this)) { dialog("Copia en Google Drive").setMessage("Se abre el selector de archivos: toca ☰ arriba, elige Drive y luego «Guardar».\n\nCada semana reemplazo ese mismo archivo.").setPositiveButton("Elegir", (d, w) -> Cloud.pick(this, CLOUD)).setNegativeButton("Cancelar", null).show(); return; }
+        dialog("Copia en Google Drive").setItems(new String[]{"Guardar ahora", "Elegir otro archivo", "Apagar"}, (d, w) -> {
+            if (w == 0) new Thread(() -> cloud(Cloud.save(this, true) ? null : "No pude guardar en Drive")).start();
+            else if (w == 1) Cloud.pick(this, CLOUD);
+            else { Cloud.off(this); build(); }
+        }).show();
+    }
+    private void cloud(String bad) { runOnUiThread(() -> { if (isDestroyed()) return; build(); Toast.makeText(this, bad == null ? "Copia guardada en Drive" : bad, Toast.LENGTH_LONG).show(); }); }
     static String day(long t) { return new java.text.SimpleDateFormat("d 'de' MMMM yyyy", new java.util.Locale("es")).format(new java.util.Date(t)); }
     void save() { pick(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").putExtra(Intent.EXTRA_TITLE, java.text.Normalizer.normalize(name(), java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "").replace(' ', '-') + "-" + java.time.LocalDate.now() + ".json"), SAVE); }
     void open() { String no = busy(); if (no != null) { tell("Ahora no", no, null); return; } pick(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"), OPEN); }
@@ -132,7 +143,7 @@ public abstract class Help extends Activity {
         super.onActivityResult(req, res, d);
         if (res != RESULT_OK || d == null || d.getData() == null) return;
         Uri u = d.getData();
-        if (req == SAVE) new Thread(() -> write(u)).start(); else if (req == OPEN) new Thread(() -> read(u)).start(); else if (req == WEEK) new Thread(() -> weekly(u)).start();
+        if (req == SAVE) new Thread(() -> write(u)).start(); else if (req == OPEN) new Thread(() -> read(u)).start(); else if (req == WEEK) new Thread(() -> weekly(u)).start(); else if (req == CLOUD) new Thread(() -> cloud(Cloud.chosen(this, u))).start();
     }
     private String text(Uri u) throws java.io.IOException {
         try (java.io.InputStream in = getContentResolver().openInputStream(u)) {

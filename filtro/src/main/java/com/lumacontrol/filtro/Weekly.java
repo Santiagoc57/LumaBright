@@ -125,7 +125,8 @@ public class Weekly extends android.app.job.JobService {
 
     static void off(Context c) {
         try { c.getContentResolver().releasePersistableUriPermission(Uri.parse(p(c).getString("dir", "")), Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION); } catch (Exception ignored) { }
-        p(c).edit().clear().commit();
+        // the copy in Drive goes on with the same password
+        if (Cloud.on(c)) p(c).edit().remove("dir").remove("files").remove("last").remove("err").commit(); else p(c).edit().clear().commit();
         start(c);
     }
 

@@ -13,7 +13,7 @@ import java.util.*;
 
 /** Copia de seguridad: save everything in one locked file, or bring it back (also on another phone). */
 public class BackupActivity extends Ui {
-    private static final int SAVE = 71, OPEN = 72, WEEK = 73;
+    private static final int SAVE = 71, OPEN = 72, WEEK = 73, CLOUD = 74;
     private LinearLayout col; private boolean busy;
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b); getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -26,6 +26,8 @@ public class BackupActivity extends Ui {
         TextView s = button("Hacer copia", ACC, 0xffffffff); s.setOnClickListener(x -> { if (ready()) pick(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, "Luma-Filtro-" + new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(new Date()) + ".luma"), SAVE); }); col.addView(s, lp(-1, -2, 20));
         TextView wk = button("Copia automática cada semana", CARD, FG); wk.setOnClickListener(x -> weekly()); col.addView(wk, lp(-1, -2, 10));
         col.addView(text(Weekly.state(this), 14, Weekly.bad(this) ? RED : MUTED, false), lp(-1, -2, 6));
+        TextView cl = button("Copia semanal en Google Drive", CARD, FG); cl.setOnClickListener(x -> cloud()); col.addView(cl, lp(-1, -2, 10));
+        col.addView(text(Cloud.state(this), 14, Cloud.bad(this) ? RED : MUTED, false), lp(-1, -2, 6));
         TextView r = button("Recuperar una copia", CARD, FG); r.setOnClickListener(x -> { if (ready()) pick(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), OPEN); }); col.addView(r, lp(-1, -2, 10));
         col.addView(caption("Qué guarda")); col.addView(text("Personas y mascotas con sus nombres, reglas, lo que aprendió de ti, el análisis de tus fotos, los álbumes por chat y los ajustes." + (v > 0 ? " También la bóveda (" + v + "), si quieres." : ""), 14.5f, FG, false));
         col.addView(caption("Qué no guarda")); col.addView(text("Las fotos que están fuera de la bóveda, ni la papelera. Para esas usa Google Fotos o copia la carpeta del celular.", 14.5f, FG, false));
@@ -34,7 +36,7 @@ public class BackupActivity extends Ui {
     private boolean ready() { if (busy) return false; if (Jobs.busy()) { Toast.makeText(this, "Espera a que termine el análisis, o páusalo", Toast.LENGTH_LONG).show(); return false; } return true; }
     private void pick(Intent i, int code) { try { startActivityForResult(i, code); } catch (Exception e) { Toast.makeText(this, "No hay app de archivos", Toast.LENGTH_LONG).show(); } }
     @Override protected void onActivityResult(int req, int res, Intent d) {
-        super.onActivityResult(req, res, d); if ((req != SAVE && req != OPEN && req != WEEK) || res != RESULT_OK || d == null || d.getData() == null) return; if (req == WEEK) askWeek(d.getData()); else if (req == SAVE) askNew(d.getData()); else askOld(d.getData());
+        super.onActivityResult(req, res, d); if ((req != SAVE && req != OPEN && req != WEEK && req != CLOUD) || res != RESULT_OK || d == null || d.getData() == null) return; if (req == WEEK || req == CLOUD) askWeek(d.getData(), req == CLOUD); else if (req == SAVE) askNew(d.getData()); else askOld(d.getData());
     }
     private EditText field(String hint) { EditText e = new EditText(this); e.setHint(hint); e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD); e.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO); return e; }
     private static char[] chars(EditText e) { char[] c = new char[e.length()]; e.getText().getChars(0, c.length, c, 0); return c; }
@@ -49,12 +51,21 @@ public class BackupActivity extends Ui {
         if (!Weekly.on(this)) { if (ready()) Weekly.pick(this, WEEK); return; }
         new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Copia automática").setItems(new String[]{"Cambiar de carpeta", "Apagar"}, (d, w) -> { if (w == 1) { Weekly.off(this); home(); } else if (ready()) Weekly.pick(this, WEEK); }).show();
     }
-    private void askWeek(Uri u) {
+    private void cloud() {
+        if (!Cloud.on(this)) { if (ready()) new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Copia en Google Drive").setMessage("Se abre el selector de archivos: toca ☰ arriba, elige Drive y luego «Guardar».\n\nCada semana reemplazo ese mismo archivo.").setPositiveButton("Elegir", (d, w) -> Cloud.pick(this, CLOUD)).setNegativeButton("Cancelar", null).show(); return; }
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Copia en Google Drive").setItems(new String[]{"Guardar ahora", "Elegir otro archivo", "Apagar"}, (d, w) -> {
+            if (w == 2) { Cloud.off(this); home(); }
+            else if (ready()) { if (w == 1) Cloud.pick(this, CLOUD); else { working("Haciendo la copia"); new Thread(() -> clouded(Cloud.save(this, true) ? null : "No pude guardar en Drive")).start(); } }
+        }).show();
+    }
+    private void clouded(String bad) { runOnUiThread(() -> { if (isDestroyed()) return; home(); Toast.makeText(this, bad == null ? "Copia guardada en Drive" : bad, Toast.LENGTH_LONG).show(); }); }
+    private void askWeek(Uri u, boolean drive) {
         LinearLayout f = new LinearLayout(this); f.setOrientation(LinearLayout.VERTICAL); f.setPadding(dp(22), dp(8), dp(22), 0); EditText a = field("Contraseña (8 o más)"), b = field("Repítela"); f.addView(a); f.addView(b);
         f.addView(text("Anótala: no hay forma de recuperarla.", 13, RED, true), lp(-1, -2, 8)); f.addView(text("La bóveda no va: necesita tu huella. Para ella, haz la copia a mano.", 13, MUTED, false), lp(-1, -2, 6));
-        AlertDialog d = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Contraseña de la copia semanal").setView(f).setPositiveButton("Guardar", null).setNegativeButton("Cancelar", null).show();
+        AlertDialog d = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Contraseña de la copia semanal").setView(f).setPositiveButton("Guardar", null).setNegativeButton("Cancelar", (x, w) -> { if (drive) drop(u); }).setOnCancelListener(x -> { if (drive) drop(u); }).show();
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(x -> { char[] p = chars(a), q = chars(b); boolean eq = Arrays.equals(p, q); Arrays.fill(q, '0'); if (p.length < 8) { a.setError("Mínimo 8"); return; } if (!eq) { b.setError("No coincide"); return; } d.dismiss();
             working("Haciendo la copia");
+            if (drive) { new Thread(() -> { String bad = "No pude guardar en Drive"; try { Weekly.pass(this, p); bad = Cloud.chosen(this, u); } catch (Throwable ignored) { } finally { Arrays.fill(p, '0'); } clouded(bad); }).start(); return; }
             new Thread(() -> { boolean ok = false; try { Weekly.pass(this, p); ok = Weekly.chosen(this, u); } catch (Throwable ignored) { } finally { Arrays.fill(p, '0'); }
                 boolean k = ok; runOnUiThread(() -> { if (isDestroyed()) return; home(); Toast.makeText(this, k ? "Copia guardada. Haré una cada semana" : "No pude guardar en esa carpeta", Toast.LENGTH_LONG).show(); }); }).start(); });
     }

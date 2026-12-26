@@ -1,2 +1,1 @@
-• Copia de seguridad sola cada semana en una carpeta que elijas. Se enciende en Copia de seguridad
-• Va cifrada con tu contraseña y sin la bóveda, que necesita tu huella
+• Copia semanal en tu Google Drive: eliges el archivo una vez y la app lo pone al día sola. Está en Copia de seguridad, va cifrada con tu contraseña y sin la bóveda
