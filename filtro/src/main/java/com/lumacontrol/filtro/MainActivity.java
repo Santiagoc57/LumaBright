@@ -66,7 +66,11 @@ public class MainActivity extends Ui {
         new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("¿Volver a donde estabas?").setMessage("La última vez ibas por el " + day + ".")
             .setPositiveButton("Seguir ahí", (d, w) -> recent(false)).setNegativeButton("Desde la más reciente", (d, w) -> recent(true)).show();
     }
-    private void recent(boolean fresh) { startActivity(new Intent(this, ReviewActivity.class).putExtra("newest", true).putExtra("fresh", fresh)); }
+    /** Going on keeps the direction you were going in; starting over is always from the newest. */
+    private void recent(boolean fresh) {
+        String by = fresh || stopped == null ? "Recientes" : Media.prefs(this).getString("reviewBy", ReviewActivity.order(this)); if (by.equals("Aleatorio")) by = "Recientes";
+        startActivity(new Intent(this, ReviewActivity.class).putExtra("by", by).putExtra("fresh", fresh));
+    }
 
     private volatile int built;
     private void build() {

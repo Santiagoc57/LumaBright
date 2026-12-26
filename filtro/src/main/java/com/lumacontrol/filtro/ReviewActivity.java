@@ -25,7 +25,7 @@ public class ReviewActivity extends Ui {
     private volatile boolean closed; private boolean leaving; private int limit; private String nextAt; private View summary; // nextAt: where a short session goes on next time
     private final Set<String> hashes = new HashSet<>();
     private ImageView img, back; private Bitmap nextShot; private String nextKey; // the following photo waits behind the card
-    private TextView counter, hint, info, from, first; private FrameLayout stage, card; private Clip clip; private List<Media.Item> plain = new ArrayList<>(); private boolean resume; // plain: the order before starting halfway
+    private TextView counter, hint, info, from, first; private FrameLayout stage, card; private Clip clip; private List<Media.Item> plain = new ArrayList<>(); private boolean resume; private String by; // by: the order in use; plain: the order before starting halfway
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b); open++;
@@ -57,13 +57,13 @@ public class ReviewActivity extends Ui {
         swipe();
         counter.setText("Cargando…");
         long[] only = getIntent().getLongArrayExtra("ids");
-        String mode = getIntent().getStringExtra("mode"); limit = getIntent().getIntExtra("limit", 0); boolean newest = getIntent().getBooleanExtra("newest", false); resume = only == null && mode == null && !Find.active() && (newest || !"Aleatorio".equals(order(this)));
+        String mode = getIntent().getStringExtra("mode"); limit = getIntent().getIntExtra("limit", 0); by = getIntent().hasExtra("by") ? getIntent().getStringExtra("by") : order(this); boolean newest = getIntent().hasExtra("by") && by.equals("Recientes"); resume = only == null && mode == null && !Find.active() && !"Aleatorio".equals(by);
         String at = getIntent().getBooleanExtra("fresh", false) ? null : Media.prefs(this).getString("reviewAt", null); getIntent().removeExtra("fresh"); // only the first time: turning the phone keeps the place
         new Thread(() -> { List<Media.Item> l = Media.pending(this, false);
             if (only != null) { Map<Long, Media.Item> m = new HashMap<>(); for (Media.Item it : l) m.put(it.id, it); l = new ArrayList<>(); for (long x : only) if (m.containsKey(x)) l.add(m.get(x)); }
             else if (Find.active()) l = Find.run(this, l, Find.q).items;
             java.time.LocalDate today = java.time.LocalDate.now(); if (mode != null) l.removeIf(it -> !fits(mode, it.taken, today));
-            String ord = "random".equals(mode) ? "Aleatorio" : mode != null || newest ? "Recientes" : order(this);
+            String ord = "random".equals(mode) ? "Aleatorio" : mode != null ? "Recientes" : by;
             if (only == null || getIntent().getBooleanExtra("reorder", false)) {
                 if ("Aleatorio".equals(ord)) Collections.shuffle(l);
                 else if ("Antiguas".equals(ord)) l.sort((x, y) -> Long.compare(x.taken, y.taken));
@@ -77,10 +77,10 @@ public class ReviewActivity extends Ui {
         TextView title = (TextView) top.getChildAt(0);
         title.setText(getIntent().hasExtra("title") ? getIntent().getStringExtra("title") : "random".equals(mode) ? "Aleatorio" : "recent".equals(mode) || newest ? "Recientes" : "day".equals(mode) ? "Un día como hoy" : limit > 0 ? "Solo " + limit : "Una por una");
         LinearLayout tl = new LinearLayout(this);
-        TextView oc = chip("↕ " + (only != null ? "Como en la lista" : newest ? "Recientes" : order(this)) + " ▾", CARD, FG); oc.setElevation(dp(1)); if (mode != null) oc.setVisibility(View.GONE);
+        TextView oc = chip("↕ " + (only != null ? "Como en la lista" : by) + " ▾", CARD, FG); oc.setElevation(dp(1)); if (mode != null) oc.setVisibility(View.GONE);
         oc.setOnClickListener(v -> { String[] o = {"Recientes", "Antiguas", "Aleatorio"};
             new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Ordenar").setItems(o, (d, w) -> {
-                Media.prefs(this).edit().putString("reviewOrder", o[w]).apply(); getIntent().putExtra("reorder", true); getIntent().removeExtra("newest"); recreate(); }).show(); });
+                Media.prefs(this).edit().putString("reviewOrder", o[w]).apply(); getIntent().putExtra("reorder", true); getIntent().removeExtra("by"); recreate(); }).show(); });
         tl.addView(oc);
         TextView gc = chip("▦ Cuadrícula", CARD, FG); gc.setElevation(dp(1));
         gc.setOnClickListener(v -> { if (items.isEmpty()) return; long[] x = new long[items.size() - Math.min(idx, items.size())]; for (int i = 0; i < x.length; i++) x[i] = items.get(idx + i).id;
@@ -120,7 +120,7 @@ public class ReviewActivity extends Ui {
         boolean sent = Math.abs(it.taken - it.date) < 86400_000L; // else the file is newer than the photo: only its real day is known
         info.setText(new SimpleDateFormat(sent ? "EEE d MMM yyyy · h:mm a" : "EEE d MMM yyyy", new Locale("es")).format(new Date(sent ? it.date : it.taken)) + " · " + (it.size < 1048576 ? "<1 MB" : Media.mb(it.size))
             + (it.path.contains("Video") ? " · video" : ""));
-        clip.set(it.video ? it.uri : null); if (resume) Media.prefs(this).edit().putString("reviewAt", it.key()).apply();
+        clip.set(it.video ? it.uri : null); if (resume) Media.prefs(this).edit().putString("reviewAt", it.key()).putString("reviewBy", by).apply();
         boolean known = it.chat != null && !Media.NO_CHAT.equals(it.chat);
         from.setText(known ? "💬  De " + it.chat : "💬  Remitente desconocido · exporta el chat para saberlo");
         from.setTextColor(known ? FG : MUTED); from.setTextSize(known ? 15 : 12.5f);
