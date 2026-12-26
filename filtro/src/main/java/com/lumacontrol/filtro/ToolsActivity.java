@@ -28,14 +28,11 @@ public class ToolsActivity extends Ui {
     private void build() {
         col.removeAllViews();
         SharedPreferences p = Media.prefs(this);
-        col.addView(largeTitle("Más"));
+        col.addView(largeTitle("Más ajustes"));
 
         col.addView(caption("Herramientas"));
         LinearLayout g0 = group(); col.addView(g0);
-        row(g0, "✨", 0xffff9f0a, "Analizar", Jobs.busy() ? "Trabajando" : null, () -> go(AnalyzeActivity.class));
         row(g0, "👤", 0xff2a7bff, "Personas y mascotas", null, () -> go(PeopleActivity.class));
-        row(g0, "🗓", 0xff1795ad, "Por mes", null, () -> go(MonthsActivity.class));
-        row(g0, "🎨", 0xff9b4dff, "Referentes de diseño", null, () -> startActivity(new Intent(this, AllActivity.class).putExtra("filter", Jobs.F_DESIGN)));
 
         col.addView(caption("Qué revisar"));
         LinearLayout g1 = group(); col.addView(g1); int sel = Media.albums(this).size();

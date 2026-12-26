@@ -36,7 +36,7 @@ public class AnalyzeActivity extends Ui {
         hero();
         if (!Meaning.error.isEmpty()) { TextView e = text("⚠️ " + Meaning.error, 13, RED, false); e.setPadding(dp(4), dp(8), dp(4), 0); col.addView(e); }
         found(); tips();
-        LinearLayout g = group(); col.addView(g, lp(-1, -2, 26)); row(g, null, 0, "Detalles", details ? "Ocultar" : "Ver", () -> { details = !details; build(); });
+        LinearLayout g = group(); col.addView(g, lp(-1, -2, 26)); row(g, null, 0, "Tu avance", null, () -> startActivity(new Intent(this, ProgressActivity.class))); row(g, null, 0, "Detalles", details ? "Ocultar" : "Ver", () -> { details = !details; build(); });
         if (!details) return;
         strip(); col.addView(caption("Trabajos"));
         for (int j : new int[]{Jobs.BASIC, Jobs.FACES, Jobs.MEANING}) job(j);

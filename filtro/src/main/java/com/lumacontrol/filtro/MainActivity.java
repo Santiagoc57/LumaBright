@@ -57,6 +57,17 @@ public class MainActivity extends Ui {
     private void go(Class<?> c) { startActivity(new Intent(this, c)); }
     private void review(String mode, int limit) { Intent i = new Intent(this, ReviewActivity.class); if (mode != null) i.putExtra("mode", mode); if (limit > 0) i.putExtra("limit", limit); startActivity(i); }
 
+    /** Where you stopped last time; null if there's nowhere to go back to. */
+    private Media.Item stopped;
+    /** Everything from the newest on. If you had left it halfway, it asks first. */
+    private void recent() {
+        Media.Item it = stopped; if (it == null) { recent(false); return; }
+        String day = new java.text.SimpleDateFormat("d MMM yyyy", new Locale("es")).format(new Date(it.taken));
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("¿Volver a donde estabas?").setMessage("La última vez ibas por el " + day + ".")
+            .setPositiveButton("Seguir ahí", (d, w) -> recent(false)).setNegativeButton("Desde la más reciente", (d, w) -> recent(true)).show();
+    }
+    private void recent(boolean fresh) { startActivity(new Intent(this, ReviewActivity.class).putExtra("newest", true).putExtra("fresh", fresh)); }
+
     private volatile int built;
     private void build() {
         int my = ++built; col.removeAllViews();
@@ -74,20 +85,20 @@ public class MainActivity extends Ui {
         LinearLayout sb = new LinearLayout(this); sb.setGravity(Gravity.CENTER_VERTICAL); sb.setPadding(dp(16), dp(13), dp(16), dp(13)); sb.setBackground(round(0xffe9e8f2, 99)); sb.addView(icon(R.drawable.ln_search, MUTED, 20));
         TextView st = text("Busca: perro en la playa, factura…", 15, MUTED, false); st.setPadding(dp(10), 0, 0, 0); sb.addView(st); press(sb, () -> startActivity(new Intent(this, AllActivity.class).putExtra("search", true).putExtra("focus", true))); col.addView(sb, lp(-1, -2, 18));
 
-        // Hero: what's left, and one tap to start
+        // Hero: how much is analysed, and one tap to go there
         FrameLayout hero = new FrameLayout(this); hero.setBackground(heroBg()); hero.setClipToOutline(true); hero.setElevation(dp(8)); hero.setOutlineSpotShadowColor(0xffd07cff); hero.setOutlineAmbientShadowColor(0xffd07cff);
         LinearLayout hc = new LinearLayout(this); hc.setOrientation(LinearLayout.VERTICAL); hc.setPadding(dp(24), dp(24), dp(22), dp(22));
-        TextView lab = display("POR REVISAR", 14, 0xffffffff, 800); lab.setLetterSpacing(0.12f); hc.addView(lab);
+        TextView lab = display("ANALIZAR", 14, 0xffffffff, 800); lab.setLetterSpacing(0.12f); hc.addView(lab);
         TextView big = display("…", 46, 0xffffffff, 800); big.setLetterSpacing(-0.03f); big.setShadowLayer(dp(8), 0, dp(2), 0x55000000); hc.addView(big, lp(-2, -2, 10));
         TextView sub = display(" ", 15, 0xe6ffffff, 500); hc.addView(sub, lp(-2, -2, 4));
-        LinearLayout bot = new LinearLayout(this); bot.setGravity(Gravity.CENTER_VERTICAL); TextView start = display("Empezar", 19, 0xffffffff, 700); bot.addView(start, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout bot = new LinearLayout(this); bot.setGravity(Gravity.CENTER_VERTICAL); TextView start = display("Analizar", 19, 0xffffffff, 700); bot.addView(start, new LinearLayout.LayoutParams(0, -2, 1));
         ImageView play = new ImageView(this); play.setImageResource(R.drawable.ic_play); play.setColorFilter(0xff111111); int pp = dp(16); play.setPadding(pp + dp(2), pp, pp - dp(2), pp);
         GradientDrawable pb = new GradientDrawable(); pb.setShape(GradientDrawable.OVAL); pb.setColor(0xffffffff); play.setBackground(pb); play.setElevation(dp(4)); bot.addView(play, new LinearLayout.LayoutParams(dp(60), dp(60)));
         hc.addView(bot, lp(-1, -2, 22)); hero.addView(hc);
         TextView prog = display(" ", 13, 0xffffffff, 700); prog.setPadding(dp(14), dp(8), dp(14), dp(8)); prog.setBackground(round(0x66000000, 99)); prog.setVisibility(View.GONE); prog.setOnClickListener(v -> go(AnalyzeActivity.class)); heroProg = prog; // only while it analyses
         FrameLayout.LayoutParams pl = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END); pl.topMargin = dp(20); pl.rightMargin = dp(20); hero.addView(prog, pl); working();
         sparkle(hero, Gravity.TOP | Gravity.END, 8, 54, 15); sparkle(hero, Gravity.BOTTOM | Gravity.START, 14, 10, 14); sparkle(hero, Gravity.BOTTOM | Gravity.END, 100, 18, 11);
-        press(hero, () -> review(null, 0)); col.addView(hero, lp(-1, -2, 14));
+        press(hero, () -> go(AnalyzeActivity.class)); col.addView(hero, lp(-1, -2, 14));
         LinearLayout quick = new LinearLayout(this); TextView few = chip("⚡ Solo 20 fotos", CARD, FG); few.setOnClickListener(v -> review(null, 20)); addChip(quick, few);
         TextView day = chip("", CARD, FG); day.setVisibility(View.GONE); day.setOnClickListener(v -> review("day", 0)); addChip(quick, day); col.addView(quick, lp(-1, -2, 12));
 
@@ -97,31 +108,30 @@ public class MainActivity extends Ui {
         qt.addView(display("Limpieza rápida", 17, FG, 800)); qt.addView(text("Montones ya armados: borra, guarda o mira cada uno", 12.5f, MUTED, false), lp(-2, -2, 3)); qc.addView(qt, new LinearLayout.LayoutParams(0, -2, 1)); qc.addView(text("›", 22, MUTED, false));
         press(qc, () -> go(QuickActivity.class)); col.addView(qc, lp(-1, -2, 12));
 
-        // Four ways in
-        LinearLayout r1 = new LinearLayout(this), r2 = new LinearLayout(this);
-        TextView recP = gradTile(r1, R.drawable.ic_recent, "Recientes", "…", 0xff3ec6ff, 0xff2a7bff, () -> review("recent", 0));
+        // Six ways in
+        LinearLayout r1 = new LinearLayout(this), r2 = new LinearLayout(this), r3 = new LinearLayout(this);
+        TextView recP = gradTile(r1, R.drawable.ic_recent, "Recientes", "…", 0xff3ec6ff, 0xff2a7bff, this::recent);
         TextView ranP = gradTile(r1, R.drawable.ic_shuffle, "Aleatorio", "…", 0xffc86bfa, 0xff9b4dff, () -> review("random", 0));
         gradTile(r2, R.drawable.ic_similar, "Similares", "Elige la mejor", 0xff34d399, 0xff10a36a, () -> go(SimilarActivity.class));
         TextView capP = gradTile(r2, R.drawable.ic_capture, "Capturas", "…", 0xffff6b8b, 0xffe8365d, () -> startActivity(new Intent(this, AllActivity.class).putExtra("filter", Jobs.F_CAP)));
-        col.addView(r1, lp(-1, -2, 20)); col.addView(r2, lp(-1, -2, 12));
+        gradTile(r3, R.drawable.ln_calendar, "Por mes", "Mes a mes", 0xff2fc4d6, 0xff1795ad, () -> go(MonthsActivity.class));
+        gradTile(r3, R.drawable.ln_folder, "Otros archivos", "PDF, audios, zip…", 0xffc58bf2, 0xffaf52de, () -> go(OtherActivity.class));
+        col.addView(r1, lp(-1, -2, 20)); col.addView(r2, lp(-1, -2, 12)); col.addView(r3, lp(-1, -2, 12));
 
         // The rest, one line each
-        LinearLayout g = group(); col.addView(g, lp(-1, -2, 20)); Set<String> sel = Media.albums(this);
-        row(g, "🔎", 0xff30b0c7, "Qué revisar", Media.SOURCES[Media.source(this)] + (sel.isEmpty() ? "" : " · " + sel.size() + (sel.size() == 1 ? " chat" : " chats")), () -> go(ToolsActivity.class));
-        TextView done = (TextView) ((LinearLayout) row(g, "📈", ACC, "Tu avance", "…", () -> go(ProgressActivity.class))).getChildAt(2);
-        row(g, "📁", 0xffaf52de, "Otros archivos", null, () -> go(OtherActivity.class));
-        row(g, "⚙", 0xff3a3a46, "Más herramientas y ajustes", null, () -> go(ToolsActivity.class));
+        LinearLayout g = group(); col.addView(g, lp(-1, -2, 20));
+        row(g, "⚙", 0xff3a3a46, "Más ajustes", null, () -> go(ToolsActivity.class));
 
         String at = Media.prefs(this).getString("reviewAt", null); java.time.LocalDate today = java.time.LocalDate.now();
         new Thread(() -> {
-            List<Media.Item> pend = Media.pending(this, false); long bytes = 0; int caps = 0, recent = 0, same = 0; boolean halfway = false;
-            for (Media.Item it : pend) { bytes += it.size; if (Ai.isCapture(this, it)) caps++; if (ReviewActivity.fits("recent", it.taken, today)) recent++; if (ReviewActivity.fits("day", it.taken, today)) same++; if (it.key().equals(at)) halfway = true; }
-            int n = pend.size(), cp = caps, rc = recent, sd = same, ok = Media.done(this).size(); long by = bytes; boolean on = halfway && !"Aleatorio".equals(ReviewActivity.order(this));
+            List<Media.Item> pend = Media.pending(this, false); long bytes = 0; int caps = 0, same = 0; Media.Item mark = null, newest = null;
+            for (Media.Item it : pend) { bytes += it.size; if (Ai.isCapture(this, it)) caps++; if (ReviewActivity.fits("day", it.taken, today)) same++; if (it.key().equals(at)) mark = it; if (newest == null || it.taken > newest.taken) newest = it; }
+            int n = pend.size(), cp = caps, sd = same; long by = bytes; Media.Item where = mark == newest ? null : mark; int[] an = Jobs.share(this, pend); int pc = an[1] == 0 ? 100 : Math.round(an[0] * 100f / an[1]);
             runOnUiThread(() -> {
                 if (isFinishing() || my != built) return;
-                big.setText(n == 0 ? "Todo listo ✓" : number(n)); sub.setText(n == 0 ? "No queda nada por revisar" : "fotos y videos · " + Media.mb(by)); start.setText(on ? "Seguir donde ibas" : "Empezar"); bot.setVisibility(n == 0 ? View.GONE : View.VISIBLE); few.setVisibility(n > 20 ? View.VISIBLE : View.GONE);
+                stopped = where; big.setText(n == 0 ? "Todo listo ✓" : pc + " %"); sub.setText(n == 0 ? "No queda nada por revisar" : number(n) + " por revisar · " + Media.mb(by)); start.setText(pc >= 100 ? "Ver lo que encontré" : "Analizar lo que falta"); few.setVisibility(n > 20 ? View.VISIBLE : View.GONE);
                 day.setText("📅 Un día como hoy · " + number(sd)); day.setVisibility(sd > 0 ? View.VISIBLE : View.GONE);
-                dot(recP, number(rc) + " en 30 días", 0xff3ec6ff); dot(ranP, "De todas", 0xffc86bfa); dot(capP, number(cp) + " por revisar", 0xffff6b8b); done.setText((ok + n == 0 ? 100 : Math.round(ok * 100f / (ok + n))) + " %");
+                dot(recP, where != null ? "Seguir donde ibas" : number(n) + " por revisar", 0xff3ec6ff); dot(ranP, "De todas", 0xffc86bfa); dot(capP, number(cp) + " por revisar", 0xffff6b8b);
             });
             Auto.refresh(this, pend); // bursts, designs and private ones, for the filters
         }).start();

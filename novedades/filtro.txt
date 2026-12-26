@@ -1,1 +1,3 @@
-• Copia semanal en tu Google Drive: eliges el archivo una vez y la app lo pone al día sola. Está en Copia de seguridad, va cifrada con tu contraseña y sin la bóveda
+• Inicio más simple: la tarjeta grande es Analizar, y Por mes y Otros archivos ya están a la vista
+• Recientes te pregunta si quieres volver a donde estabas
+• Tu avance está dentro de Analizar, y qué revisar, en Más ajustes

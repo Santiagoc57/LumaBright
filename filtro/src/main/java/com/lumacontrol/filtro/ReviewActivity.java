@@ -57,29 +57,30 @@ public class ReviewActivity extends Ui {
         swipe();
         counter.setText("Cargando…");
         long[] only = getIntent().getLongArrayExtra("ids");
-        String mode = getIntent().getStringExtra("mode"); limit = getIntent().getIntExtra("limit", 0); resume = only == null && mode == null && !Find.active() && !"Aleatorio".equals(order(this));
+        String mode = getIntent().getStringExtra("mode"); limit = getIntent().getIntExtra("limit", 0); boolean newest = getIntent().getBooleanExtra("newest", false); resume = only == null && mode == null && !Find.active() && (newest || !"Aleatorio".equals(order(this)));
+        String at = getIntent().getBooleanExtra("fresh", false) ? null : Media.prefs(this).getString("reviewAt", null); getIntent().removeExtra("fresh"); // only the first time: turning the phone keeps the place
         new Thread(() -> { List<Media.Item> l = Media.pending(this, false);
             if (only != null) { Map<Long, Media.Item> m = new HashMap<>(); for (Media.Item it : l) m.put(it.id, it); l = new ArrayList<>(); for (long x : only) if (m.containsKey(x)) l.add(m.get(x)); }
             else if (Find.active()) l = Find.run(this, l, Find.q).items;
             java.time.LocalDate today = java.time.LocalDate.now(); if (mode != null) l.removeIf(it -> !fits(mode, it.taken, today));
-            String ord = "random".equals(mode) ? "Aleatorio" : mode != null ? "Recientes" : order(this);
+            String ord = "random".equals(mode) ? "Aleatorio" : mode != null || newest ? "Recientes" : order(this);
             if (only == null || getIntent().getBooleanExtra("reorder", false)) {
                 if ("Aleatorio".equals(ord)) Collections.shuffle(l);
                 else if ("Antiguas".equals(ord)) l.sort((x, y) -> Long.compare(x.taken, y.taken));
                 else l.sort((x, y) -> Long.compare(y.taken, x.taken));
             }
-            plain = new ArrayList<>(l); boolean halfway = startAt(l, only != null ? getIntent().getStringExtra("start") : resume ? Media.prefs(this).getString("reviewAt", null) : null, Media.Item::key);
+            plain = new ArrayList<>(l); boolean halfway = startAt(l, only != null ? getIntent().getStringExtra("start") : resume ? at : null, Media.Item::key);
             if (limit > 0 && l.size() > limit) { nextAt = l.get(limit).key(); l = new ArrayList<>(l.subList(0, limit)); }
             List<Media.Item> got = l;
             runOnUiThread(() -> { items = got; first.setVisibility(halfway && limit == 0 ? View.VISIBLE : View.GONE); show(); }); }).start();
         if (only == null && Find.active()) top.addView(findChip(this::recreate), 1, lp(-2, -2, 6));
         TextView title = (TextView) top.getChildAt(0);
-        title.setText(getIntent().hasExtra("title") ? getIntent().getStringExtra("title") : "random".equals(mode) ? "Aleatorio" : "recent".equals(mode) ? "Recientes" : "day".equals(mode) ? "Un día como hoy" : limit > 0 ? "Solo " + limit : "Una por una");
+        title.setText(getIntent().hasExtra("title") ? getIntent().getStringExtra("title") : "random".equals(mode) ? "Aleatorio" : "recent".equals(mode) || newest ? "Recientes" : "day".equals(mode) ? "Un día como hoy" : limit > 0 ? "Solo " + limit : "Una por una");
         LinearLayout tl = new LinearLayout(this);
-        TextView oc = chip("↕ " + (only != null ? "Como en la lista" : order(this)) + " ▾", CARD, FG); oc.setElevation(dp(1)); if (mode != null) oc.setVisibility(View.GONE);
+        TextView oc = chip("↕ " + (only != null ? "Como en la lista" : newest ? "Recientes" : order(this)) + " ▾", CARD, FG); oc.setElevation(dp(1)); if (mode != null) oc.setVisibility(View.GONE);
         oc.setOnClickListener(v -> { String[] o = {"Recientes", "Antiguas", "Aleatorio"};
             new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Ordenar").setItems(o, (d, w) -> {
-                Media.prefs(this).edit().putString("reviewOrder", o[w]).apply(); getIntent().putExtra("reorder", true); recreate(); }).show(); });
+                Media.prefs(this).edit().putString("reviewOrder", o[w]).apply(); getIntent().putExtra("reorder", true); getIntent().removeExtra("newest"); recreate(); }).show(); });
         tl.addView(oc);
         TextView gc = chip("▦ Cuadrícula", CARD, FG); gc.setElevation(dp(1));
         gc.setOnClickListener(v -> { if (items.isEmpty()) return; long[] x = new long[items.size() - Math.min(idx, items.size())]; for (int i = 0; i < x.length; i++) x[i] = items.get(idx + i).id;

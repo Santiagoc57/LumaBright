@@ -141,6 +141,12 @@ class Jobs {
         return out;
     }
     static volatile long finishedAt;
+    /** How much of it is analysed, for the start screen: {done, all}, counted like the big number of «Analizar». */
+    static int[] share(Context c, List<Media.Item> l) {
+        boolean model = Meaning.ready(c); int ok = 0, all = 0;
+        for (Media.Item it : l) for (int j = 0; j < N; j++) { if (!model && (j == MEANING || j == PETS) || !applies(j, it)) continue; all++; if (isDone(c, j, it)) ok++; }
+        return new int[]{ok, all};
+    }
     static Stats stats(Context c) {
         Stats s = new Stats(); List<Media.Item> l = Media.pending(c, false); s.items = l.size();
         Set<String> dup = dupExtras(c, l); Auto.compute(c, l);
