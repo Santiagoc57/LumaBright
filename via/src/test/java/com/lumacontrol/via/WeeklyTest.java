@@ -11,6 +11,11 @@ public class WeeklyTest {
         assertTrue(Weekly.due(now - 7 * Weekly.DAY, now));
         assertTrue("the clock went back", Weekly.due(now + Weekly.DAY, now));
     }
+    @Test public void onlyDrive() {
+        assertTrue(Cloud.drive("com.google.android.apps.docs.storage"));
+        assertFalse(Cloud.drive("com.android.externalstorage.documents"));
+        assertFalse(Cloud.drive(null));
+    }
     @Test public void folderName() {
         assertEquals("Luma", Weekly.folder("content://com.android.externalstorage.documents/tree/primary:Documents/Luma"));
         assertEquals("Documents", Weekly.folder("content://com.android.externalstorage.documents/tree/primary:Documents"));
