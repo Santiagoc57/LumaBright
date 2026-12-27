@@ -1019,7 +1019,8 @@ public class PanelService extends AccessibilityService {
 
     // ---------- top-edge trigger (follows the finger) ----------
     private void addEdge() {
-        edge = new View(this);
+        CamHold cam = new CamHold(this);
+        edge = cam;
         SharedPreferences p = prefs();
         if (!p.getBoolean("edgeV2", false)) p.edit().putInt("edgeZone", 0).putBoolean("edgeLeftHalf", false).putBoolean("replaceShade", true).putBoolean("edgeV2", true).apply();
         int zone = p.getInt("edgeZone", 0); // 0 all, 1 left half, 2 right half
@@ -1034,8 +1035,9 @@ public class PanelService extends AccessibilityService {
         edge.setOnTouchListener((v, ev) -> {
             float dy = ev.getRawY() - downY;
             switch (ev.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN: downY = ev.getRawY(); downT = SystemClock.uptimeMillis(); dragging = false; break;
+                case MotionEvent.ACTION_DOWN: downY = ev.getRawY(); downT = SystemClock.uptimeMillis(); dragging = false; cam.down(ev); break;
                 case MotionEvent.ACTION_MOVE:
+                    cam.move(ev);
                     if (!dragging && panel == null && dy > dp(8)) {
                         dragging = true;
                         if (prefs().getBoolean("openHaptic", true)) v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
@@ -1045,6 +1047,7 @@ public class PanelService extends AccessibilityService {
                     break;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
+                    cam.stop();
                     if (dragging) {
                         dragging = false;
                         boolean flick = dy > dp(36) && SystemClock.uptimeMillis() - downT < 260;
