@@ -1,1 +1,1 @@
-• Captura con la cámara de adelante: ahora basta con dejar el dedo un segundo
+• Captura con la cámara: ya no se abre el panel si mueves un poco el dedo, así la foto no sale borrosa

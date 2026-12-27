@@ -1037,7 +1037,7 @@ public class PanelService extends AccessibilityService {
             switch (ev.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN: downY = ev.getRawY(); downT = SystemClock.uptimeMillis(); dragging = false; cam.down(ev); break;
                 case MotionEvent.ACTION_MOVE:
-                    cam.move(ev);
+                    if (cam.holds(ev)) break;
                     if (!dragging && panel == null && dy > dp(8)) {
                         dragging = true;
                         if (prefs().getBoolean("openHaptic", true)) v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
@@ -1047,7 +1047,9 @@ public class PanelService extends AccessibilityService {
                     break;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
+                    boolean held = cam.holds(ev);
                     cam.stop();
+                    if (held) break;
                     if (dragging) {
                         dragging = false;
                         boolean flick = dy > dp(36) && SystemClock.uptimeMillis() - downT < 260;

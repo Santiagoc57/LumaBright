@@ -17,6 +17,7 @@ final class CamHold extends View {
     private final RectF oval = new RectF();
     private long since;
     private float x, y;
+    private boolean mine, shot; // this touch began on the camera; its picture is already asked for
     private final Runnable shoot = this::shoot;
 
     CamHold(PanelService s) {
@@ -46,15 +47,27 @@ final class CamHold extends View {
         float rad = Math.min(r.width(), r.height()) / 2f + dp(1), cx = r.exactCenterX() - at[0], cy = r.bottom - Math.min(r.width(), r.height()) / 2f - at[1];
         oval.set(cx - rad, cy - rad, cx + rad, cy + rad);
         ring.setColor(PanelService.accent(svc));
+        mine = true;
         since = SystemClock.uptimeMillis();
         h.postDelayed(shoot, HOLD);
         invalidate();
     }
-    void move(MotionEvent e) { if (since > 0 && Math.hypot(e.getRawX() - x, e.getRawY() - y) > dp(12)) stop(); }
-    void stop() { h.removeCallbacks(shoot); if (since > 0) { since = 0; invalidate(); } }
+    /**
+     * True while the finger belongs to the camera, so the panel must not start opening (it would blur the picture).
+     * A resting finger trembles: only a clear swipe lets go, and nothing does once the picture is asked for.
+     */
+    boolean holds(MotionEvent e) {
+        if (!mine || shot) return mine;
+        if (Math.hypot(e.getRawX() - x, e.getRawY() - y) <= dp(SystemClock.uptimeMillis() - since > QUIET ? 48 : 28)) return true;
+        stop();
+        return false;
+    }
+    void stop() { mine = shot = false; clear(); }
+    private void clear() { h.removeCallbacks(shoot); if (since > 0) { since = 0; invalidate(); } }
 
     private void shoot() {
-        stop();
+        shot = true;
+        clear();
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
         Extras.screenshot(svc, 150); // the ring is gone by then
     }
