@@ -96,7 +96,7 @@ public class PanelSettingsActivity extends Activity {
         ch(a, "Se apaga a más tardar", "Si no suena ninguna alarma", "dayAt", 8 * 60, new String[]{"6:00 a. m.", "7:00 a. m.", "8:00 a. m.", "9:00 a. m."}, new int[]{6 * 60, 7 * 60, 8 * 60, 9 * 60});
         sw(a, "Captura rápida (estilo Xiaomi)", "Al tomar una captura aparece arriba: recortar, compartir o borrar", "quickShot", true);
         sw(a, "Captura con 3 dedos", "Desliza 3 dedos hacia abajo (necesita Shizuku)", "threeShot", true);
-        sw(a, "Captura con la cámara de adelante", "Deja el dedo 2 segundos sobre la cámara; con el celular vertical", "camShot", false);
+        sw(a, "Captura con la cámara de adelante", "Deja el dedo un segundo sobre la cámara; con el celular vertical", "camShot", false);
         sw(a, "Compartir videos de TikTok", "Al descargar un video de TikTok te ofrece mandarlo por WhatsApp", "tiktokShare", true);
         sw(a, "Capturas recientes", "Miniaturas de las capturas de las últimas 24 h, para ver, compartir o borrar", "showShots", false);
         sw(a, "Reproductor de música", "Si está apagado, la música se ve solo en el widget de inicio", "showMedia", false);

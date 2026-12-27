@@ -6,11 +6,11 @@ import android.os.*;
 import android.view.*;
 
 /**
- * The top strip (see PanelService.addEdge) plus a screenshot: hold a finger on the front camera for 2 seconds.
+ * The top strip (see PanelService.addEdge) plus a screenshot: hold a finger on the front camera for a second.
  * A ring fills around the hole meanwhile. It only looks at touches the strip already gets; the camera is never used. Pref "camShot".
  */
 final class CamHold extends View {
-    static final int HOLD = 2000, QUIET = 250; // a swipe down that starts there shows no ring
+    static final int HOLD = 1000, QUIET = 200; // a swipe down that starts there shows no ring
     private final PanelService svc;
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
