@@ -282,6 +282,7 @@ public class MainActivity extends Activity {
     private String stateTitle() {
         if (st == null) return offline ? Home.lastText(this, "Sin conexión") : "Conectando";
         if (st.cleaning() && !(st.error > 0 && st.error < 2000)) {
+            if (Scan.active(this)) return "Escaneando la casa";
             double[] at = trail.robot; int room = at == null ? -1 : mapView.roomAt(at[0], at[1]);
             return (st.mopMode == 2 ? "Trapeando" : "Limpiando") + (room >= 0 ? " " + mapView.plan.name(room) : "");
         }
@@ -333,6 +334,18 @@ public class MainActivity extends Activity {
         if (st == null) { notYet(); return; }
         stopPicking(); sheet.close(); job = null; st.state = st.mopMode == 0 ? 3 : st.mopMode == 2 ? 7 : 6; Watch.start(this);
         send(what, r -> Jobs.start(this, r, places));
+    }
+
+    /** Only to draw the map. From the dock and with battery, or the robot may not keep it. */
+    private void scanHouse() {
+        if (st == null || offline) { notYet(); return; }
+        String no = !st.docked() ? "Ponla primero en su base: si sale de otro sitio, el mapa no se guarda." : st.battery < 60 ? "Espera a que cargue un poco más: tiene que recorrer toda la casa sin parar." : null;
+        android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this).setTitle("Escanear la casa");
+        if (no != null) b.setMessage(no).setPositiveButton("Entendido", null);
+        else b.setMessage("Va pegada a las paredes y con la potencia más baja, para hacer el mapa. Aspira un poco, porque no conozco en este modelo un modo de solo escanear.\n\nAbre las puertas y no la pares ni la levantes hasta que vuelva sola. Si hace un mapa nuevo, puede reemplazar el que tienes, con sus cuartos.")
+            .setNegativeButton("Cancelar", null).setPositiveButton("Escanear", (d, w) -> {
+                stopPicking(); sheet.close(); job = null; st.state = 3; Watch.start(this); send("escanear la casa", r -> Scan.start(this, r)); });
+        b.show();
     }
 
     /** Start, pause or carry on, whatever fits now. */
@@ -956,6 +969,7 @@ public class MainActivity extends Activity {
         m.addView(eyebrow(this, "Mapa"));
         m.addView(menuRow(R.drawable.i_edit, "Paredes, zonas y muebles", nw + (nw == 1 ? " límite" : " límites") + " y " + zs.length() + (zs.length() == 1 ? " zona con nombre" : " zonas con nombre"), () -> { sheet.close(); startEdit(null); }), lp(-1, -2, 6));
         m.addView(menuRow(R.drawable.i_fire, mapView.heat ? "Ocultar el mapa de calor" : "Por dónde pasa más", "Descubre los rincones que se le olvidan", () -> { mapView.heat = !mapView.heat; sheet.close(); again(); }));
+        if (!on && !paused) m.addView(menuRow(R.drawable.i_target, "Escanear la casa", "Recorre los bordes en silencio para hacer el mapa", this::scanHouse));
         if (Cloud.of(this).ready()) m.addView(menuRow(R.drawable.i_cloud, "Actualizar el plano", "Baja de Xiaomi el de la última limpieza", () -> { sheet.close(); fetchPlan(); again(); }));
         if (!trail.cells.isEmpty()) m.addView(menuRow(R.drawable.i_stop, "Borrar el dibujo", "Empieza de nuevo el recorrido de esta app", () ->
             new android.app.AlertDialog.Builder(this).setMessage("¿Borrar el mapa dibujado? La aspiradora no pierde nada; solo se borra el dibujo de esta app.")

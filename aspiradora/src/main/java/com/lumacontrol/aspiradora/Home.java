@@ -57,6 +57,7 @@ public final class Home {
         if (s.error > 0 && s.error < 2000 && s.error != prefs(c).getInt("lastErr", 0) && t.robot != null && s.error != 502) stuck(c, t.robot[0], t.robot[1], s.error);
         lowBattery(c, r, s);
         idle(c, r, s);
+        Scan.observe(c, r, s);
         Maps.refresh(c, s);
         bins(c, s);
         if (s.error > 0 && s.error < 2000 && s.error != prefs(c).getInt("lastErr", 0)) {
@@ -70,6 +71,7 @@ public final class Home {
 
     private static void finished(Context c, Robot r, Robot.Status s, Trail t) {
         t.endRun();
+        if (Scan.active(c)) return; // it only went to look: it has its own notice
         int area = s.area + prefs(c).getInt("addArea", 0), min = s.minutes + prefs(c).getInt("addMin", 0); // the rooms before the last one
         prefs(c).edit().remove("addArea").remove("addMin").apply();
         if (area < 1 && t.path.size() < 5) return;
@@ -214,7 +216,7 @@ public final class Home {
     }
     /** Call right before any start: at night, quiet power and low voice; by day, the voice goes back to how it was. */
     static void beforeStart(Context c, Robot r) {
-        SharedPreferences p = prefs(c); p.edit().putBoolean("part", false).putBoolean("resumeLater", false).remove("queue").apply(); // whatever was waiting, this comes instead
+        Scan.cancel(c, r); SharedPreferences p = prefs(c); p.edit().putBoolean("part", false).putBoolean("resumeLater", false).remove("queue").apply(); // whatever was waiting, this comes instead
         try {
             if (night(c)) {
                 Robot.Status s = r.status();

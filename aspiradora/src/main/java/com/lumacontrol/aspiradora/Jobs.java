@@ -87,7 +87,7 @@ final class Jobs {
         synchronized (Home.class) {
             Plan p = Plan.cached(c); JSONArray steps = new JSONArray(); for (int i = 0; i < places.length(); i++) resolve(c, p, places.getJSONObject(i), steps, 0);
             if (steps.length() == 0) throw new IllegalStateException();
-            Robot.Status s = r.status(); prefs(c).edit().remove("queue").apply();
+            Scan.cancel(c, r); Robot.Status s = r.status(); prefs(c).edit().remove("queue").apply();
             Home.beforeStart(c, r);
             JSONObject only = steps.getJSONObject(0);
             if (steps.length() == 1 && only.optString("what").equals("all") && only.optInt("mop", -1) < 0 && only.optInt("suction", -1) < 0 && only.optInt("times", 0) == 0 && !wood(c, p)) { r.start(s.edge); return; } // the robot needs no help with this

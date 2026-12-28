@@ -125,6 +125,7 @@ public class Plan {
     public String name(int id) {
         String n = names.get(id);
         if (n == null || n.isEmpty()) return "Cuarto " + (id - 9);
+        if (n.matches("(?i)room\\s*0+")) return "Cuarto " + (id - 9); // after merging
         return n.matches("(?i)room\\s*\\d+") ? "Cuarto " + n.replaceAll("\\D", "") : n; // Xiaomi's own default names
     }
     /** The pixel of a room closest to its middle (the middle of an L is outside). Null if there's no such room. */

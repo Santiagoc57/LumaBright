@@ -526,3 +526,19 @@ Cambia el mapa guardado en la aspiradora, y también se verá en la app de Xiaom
 Fusionar	Merge
 Listo, ahora son un solo cuarto.	Done, they're now one room.
 No se fusionaron. Tienen que estar pegados: si lo están, prueba en la app de Xiaomi.	They weren't merged. They have to be next to each other: if they are, try in the Xiaomi app.
+Escanear la casa	Scan the house
+Escaneando la casa	Scanning the house
+Escaneo de la casa	House scan
+Escanear	Scan
+Recorre los bordes en silencio para hacer el mapa	Goes along the walls quietly to draw the map
+escanear la casa	scan the house
+Ponla primero en su base: si sale de otro sitio, el mapa no se guarda.	Put it on its dock first: if it leaves from somewhere else, the map isn't saved.
+Espera a que cargue un poco más: tiene que recorrer toda la casa sin parar.	Let it charge a bit more: it has to go round the whole house without stopping.
+Va pegada a las paredes y con la potencia más baja, para hacer el mapa. Aspira un poco, porque no conozco en este modelo un modo de solo escanear.\n\nAbre las puertas y no la pares ni la levantes hasta que vuelva sola. Si hace un mapa nuevo, puede reemplazar el que tienes, con sus cuartos.	It goes along the walls at its lowest power to draw the map. It vacuums a little, because I know of no scan-only mode on this model.\n\nOpen the doors, and don't stop or lift it until it comes back by itself. If it makes a new map, it may replace the one you have, with its rooms.
+No llegó a salir de la base.	It never left the dock.
+Se quedó parada antes de terminar, así que el mapa no se guarda. Llévala a la base y empieza de nuevo.	It stopped before finishing, so the map isn't saved. Take it to the dock and start again.
+La aspiradora guardó el mapa nuevo.	The vacuum saved the new map.
+Terminó, pero el mapa es el mismo de antes: no encontró sitios nuevos. Mira que las puertas estén abiertas.	It finished, but the map is the same as before: it found no new places. Check that the doors are open.
+Recorrió la casa, pero la aspiradora no guardó el mapa.	It went round the house, but the vacuum didn't save the map.
+Terminó, pero no pude bajar el mapa para comprobarlo.	It finished, but I couldn't get the map to check it.
+Entendido	Got it
