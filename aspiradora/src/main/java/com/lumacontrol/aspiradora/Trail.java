@@ -24,12 +24,12 @@ public class Trail {
     public final List<double[]> path = new java.util.concurrent.CopyOnWriteArrayList<>();
     public double[] robot; // last x, y, heading
     private double[] last;
-    private final File file;
+    private File file;
 
     public Trail(File file) { this.file = file; load(); }
     private static Trail one;
     /** One shared map for the screen and the watcher. */
-    public static synchronized Trail of(Context c) { if (one == null) one = new Trail(new File(c.getApplicationContext().getFilesDir(), "mapa.json")); return one; }
+    public static synchronized Trail of(Context c) { if (one == null) one = new Trail(Maps.drawing(c.getApplicationContext())); return one; }
     public static synchronized void reload(Context c) { one = null; }
     private boolean running;
     private final java.util.LinkedHashSet<String> recent = new java.util.LinkedHashSet<>();
@@ -49,13 +49,33 @@ public class Trail {
             if (!recent.add(k)) continue;
             if (recent.size() > 400) { java.util.Iterator<String> it = recent.iterator(); it.next(); it.remove(); }
             if (last != null && Math.hypot(p[0] - last[0], p[1] - last[1]) < 0.02) { robot = p; continue; }
-            if (last != null) {
-                double d = Math.hypot(p[0] - last[0], p[1] - last[1]);
-                if (d < 1.0) for (double t = CELL / 2; t < d; t += CELL / 2) mark(last[0] + (p[0] - last[0]) * t / d, last[1] + (p[1] - last[1]) * t / d);
-            }
-            mark(p[0], p[1]); path.add(p); last = p; robot = p; changed = true;
+            step(p); changed = true;
         }
         return changed;
+    }
+    private void step(double[] p) {
+        if (last != null) {
+            double d = Math.hypot(p[0] - last[0], p[1] - last[1]);
+            if (d < 1.0) for (double t = CELL / 2; t < d; t += CELL / 2) mark(last[0] + (p[0] - last[0]) * t / d, last[1] + (p[1] - last[1]) * t / d);
+        }
+        mark(p[0], p[1]); path.add(p); last = p; robot = p;
+    }
+
+    /** The robot turned out to be on another map: this one stays as it was, and the cleaning under way goes to the other. */
+    synchronized void to(File f, boolean fresh) {
+        if (f.equals(file)) return;
+        List<double[]> run = running ? new ArrayList<>(path) : null;
+        if (run != null) { for (int k : thisRun) { int v = visits.getOrDefault(k, 1); if (v <= 1) { visits.remove(k); cells.remove(k); } else visits.put(k, v - 1); } path.clear(); }
+        save(); file = f; cells.clear(); visits.clear(); thisRun.clear(); path.clear(); last = null; robot = null;
+        if (!fresh) load();
+        if (run != null) { path.clear(); for (double[] p : run) step(p); }
+        save();
+    }
+    /** Takes out what isn't on this map. */
+    synchronized void tidy(Plan p) {
+        if (p.pixels == null) return;
+        if (!p.fits(path)) { path.clear(); last = null; robot = null; }
+        cells.removeIf(k -> !p.on((cx(k) + 0.5) * CELL, (cy(k) + 0.5) * CELL)); visits.keySet().retainAll(cells); save();
     }
 
     private void mark(double x, double y) {

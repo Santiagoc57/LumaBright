@@ -380,7 +380,7 @@ public class MainActivity extends Activity {
 
     private org.json.JSONObject past; // the finished cleaning on the map
     private long lastRunSeen = -1;    // to notice when one ends with the app open
-    private void openRun(org.json.JSONObject run) { stopPicking(); past = run; mapView.replay(Home.path(run)); mapView.gaps(Home.gaps(run)); sheet.close(); again(); }
+    private void openRun(org.json.JSONObject run) { stopPicking(); past = run; Plan q = Plan.of(this, run); mapView.foreign = q == null || q.tag != Maps.tag(this); if (mapView.foreign) mapView.plan(q, 0, 0); mapView.replay(Home.path(run)); mapView.gaps(Home.gaps(run)); sheet.close(); again(); }
     private org.json.JSONObject runOf(long t) {
         org.json.JSONArray h = Home.history(this); for (int i = h.length() - 1; i >= 0; i--) if (h.optJSONObject(i).optLong("t") == t) return h.optJSONObject(i);
         return null;
@@ -467,7 +467,7 @@ public class MainActivity extends Activity {
         }
         return col;
     }
-    private void stopPicking() { choosing = false; if (past != null) { past = null; mapView.showPath(null); mapView.gaps(new java.util.ArrayList<>()); } chosen.clear(); openRoom = -1; mapView.clearSelection(); mapView.pick = 0; }
+    private void stopPicking() { choosing = false; if (past != null) { past = null; if (mapView.foreign) { mapView.foreign = false; mapView.plan(Plan.cached(this), 0, 0); } mapView.showPath(null); mapView.gaps(new java.util.ArrayList<>()); } chosen.clear(); openRoom = -1; mapView.clearSelection(); mapView.pick = 0; }
 
     // ── editing: on a copy, sent to the robot in one go ──
 
@@ -494,7 +494,7 @@ public class MainActivity extends Activity {
                 .setPositiveButton("Corregir", null).setNegativeButton("Guardar igual", (d, x) -> saveEdit(true)).show();
             return;
         }
-        Home.saveZones(this, draftZones); prefs.edit().putString("furniture", draftFurn.toString()).apply(); shortcuts();
+        Home.saveZones(this, draftZones); prefs.edit().putString(Maps.key(this, "furniture"), draftFurn.toString()).apply(); shortcuts();
         if (w.toString().equals(Home.walls(this).toString())) { endEdit(); return; }
         savingWalls = true; again();
         io.execute(() -> {
@@ -549,15 +549,10 @@ public class MainActivity extends Activity {
             String msg;
             try {
                 Plan p = Plan.download(this);
-                // the plan and get_curpos may not share an origin: line them up on the robot if both are known
-                double ox = 0, oy = 0;
-                // checked on the real robot: the plan uses the same frame as get_curpos (metres from the dock), so no shift
+                // checked on the real robot: the plan uses the same frame as get_curpos, so no shift
                 android.util.Log.i("LumaPlan", "plano " + p.width + "x" + p.height + " cuartos=" + p.boxes.keySet() + " nombres=" + p.names.size()
                     + " base=" + java.util.Arrays.toString(p.dock) + " robot=" + java.util.Arrays.toString(p.robot) + " recorrido=" + java.util.Arrays.toString(trail.robot));
-                prefs.edit().putFloat("planOffX", (float) ox).putFloat("planOffY", (float) oy).apply();
-                double fx = ox, fy = oy;
-                h.post(() -> { if (mapView != null) mapView.plan(p, fx, fy); });
-                msg = p.boxes.isEmpty()
+                msg = p.id == Maps.NEW ? null : p.boxes.isEmpty()
                     ? "Plano actualizado. Xiaomi todavía no lo ha dividido en cuartos."
                     : "Plano actualizado: " + p.boxes.size() + (p.boxes.size() == 1 ? " cuarto" : " cuartos") + ". Toca uno para limpiarlo.";
             } catch (Exception e) { msg = e.getMessage() != null ? e.getMessage() : "No pude bajar el plano"; android.util.Log.w("LumaPlan", "fallo: " + msg); }
@@ -579,7 +574,7 @@ public class MainActivity extends Activity {
             public void selected(org.json.JSONObject o) { if (!editing()) stopPicking(); mapView.select(o); again(); }
         });
         Plan cp = Plan.cached(this);
-        if (cp != null) mapView.plan(cp, prefs.getFloat("planOffX", 0), prefs.getFloat("planOffY", 0));
+        if (cp != null) mapView.plan(cp, 0, 0); planShown = Maps.version;
         mapRoot = new FrameLayout(this); mapRoot.setBackgroundColor(BG);
         mapRoot.addView(mapView, new FrameLayout.LayoutParams(-1, -1));
         over = new FrameLayout(this); mapRoot.addView(over, new FrameLayout.LayoutParams(-1, -1));
@@ -600,14 +595,20 @@ public class MainActivity extends Activity {
         root.addView(mapRoot, new FrameLayout.LayoutParams(-1, -1));
     }
 
+    private int planShown;
     private void map() {
+        if (planShown != Maps.version && !editing() && past == null) { // another plan has arrived, by itself or by hand
+            planShown = Maps.version; Plan np = Plan.cached(this);
+            if (mapView.plan != null && np != null && np.tag != mapView.plan.tag) stopPicking(); // what was being chosen is on the other map
+            mapView.plan(np, 0, 0);
+        }
         org.json.JSONArray stuckRaw = Home.stuckList(this);
         List<double[]> spots = new java.util.ArrayList<>();
         for (int i = 0; i < stuckRaw.length(); i++) spots.add(new double[]{stuckRaw.optJSONObject(i).optDouble("x"), stuckRaw.optJSONObject(i).optDouble("y"), 1});
         List<double[]> hot = Home.hotspots(stuckRaw); spots.addAll(hot);
         mapView.stuck(spots); mapView.history(Home.history(this));
-        mapView.looks(chosen); mapView.furniture(editing() ? draftFurn : Jobs.furniture(this));
-        if (editing()) mapView.overlays(draftZones, draftWalls); else mapView.overlays(Home.zones(this), Home.walls(this));
+        mapView.looks(chosen); mapView.furniture(editing() ? draftFurn : mapView.foreign ? new org.json.JSONArray() : Jobs.furniture(this)); if (mapView.foreign) mapView.stuck(new java.util.ArrayList<>());
+        if (editing()) mapView.overlays(draftZones, draftWalls); else if (mapView.foreign) mapView.overlays(null, null); else mapView.overlays(Home.zones(this), Home.walls(this));
         mapView.state(st == null ? 0 : st.cleaning() ? 1 : st.returning() ? 2 : st.docked() ? 3 : 0);
 
         // floating on the map
@@ -632,6 +633,7 @@ public class MainActivity extends Activity {
         else if (mapView.heat) { note = "Oscuro: casi nunca pasa. Brillante: pasa siempre  ✕"; off = () -> mapView.heat = false; }
         else if (planBusy) note = "Bajando el plano…";
         else if (planMsg != null) { note = planMsg + "  ✕"; off = () -> planMsg = null; }
+        else if (Maps.unsaved(this)) note = "Mapa nuevo, sin guardar. No la pares ni la muevas: se guarda si termina y vuelve sola a su base.";
         if (note != null) {
             TextView info = text(this, note, 13, INK, SANS); info.setBackground(round(SURFACE, 16)); info.setPadding(dp(14), dp(9), dp(14), dp(9)); info.setElevation(dp(2));
             Runnable fo = off; if (off != null) info.setOnClickListener(v -> { fo.run(); again(); });

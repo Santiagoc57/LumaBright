@@ -1,3 +1,6 @@
+• Cada mapa va por separado: un escaneo nuevo ya no se pinta encima del de siempre
+• El plano se actualiza solo mientras limpia y al volver a la base
+• Te avisa si está haciendo un mapa nuevo que todavía no se ha guardado
 • Ya puedes preparar rutinas y ajustar cada cuarto con la aspiradora apagada
 • Al elegir cuartos, tocar una zona ya no borra lo elegido
 • Toca varios cuartos y los limpia en ese orden, uno detrás de otro

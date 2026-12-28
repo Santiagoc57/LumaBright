@@ -18,6 +18,8 @@ import java.util.zip.Inflater;
  * Map coordinates: pixel = metres × 20 + 400; row 0 of the image is the lowest y.
  */
 public class Plan {
+    public long id = Maps.HOME;      // the robot's number for this map; 0 while it isn't saved
+    long tag = Maps.HOME;            // the same, as written in the history
     public int width, height;
     public byte[] pixels;            // width*height, row 0 = lowest y
     public double[] dock, robot;     // x, y (metres, map frame)
@@ -35,7 +37,7 @@ public class Plan {
         ByteBuffer b = ByteBuffer.wrap(d).order(ByteOrder.LITTLE_ENDIAN);
         int flags = b.getInt(0), mapId = b.getInt(4);
         b.position(4);
-        Plan p = new Plan();
+        Plan p = new Plan(); p.id = mapId & 0xffffffffL;
         if ((flags & 0x1) != 0) { magic(b, mapId); skip(b, 0x28); }
         if ((flags & 0x2) != 0) {
             magic(b, mapId); skip(b, 8);
@@ -92,6 +94,27 @@ public class Plan {
         in.end(); return o.toByteArray();
     }
 
+    /** True if there is house within 15 cm of that point. */
+    boolean on(double x, double y) {
+        int px = (int) Math.round(x * 20 + 400), py = (int) Math.round(y * 20 + 400);
+        for (int b = Math.max(0, py - 3); b <= Math.min(height - 1, py + 3); b++) for (int a = Math.max(0, px - 3); a <= Math.min(width - 1, px + 3); a++) if (pixels[b * width + a] != 0) return true;
+        return false;
+    }
+    /** Whether a path was made on this map: another one has its own origin, and most of it falls outside. */
+    boolean fits(List<double[]> path) {
+        if (pixels == null || path.isEmpty()) return true;
+        int in = 0; for (double[] q : path) if (on(q[0], q[1])) in++;
+        return in >= path.size() * 0.8;
+    }
+    /** Whether a past cleaning was on this map. The old ones don't say it: their path does. */
+    boolean mine(org.json.JSONObject run) { return run.has("map") ? run.optLong("map") == tag : fits(Home.path(run)); }
+    /** The same house, seen twice: they share most of the floor. */
+    boolean same(Plan o) {
+        if (pixels == null || o.pixels == null || pixels.length != o.pixels.length) return false;
+        int both = 0, any = 0; for (int i = 0; i < pixels.length; i++) { boolean a = pixels[i] != 0, b = o.pixels[i] != 0; if (a && b) both++; if (a || b) any++; }
+        return any > 0 && both >= any * 0.7;
+    }
+
     /** Room id under a point in metres, or -1. */
     public int roomAt(double x, double y) {
         if (pixels == null) return -1;
@@ -119,29 +142,41 @@ public class Plan {
 
     // ───────────── download & cache ─────────────
 
-    static File file(Context c) { return new File(c.getFilesDir(), "plano.zlib"); }
-    static Plan cached(Context c) { try { File f = file(c); return f.exists() ? named(c, parse(Files.readAllBytes(f.toPath()))) : null; } catch (Exception e) { return null; } }
+    /** The saved map and a scan that isn't saved yet go in different files: one never takes the place of the other. */
+    static File file(Context c, boolean scan) { return new File(c.getFilesDir(), scan ? "plano-nuevo.zlib" : "plano.zlib"); }
+    private static Plan read(File f) { try { return f.exists() ? parse(Files.readAllBytes(f.toPath())) : null; } catch (Exception e) { return null; } }
+    static Plan cached(Context c) { Plan p = read(file(c, Maps.unsaved(c))); return p == null ? null : named(c, p); }
+    /** The plan a past cleaning was made on; null if it's gone. */
+    static Plan of(Context c, org.json.JSONObject run) {
+        Plan p = read(Maps.scan(c, run.optLong("t"))); if (p != null) { p.tag = Maps.NEW; return p; }
+        p = cached(c); return p != null && p.mine(run) ? p : null;
+    }
 
     /** Downloads the current plan through the cloud and keeps a copy. */
     static Plan download(Context c) throws Exception {
         byte[] z = Cloud.of(c).mapFile();
         Plan p = parse(z);
-        Files.write(file(c).toPath(), z);
+        File f = file(c, p.id == Maps.NEW); boolean news = !f.exists() || !java.util.Arrays.equals(z, Files.readAllBytes(f.toPath())); long was = Maps.now(c);
+        Plan old = read(file(c, false)), scan = read(file(c, true));
+        Files.write(f.toPath(), z);
+        Maps.arrived(c, p, old, scan);
+        if (news || Maps.now(c) != was) Maps.version++;
         return named(c, p);
     }
 
     /** Room names given in this app win over Xiaomi's. */
     private static Plan named(Context c, Plan p) {
+        p.tag = Maps.tag(c);
         try {
-            org.json.JSONObject o = new org.json.JSONObject(Home.prefs(c).getString("roomNames", "{}"));
+            org.json.JSONObject o = new org.json.JSONObject(Home.prefs(c).getString(Maps.key(c, "roomNames"), "{}"));
             for (java.util.Iterator<String> it = o.keys(); it.hasNext(); ) { String k = it.next(); p.names.put(Integer.parseInt(k), o.getString(k)); }
         } catch (Exception ignored) { }
         return p;
     }
     static void rename(Context c, Plan p, int id, String name) {
         try {
-            org.json.JSONObject o = new org.json.JSONObject(Home.prefs(c).getString("roomNames", "{}")).put(String.valueOf(id), name);
-            Home.prefs(c).edit().putString("roomNames", o.toString()).apply(); p.names.put(id, name);
+            org.json.JSONObject o = new org.json.JSONObject(Home.prefs(c).getString(Maps.key(c, "roomNames"), "{}")).put(String.valueOf(id), name);
+            Home.prefs(c).edit().putString(Maps.key(c, "roomNames"), o.toString()).apply(); p.names.put(id, name);
         } catch (Exception ignored) { }
     }
 }

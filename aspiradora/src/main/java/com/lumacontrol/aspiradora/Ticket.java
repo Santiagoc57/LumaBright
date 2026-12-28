@@ -16,8 +16,7 @@ final class Ticket {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         text(cv, p, "Casa limpia", 72, 140, 76, Ui.INK, Ui.SANS_MED);
         text(cv, p, when(run), 72, 200, 38, Ui.MUTED, Ui.SANS);
-        List<double[]> path = Home.path(run);
-        Bitmap map = MapView.snapshot(c, W, 860, path); if (map != null) cv.drawBitmap(map, 0, 235, null);
+        Bitmap map = MapView.snapshot(c, W, 860, run); if (map != null) cv.drawBitmap(map, 0, 235, null);
         p.setColor(Ui.PANEL); cv.drawRoundRect(48, 1110, W - 48, H - 48, 48, 48, p);
         text(cv, p, run.optInt("area") + " m²", 100, 1240, 88, Ui.SAGE, Ui.SANS_MED);
         text(cv, p, run.optInt("min") + " min", 580, 1240, 88, Ui.SAGE, Ui.SANS_MED);

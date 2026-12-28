@@ -38,9 +38,9 @@ final class Jobs {
         JSONObject o = step("rect"); try { o.put("rect", new JSONArray().put(a).put(b).put(c).put(d)).put("times", times); } catch (Exception ignored) { } return o;
     }
 
-    static JSONObject opts(Context c, int room) { try { JSONObject o = new JSONObject(prefs(c).getString("roomOpts", "{}")).optJSONObject(String.valueOf(room)); return o == null ? new JSONObject() : o; } catch (Exception e) { return new JSONObject(); } }
+    static JSONObject opts(Context c, int room) { try { JSONObject o = new JSONObject(prefs(c).getString(Maps.key(c, "roomOpts"), "{}")).optJSONObject(String.valueOf(room)); return o == null ? new JSONObject() : o; } catch (Exception e) { return new JSONObject(); } }
     static void setOpts(Context c, int room, JSONObject v) {
-        try { prefs(c).edit().putString("roomOpts", new JSONObject(prefs(c).getString("roomOpts", "{}")).put(String.valueOf(room), v).toString()).apply(); } catch (Exception ignored) { }
+        try { prefs(c).edit().putString(Maps.key(c, "roomOpts"), new JSONObject(prefs(c).getString(Maps.key(c, "roomOpts"), "{}")).put(String.valueOf(room), v).toString()).apply(); } catch (Exception ignored) { }
     }
     /** What «the whole house» means: all in one go, or each room its own way. */
     static boolean eachWay(Context c, Plan p) { return own(c, p) && prefs(c).getBoolean("eachWay", true); }
@@ -51,7 +51,7 @@ final class Jobs {
 
     static JSONArray routines(Context c) { try { return new JSONArray(prefs(c).getString("routines", "[]")); } catch (Exception e) { return new JSONArray(); } }
     static JSONObject routine(Context c, long id) { JSONArray a = routines(c); for (int i = 0; i < a.length(); i++) if (a.optJSONObject(i).optLong("id") == id) return a.optJSONObject(i); return null; }
-    static JSONArray furniture(Context c) { try { return new JSONArray(prefs(c).getString("furniture", "[]")); } catch (Exception e) { return new JSONArray(); } }
+    static JSONArray furniture(Context c) { try { return new JSONArray(prefs(c).getString(Maps.key(c, "furniture"), "[]")); } catch (Exception e) { return new JSONArray(); } }
 
     static long id(String what) { try { return Long.parseLong(what.substring(what.indexOf(':') + 1)); } catch (Exception e) { return 0; } }
     static String label(Context c, Plan p, String what) {
@@ -73,6 +73,7 @@ final class Jobs {
             if (p == null || p.boxes.isEmpty()) out.put(n.put("what", "all"));
             else for (int id : p.boxes.keySet()) out.put(new JSONObject(s.toString()).put("what", "room:" + id).put("m2", Rooms.area(p, id)));
         } else if (w.startsWith("room:")) {
+            if (p != null && !p.boxes.containsKey((int) id(w))) return; // a room of another map
             if (p != null) n.put("m2", Rooms.area(p, (int) id(w))); out.put(n);
         } else if (w.startsWith("zone:")) {
             JSONObject z = Home.zone(c, id(w)); if (z == null) return;

@@ -57,6 +57,7 @@ public final class Home {
         if (s.error > 0 && s.error < 2000 && s.error != prefs(c).getInt("lastErr", 0) && t.robot != null && s.error != 502) stuck(c, t.robot[0], t.robot[1], s.error);
         lowBattery(c, r, s);
         idle(c, r, s);
+        Maps.refresh(c, s);
         bins(c, s);
         if (s.error > 0 && s.error < 2000 && s.error != prefs(c).getInt("lastErr", 0)) {
             String e = Robot.errorText(s.error);
@@ -75,7 +76,8 @@ public final class Home {
         String missed = "";
         JSONObject done = null;
         try {
-            JSONObject run = new JSONObject().put("t", System.currentTimeMillis()).put("area", area).put("min", min).put("part", prefs(c).getBoolean("part", false));
+            JSONObject run = new JSONObject().put("t", System.currentTimeMillis()).put("area", area).put("min", min).put("part", prefs(c).getBoolean("part", false)).put("map", Maps.tag(c));
+            if (Maps.unsaved(c)) Maps.keep(c, run.getLong("t"));
             missed = look(c, run, t);
             JSONArray p = new JSONArray(); int step = Math.max(1, t.path.size() / 400);
             for (int i = 0; i < t.path.size(); i += step) p.put(Math.round(t.path.get(i)[0] * 100)).put(Math.round(t.path.get(i)[1] * 100));
@@ -121,10 +123,10 @@ public final class Home {
         try {
             JSONArray a = stuckList(c); a.put(new JSONObject().put("x", x).put("y", y).put("e", err).put("t", System.currentTimeMillis()));
             while (a.length() > 80) a.remove(0);
-            prefs(c).edit().putString("stuck", a.toString()).apply();
+            prefs(c).edit().putString(Maps.key(c, "stuck"), a.toString()).apply();
         } catch (Exception ignored) { }
     }
-    static JSONArray stuckList(Context c) { try { return new JSONArray(prefs(c).getString("stuck", "[]")); } catch (Exception e) { return new JSONArray(); } }
+    static JSONArray stuckList(Context c) { try { return new JSONArray(prefs(c).getString(Maps.key(c, "stuck"), "[]")); } catch (Exception e) { return new JSONArray(); } }
 
     /** Groups stuck points within 70 cm: {x, y, n}. Only places with 2 or more. */
     static List<double[]> hotspots(JSONArray a) {
@@ -169,12 +171,15 @@ public final class Home {
         int limit = p.getInt("idleLimit", IDLE_MIN);
         Idle i = Idle.read(p.getString("idle", ""));
         int what = i.step(s, System.currentTimeMillis(), limit);
-        if (what == Idle.GO_HOME) {
+        if (what == Idle.GO_HOME && lost(c)) notify(c, 9, "Sigue fuera de la base", "Está en un mapa nuevo y no sabe dónde está su base. Llévala tú a cargar.", true);
+        else if (what == Idle.GO_HOME) {
             try { Jobs.home(c, r); notify(c, 9, "La mandé a la base", "Llevaba un rato quieta fuera de la base, con " + s.battery + " % de batería.", false); }
             catch (Exception e) { i.notSent(limit); }
         } else if (what == Idle.NOT_BACK) notify(c, 9, "Sigue fuera de la base", "La mandé a cargar y no llegó. Le queda " + s.battery + " %: quizá tengas que llevarla tú.", true);
         p.edit().putString("idle", i.save()).apply();
     }
+    /** On a new scan that didn't start from the dock: sent home, it would wander around looking for it. */
+    private static boolean lost(Context c) { if (!Maps.unsaved(c)) return false; Plan p = Plan.cached(c); return p != null && p.dock == null; }
     static boolean idleWaiting(Context c) { return prefs(c).getInt("idleLimit", IDLE_MIN) > 0 && Idle.read(prefs(c).getString("idle", "")).waiting(); }
 
     // ───────────── dust bin and water tank ─────────────
@@ -234,8 +239,8 @@ public final class Home {
     // ───────────── saved zones ─────────────
     // {id, name, a,b,c,d, times, suction (-1 = as is), mop (-1 = as is)}
 
-    static JSONArray zones(Context c) { try { return new JSONArray(prefs(c).getString("zones", "[]")); } catch (Exception e) { return new JSONArray(); } }
-    static void saveZones(Context c, JSONArray z) { prefs(c).edit().putString("zones", z.toString()).apply(); }
+    static JSONArray zones(Context c) { try { return new JSONArray(prefs(c).getString(Maps.key(c, "zones"), "[]")); } catch (Exception e) { return new JSONArray(); } }
+    static void saveZones(Context c, JSONArray z) { prefs(c).edit().putString(Maps.key(c, "zones"), z.toString()).apply(); }
     static JSONObject zone(Context c, long id) {
         JSONArray z = zones(c); for (int i = 0; i < z.length(); i++) if (z.optJSONObject(i).optLong("id") == id) return z.optJSONObject(i); return null;
     }
@@ -243,7 +248,7 @@ public final class Home {
     // ───────────── no-go zones and walls ─────────────
     // {kind: 2 wall (x1,y1,x2,y2) | 3 no-go (a,b,c,d rectangle)}
 
-    static JSONArray walls(Context c) { try { return new JSONArray(prefs(c).getString("walls", "[]")); } catch (Exception e) { return new JSONArray(); } }
+    static JSONArray walls(Context c) { try { return new JSONArray(prefs(c).getString(Maps.key(c, "walls"), "[]")); } catch (Exception e) { return new JSONArray(); } }
     static void sendWalls(Context c, Robot r, JSONArray w) throws Exception {
         List<String> e = new ArrayList<>();
         for (int i = 0; i < w.length(); i++) {
@@ -255,7 +260,7 @@ public final class Home {
         }
         JSONArray params = new JSONArray().put(e.size()); for (String s : e) params.put(s);
         r.m.call("set_wall", params);
-        prefs(c).edit().putString("walls", w.toString()).apply();
+        prefs(c).edit().putString(Maps.key(c, "walls"), w.toString()).apply();
     }
 
     // ───────────── notices ─────────────

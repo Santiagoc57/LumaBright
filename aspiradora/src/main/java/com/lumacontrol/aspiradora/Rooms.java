@@ -25,7 +25,7 @@ final class Rooms {
     }
     /** When a room was last cleaned; 0 if it isn't known. */
     static long cleanedAt(Plan p, JSONArray hist, int room) {
-        for (int i = hist.length() - 1; i >= 0; i--) if (of(p, hist.optJSONObject(i)).contains(room)) return hist.optJSONObject(i).optLong("t");
+        for (int i = hist.length() - 1; i >= 0; i--) if ((p == null || p.mine(hist.optJSONObject(i))) && of(p, hist.optJSONObject(i)).contains(room)) return hist.optJSONObject(i).optLong("t");
         return 0;
     }
     /** The room that has waited the longest; -1 without a plan. */

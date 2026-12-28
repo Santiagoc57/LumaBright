@@ -47,6 +47,8 @@ public class MapView extends View {
         if (f.equals("wood")) return y % 5 == 0 || (x + y / 5 * 17) % 34 == 0 ? 0xff241d18 : 0xff33291f;
         return x % 8 == 0 || y % 8 == 0 ? 0xff14222a : 0xff243b46;
     }
+    /** The past cleaning on screen was made on another map: nothing of this one goes with it. */
+    boolean foreign;
     private java.util.List<double[]> other; // a past cleaning to show instead of today's path
     public void overlays(org.json.JSONArray zones, org.json.JSONArray walls) { this.zones = zones; this.walls = walls; invalidate(); }
     public void showPath(java.util.List<double[]> p) { other = p == null || p.size() < 2 ? null : p; playAt = 0; invalidate(); }
@@ -72,7 +74,7 @@ public class MapView extends View {
     public void history(org.json.JSONArray h) {
         long key = h.length() == 0 ? 0 : h.optJSONObject(h.length() - 1).optLong("t"); if (key == runsKey) return;
         runsKey = key; runs.clear(); runAt.clear(); hist = h; when.clear();
-        for (int i = Math.max(0, h.length() - 10); i < h.length(); i++) { java.util.List<double[]> p = Home.path(h.optJSONObject(i)); if (p.size() > 1) { runs.add(p); runAt.add(h.optJSONObject(i).optLong("t")); } }
+        for (int i = Math.max(0, h.length() - 10); i < h.length(); i++) { java.util.List<double[]> p = Home.path(h.optJSONObject(i)); if (p.size() > 1 && (plan == null || plan.mine(h.optJSONObject(i)))) { runs.add(p); runAt.add(h.optJSONObject(i).optLong("t")); } }
         invalidate();
     }
     private org.json.JSONArray hist = new org.json.JSONArray(); private final java.util.Map<Integer, Long> when = new java.util.HashMap<>();
@@ -95,7 +97,7 @@ public class MapView extends View {
     public void stuck(java.util.List<double[]> pts) { stuck = pts; invalidate(); }
     static final int[] ROOM_COLORS = {0xff1a2931, 0xff20304a, 0xff2a2b42, 0xff1d3a3f, 0xff33303a, 0xff263a2f, 0xff2c3338, 0xff1f3244};
     public void plan(Plan p, double ox, double oy) {
-        if (p != plan) { turn = Double.NaN; when.clear(); }
+        if (p != plan) { when.clear(); runsKey = -1; if (p == null || plan == null || p.tag != plan.tag) turn = Double.NaN; }
         plan = p; edge = null; offX = ox; offY = oy; planBmp = null; wallBmp = null; centers.clear();
         if (p != null && p.pixels != null) {
             int w = p.width, h = p.height;
@@ -203,14 +205,16 @@ public class MapView extends View {
     /** The map as a picture (for the notification and the widget). Null if there's nothing drawn yet. */
     public static Bitmap snapshot(Context c, int w, int h) { return snapshot(c, w, h, null); }
     /** With a past cleaning, that one instead of today. */
-    static Bitmap snapshot(Context c, int w, int h, java.util.List<double[]> run) {
+    static Bitmap snapshot(Context c, int w, int h, org.json.JSONObject run) {
         Trail t = Trail.of(c);
-        if (t.cells.isEmpty() && t.path.isEmpty()) return null;
-        MapView v = new MapView(c); v.set(t, null); v.view3d(Home.prefs(c).getBoolean("view3d", true), true); v.history(Home.history(c)); v.furniture(Jobs.furniture(c));
-        if (run != null) { v.showPath(run); v.state(3); }
-        Plan p = Plan.cached(c);
+        if (run == null && t.cells.isEmpty() && t.path.isEmpty()) return null;
+        MapView v = new MapView(c); v.set(t, null); v.view3d(Home.prefs(c).getBoolean("view3d", true), true);
+        Plan p = run == null ? Plan.cached(c) : Plan.of(c, run); v.foreign = run != null && (p == null || p.tag != Maps.tag(c));
+        if (!v.foreign) v.furniture(Jobs.furniture(c));
+        if (run != null) { v.showPath(Home.path(run)); v.state(3); }
         if (p != null) v.plan = p; v.looks(new java.util.ArrayList<>());
-        if (p != null) v.plan(p, Home.prefs(c).getFloat("planOffX", 0), Home.prefs(c).getFloat("planOffY", 0));
+        if (p != null) v.plan(p, 0, 0);
+        v.history(Home.history(c));
         v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
         v.layout(0, 0, w, h);
         Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
@@ -224,11 +228,11 @@ public class MapView extends View {
 
     private void fit() {
         minX = -1; minY = -1; maxX = 1; maxY = 1;
-        for (int k : trail.cells) {
+        if (!foreign) for (int k : trail.cells) {
             double x = Trail.cx(k) * Trail.CELL, y = Trail.cy(k) * Trail.CELL;
             minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x + Trail.CELL); maxY = Math.max(maxY, y + Trail.CELL);
         }
-        for (double[] q : trail.path) { minX = Math.min(minX, q[0]); maxX = Math.max(maxX, q[0]); minY = Math.min(minY, q[1]); maxY = Math.max(maxY, q[1]); }
+        for (double[] q : foreign && other != null ? other : trail.path) { minX = Math.min(minX, q[0]); maxX = Math.max(maxX, q[0]); minY = Math.min(minY, q[1]); maxY = Math.max(maxY, q[1]); }
         if (planBmp != null && pMaxX > pMinX) {
             minX = Plan.toM(pMinX) - offX; maxX = Plan.toM(pMaxX + 1) - offX; minY = Plan.toM(pMinY) - offY; maxY = Plan.toM(pMaxY + 1) - offY;
         }
@@ -348,7 +352,7 @@ public class MapView extends View {
                 p.setColor(f < 0.34f ? 0xff27504a : f < 0.67f ? 0xff459a83 : Ui.SAGE);
                 float x = sx(Trail.cx(k) * Trail.CELL), y = sy((Trail.cy(k) + 1) * Trail.CELL); c.drawRect(x, y, x + cs, y + cs, p);
             }
-        } else if (planBmp == null) {
+        } else if (planBmp == null && !foreign) {
             p.setColor(FLOOR);
             for (int k : trail.cells) { float x = sx(Trail.cx(k) * Trail.CELL), y = sy((Trail.cy(k) + 1) * Trail.CELL); c.drawRect(x, y, x + cs, y + cs, p); }
         }
@@ -456,11 +460,14 @@ public class MapView extends View {
         double[] again = other != null && playAt != 0 ? along(other, played()) : null; // replaying a cleaning
         boolean docked = again == null && (state == 3 || state == 0 && trail.robot == null); float ty = (float) tilt.ty(), e = (float) tilt.f;
         float[] dk = tilt.to(sx(0), sy(0), 0); float dx = dk[0], dy = dk[1] + (docked ? 15 * d : 0);
+        if (!foreign && (plan == null || plan.tag != Maps.NEW || plan.dock != null)) { // a new scan may not know where the dock is
         p.setStyle(Paint.Style.FILL); p.setColor(0xff3fae6a);
         c.drawRoundRect(new RectF(dx - 11 * d, dy - 8 * d, dx + 11 * d, dy + 8 * d), 5 * d, 5 * d, p);
         Path bolt = new Path(); bolt.moveTo(dx + 1.5f * d, dy - 5.5f * d); bolt.lineTo(dx - 3.5f * d, dy + 0.8f * d); bolt.lineTo(dx - 0.2f * d, dy + 0.8f * d);
         bolt.lineTo(dx - 1.5f * d, dy + 5.5f * d); bolt.lineTo(dx + 3.5f * d, dy - 0.8f * d); bolt.lineTo(dx + 0.2f * d, dy - 0.8f * d); bolt.close();
         p.setColor(Color.WHITE); c.drawPath(bolt, p);
+        }
+        if (foreign && again == null) return;
 
         // at the dock when we don't know where it is
         double[] rp = again != null ? again : trail.robot != null && !docked ? trail.robot : plan != null && plan.robot != null && !docked ? new double[]{plan.robot[0] - offX, plan.robot[1] - offY, plan.robot[2]} : new double[]{0, 0, 90};
