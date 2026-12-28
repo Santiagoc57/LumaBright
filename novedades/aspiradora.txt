@@ -1,3 +1,4 @@
+• Fusiona dos cuartos en uno: tócalos en el mapa y elige «Fusionar en un solo cuarto»
 • Cada mapa va por separado: un escaneo nuevo ya no se pinta encima del de siempre
 • El plano se actualiza solo mientras limpia y al volver a la base
 • Te avisa si está haciendo un mapa nuevo que todavía no se ha guardado

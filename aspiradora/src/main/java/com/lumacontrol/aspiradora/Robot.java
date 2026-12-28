@@ -103,6 +103,10 @@ public class Robot {
         m.call("set_zone", z);
         m.call("set_mode", new JSONArray().put(3).put(1));
     }
+    /** Makes one room of two that touch, on the map saved in the robot. As Valetudo does it for this model. */
+    public void join(long map, int a, int b) throws Exception {
+        m.call("arrange_room", new org.json.JSONObject().put("lang", "en").put("mapId", map).put("roomArr", new JSONArray().put(new JSONArray().put(a).put(b))).put("type", 0));
+    }
     public void pauseZone() throws Exception { m.call("set_mode", new JSONArray().put(3).put(3)); }
     public void resumeZone() throws Exception { m.call("set_mode", new JSONArray().put(3).put(1)); }
     public void stopZone() throws Exception { m.call("set_mode", new JSONArray().put(3).put(0)); }

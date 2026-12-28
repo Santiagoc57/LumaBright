@@ -63,6 +63,27 @@ final class Maps {
         } catch (Exception ignored) { }
     }
 
+    // ───────────── two rooms made one ─────────────
+
+    /** The room that a and b have become, or -1 if they are still two. */
+    static int joined(Plan was, Plan now, int a, int b) {
+        int[] p = was.center(a), q = was.center(b); if (p == null || q == null) return -1;
+        int x = now.roomAt(Plan.toM(p[0]), Plan.toM(p[1])), y = now.roomAt(Plan.toM(q[0]), Plan.toM(q[1])); return x == y ? x : -1;
+    }
+    /** What was meant for a room that is gone goes to the one it's now part of. */
+    static String moved(String json, int from, int to) { return json.replace("\"room:" + from + "\"", "\"room:" + to + "\""); }
+    /** Asks for it and waits to see it on the map. True if it's done. */
+    static boolean join(Context c, Robot r, Plan was, int a, int b) throws Exception {
+        Exception no = null; try { r.join(was.id, a, b); } catch (Exception e) { no = e; } // the answer may get lost: the map is what counts
+        int to = -1;
+        for (int i = 0; i < 6 && to < 0; i++) { Thread.sleep(3000); try { to = joined(was, Plan.download(c), a, b); } catch (Exception e) { if (no == null) no = e; } }
+        android.util.Log.i("LumaPlan", "fusionar " + a + "+" + b + " = " + to + (no == null ? "" : " (" + no + ")"));
+        if (to < 0) return false;
+        SharedPreferences s = Home.prefs(c); SharedPreferences.Editor e = s.edit();
+        for (String k : new String[]{"sched", "routines"}) { String v = s.getString(k, null); if (v != null) { for (int from : new int[]{a, b}) if (from != to) v = moved(v, from, to); e.putString(k, v); } }
+        e.apply(); return true;
+    }
+
     // ───────────── looking at the plan again by itself ─────────────
 
     private static int kind = -1, looks; private static long lookedAt; private static volatile boolean busy;

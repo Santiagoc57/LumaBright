@@ -156,7 +156,6 @@ Editar mapa	Edit map
 Toca algo para moverlo, estirarlo o borrarlo	Tap something to move, stretch or delete it
 Casa 3D	3D house
 Oscuro: casi nunca pasa. Brillante: pasa siempre  ✕	Dark: it hardly ever goes there. Bright: it always does  ✕
-Bajando el plano…	Downloading the floor plan…
 Todavía no hay mapa.\nPon a limpiar la aspiradora y verás su recorrido, aunque cierres la app.	No map yet.\nStart the vacuum and you'll see its path, even if you close the app.
 Cancelar	Cancel
 Guardando…	Saving…
@@ -520,3 +519,10 @@ El cuarto que más limpió: 	Most cleaned room:
 Limpiar alrededor	Clean around it
 Está en un mapa nuevo y no sabe dónde está su base. Llévala tú a cargar.	It's on a new map and doesn't know where its dock is. Take it there to charge.
 Mapa nuevo, sin guardar. No la pares ni la muevas: se guarda si termina y vuelve sola a su base.	New map, not saved. Don't stop or move it: it's saved if it finishes and gets back to its dock by itself.
+Un momento, preparando el plano…	One moment, getting the floor plan ready…
+Fusionar en un solo cuarto	Merge into one room
+¿Fusionar estos cuartos?	Merge these rooms?
+Cambia el mapa guardado en la aspiradora, y también se verá en la app de Xiaomi. Para volver a dividirlos tendrás que hacerlo allí.	This changes the map saved in the vacuum, and it will show in the Xiaomi app too. To split them again you'll have to do it there.
+Fusionar	Merge
+Listo, ahora son un solo cuarto.	Done, they're now one room.
+No se fusionaron. Tienen que estar pegados: si lo están, prueba en la app de Xiaomi.	They weren't merged. They have to be next to each other: if they are, try in the Xiaomi app.

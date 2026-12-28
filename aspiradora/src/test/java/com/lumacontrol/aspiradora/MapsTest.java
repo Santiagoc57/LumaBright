@@ -51,6 +51,15 @@ public class MapsTest {
         assertEquals(0, Rooms.cleanedAt(p, h, 10));
         h.put(new JSONObject().put("t", 7).put("map", Maps.HOME).put("rooms", new JSONArray().put(10))); assertEquals(7, Rooms.cleanedAt(p, h, 10));
     }
+    @Test public void joiningTwoRooms() throws Exception {
+        Object[] sent = new Object[2]; new Robot((m, p) -> { sent[0] = m; sent[1] = p; return new JSONArray().put("ok"); }).join(17, 10, 11);
+        JSONObject o = (JSONObject) sent[1]; assertEquals("arrange_room", sent[0]); assertEquals(17, o.getLong("mapId")); assertEquals("[[10,11]]", o.get("roomArr").toString()); assertEquals(0, o.getInt("type"));
+        Plan was = floor(400, 400, 480, 480), now = floor(400, 400, 480, 480);
+        for (int i = 0; i < 640000; i++) if (was.pixels[i] != 0) { was.pixels[i] = (byte) (i % 800 < 440 ? 10 : 11); now.pixels[i] = 11; }
+        was.boxes.put(10, null); was.boxes.put(11, null); assertEquals("nothing has changed yet", -1, Maps.joined(was, was, 10, 11));
+        now.boxes.put(11, null); assertEquals(11, Maps.joined(was, now, 10, 11));
+        assertEquals("[{\"what\":\"room:11\"},{\"what\":\"room:101\"}]", Maps.moved("[{\"what\":\"room:10\"},{\"what\":\"room:101\"}]", 10, 11));
+    }
     @Test public void howOftenThePlanIsLookedAt() {
         assertEquals(8000, Maps.wait(0, true)); assertEquals(60000, Maps.wait(5, true));
         assertTrue(Maps.wait(1, false) < 60000); assertTrue(Maps.wait(5, false) > 3600000);

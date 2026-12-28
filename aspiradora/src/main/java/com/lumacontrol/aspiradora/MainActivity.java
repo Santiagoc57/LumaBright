@@ -631,7 +631,7 @@ public class MainActivity extends Activity {
         String note = null; Runnable off = null;
         if (editing() || choosing || past != null || !chosen.isEmpty() || mapView.pick != 0) { }
         else if (mapView.heat) { note = "Oscuro: casi nunca pasa. Brillante: pasa siempre  ✕"; off = () -> mapView.heat = false; }
-        else if (planBusy) note = "Bajando el plano…";
+        else if (planBusy) note = "Un momento, preparando el plano…";
         else if (planMsg != null) { note = planMsg + "  ✕"; off = () -> planMsg = null; }
         else if (Maps.unsaved(this)) note = "Mapa nuevo, sin guardar. No la pares ni la muevas: se guarda si termina y vuelve sola a su base.";
         if (note != null) {
@@ -739,8 +739,23 @@ public class MainActivity extends Activity {
                 if (openRoom == id) { LinearLayout m = new LinearLayout(this); m.setOrientation(LinearLayout.VERTICAL); roomModes(m, id); panel.addView(m, lp(-1, -2, 8)); }
             }
         }
+        if (n == 2 && p.id > Maps.HOME && st != null && st.docked()) {
+            TextView f = pill("Fusionar en un solo cuarto", false); int a = chosen.get(0), b = chosen.get(1);
+            f.setOnClickListener(v -> new android.app.AlertDialog.Builder(this).setTitle("¿Fusionar estos cuartos?").setMessage("Cambia el mapa guardado en la aspiradora, y también se verá en la app de Xiaomi. Para volver a dividirlos tendrás que hacerlo allí.")
+                .setPositiveButton("Fusionar", (dd, w) -> join(p, a, b)).setNegativeButton("Cancelar", null).show());
+            panel.addView(f, lp(-1, dp(46), 12));
+        }
         org.json.JSONArray go = new org.json.JSONArray(); for (int id : chosen) go.put(Jobs.step("room:" + id));
         startRow(() -> clean(n == 1 ? "limpiar el cuarto" : "limpiar los cuartos", go));
+    }
+
+    private void join(Plan p, int a, int b) {
+        if (planBusy) return; planBusy = true; planMsg = null; stopPicking(); again();
+        io.execute(() -> {
+            boolean ok = false; try { ok = Maps.join(this, robot, p, a, b); } catch (Exception ignored) { }
+            String m = ok ? "Listo, ahora son un solo cuarto." : "No se fusionaron. Tienen que estar pegados: si lo están, prueba en la app de Xiaomi.";
+            h.post(() -> { planBusy = false; planMsg = m; again(); });
+        });
     }
 
     /** Cleaning one place: a spot, a zone drawn now or a saved one. */
